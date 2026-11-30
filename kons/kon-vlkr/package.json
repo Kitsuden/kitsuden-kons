@@ -1,7 +1,7 @@
 {
-  "name": "@kitsuden/kon-vekstudio",
-  "version": "1.1.0",
-  "description": "Bridge to the vekocr OCR stack (konusagi gateway): job submission, results, corrections and live SSE events",
+  "name": "@kitsuden/kon-vlkr",
+  "version": "2.0.0",
+  "description": "Documents and OCR in Kitsuden through vlkr: submission, human review and training in VLKR Studio, live results, analytics and links to Kitsuden records",
   "type": "module",
   "main": "./index.ts",
   "files": [
@@ -22,9 +22,9 @@
     "kitsuden",
     "kon",
     "ocr",
-    "vekocr",
-    "konusagi",
-    "documents"
+    "vlkr",
+    "documents",
+    "kyc"
   ],
   "author": "Victor Antinori Broce (https://github.com/vigogami)",
   "license": "MIT",
@@ -38,7 +38,7 @@
   },
   "kitsuden": {
     "type": "kon",
-    "id": "kon-vekstudio",
+    "id": "kon-vlkr",
     "category": "business",
     "order": 30,
     "core": false,
@@ -49,6 +49,6 @@
   "repository": {
     "type": "git",
     "url": "https://github.com/Kitsuden/kitsuden-kons.git",
-    "directory": "kons/kon-vekstudio"
+    "directory": "kons/kon-vlkr"
   }
 }

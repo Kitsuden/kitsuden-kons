@@ -7,8 +7,12 @@
  *   application/pdf   → `unpdf` (OPTIONAL dependency: `pnpm add unpdf`), imported
  *                        on use. Without it, the document fails with a clear message.
  *   image/*           → an OCR SIDECAR (`OCR_SIDECAR_URL`): `POST` of the bytes,
- *                        response `{ "text": "…" }`. Never inside the API: OCR
- *                        engines are heavy and their parsers, attack surface.
+ *                        response `{ "text": "…" }`; without one, the vlkr server
+ *                        (`VLKR_URL`, the same one kon-vlkr uses) through its
+ *                        `POST /ocr?format=text`. Never inside the API: OCR engines
+ *                        are heavy and their parsers, attack surface.
+ *   scanned PDF       → when `unpdf` is missing or finds no text and vlkr is
+ *                        configured, vlkr reads it (OCR included).
  */
 
 export class CannotExtract extends Error {
@@ -16,6 +20,31 @@ export class CannotExtract extends Error {
     super(message);
     this.name = "CannotExtract";
   }
+}
+
+/** Characters below which a PDF's text layer is taken as empty (a scan). */
+const MIN_PDF_TEXT = 25;
+
+/** The vlkr server, if configured: the same variables kon-vlkr reads. */
+function vlkrOcrUrl(): string | null {
+  const base = process.env.VLKR_URL?.trim();
+  return base ? `${base.replace(/\/+$/, "")}/ocr?format=text` : null;
+}
+
+/** POST the bytes to an OCR endpoint that answers `{ text }`. */
+async function ocrText(url: string, type: string, bytes: Buffer, apiKey?: string): Promise<string> {
+  const headers: Record<string, string> = { "content-type": type };
+  if (apiKey) headers["x-api-key"] = apiKey;
+  const res = await fetch(url, {
+    method: "POST",
+    headers,
+    body: new Uint8Array(bytes),
+    signal: AbortSignal.timeout(120_000),
+  });
+  if (!res.ok) throw new Error(`OCR answered ${res.status}`);
+  const { text } = (await res.json()) as { text?: unknown };
+  if (typeof text !== "string") throw new CannotExtract("OCR did not return { text }");
+  return text;
 }
 
 const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " };
@@ -41,28 +70,31 @@ export async function extractText(mime: string, content: string): Promise<string
   if (["text/plain", "text/markdown", "application/json", "text/csv"].includes(type)) return content;
   if (type === "text/html") return textFromHtml(content);
   if (type === "application/pdf") {
-    let unpdf: { extractText(d: Uint8Array, o: { mergePages: true }): Promise<{ text: string }> };
+    const bytes = Buffer.from(content, "base64");
+    const vlkr = vlkrOcrUrl();
+    type Unpdf = { extractText(d: Uint8Array, o: { mergePages: true }): Promise<{ text: string }> };
+    let unpdf: Unpdf | null = null;
     try {
-      unpdf = (await import(/* optional */ "unpdf" as string)) as typeof unpdf;
+      unpdf = (await import(/* optional */ "unpdf" as string)) as Unpdf;
     } catch {
-      throw new CannotExtract("PDF needs the optional dependency 'unpdf' (pnpm add unpdf)");
+      if (!vlkr) {
+        throw new CannotExtract("PDF needs the optional dependency 'unpdf' (pnpm add unpdf) or a vlkr server (VLKR_URL)");
+      }
     }
-    const { text } = await unpdf.extractText(Buffer.from(content, "base64"), { mergePages: true });
-    return text;
+    if (unpdf) {
+      const { text } = await unpdf.extractText(bytes, { mergePages: true });
+      // A text layer that says something is enough; an empty one is a scan.
+      if (!vlkr || text.replace(/\s+/g, "").length >= MIN_PDF_TEXT) return text;
+    }
+    return ocrText(vlkr!, type, bytes, process.env.VLKR_API_KEY);
   }
   if (type.startsWith("image/")) {
-    const url = process.env.OCR_SIDECAR_URL;
-    if (!url) throw new CannotExtract("Images need an OCR sidecar (set OCR_SIDECAR_URL)");
-    const res = await fetch(url, {
-      method: "POST",
-      headers: { "content-type": type },
-      body: Buffer.from(content, "base64"),
-      signal: AbortSignal.timeout(120_000),
-    });
-    if (!res.ok) throw new Error(`OCR sidecar answered ${res.status}`);
-    const { text } = (await res.json()) as { text?: unknown };
-    if (typeof text !== "string") throw new CannotExtract("OCR sidecar did not return { text }");
-    return text;
+    const bytes = Buffer.from(content, "base64");
+    const sidecar = process.env.OCR_SIDECAR_URL;
+    if (sidecar) return ocrText(sidecar, type, bytes);
+    const vlkr = vlkrOcrUrl();
+    if (vlkr) return ocrText(vlkr, type, bytes, process.env.VLKR_API_KEY);
+    throw new CannotExtract("Images need an OCR server: set VLKR_URL (vlkr) or OCR_SIDECAR_URL");
   }
   throw new CannotExtract(`Unsupported type: ${type}`);
 }
