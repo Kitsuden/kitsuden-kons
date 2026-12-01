@@ -147,6 +147,47 @@ export interface DcEngineOptions {
   onEngine?: (engine: DcEngine) => void;
 }
 
+/** A channel as a picker shows it. */
+export interface GuildChannelRef {
+  id: string;
+  name: string;
+  kind: "text" | "voice" | "category" | "announcement" | "stage" | "forum" | "media" | "other";
+  /** The category it sits in. */
+  parentId: string | null;
+  position: number;
+}
+
+/** A role as a picker shows it (never @everyone). */
+export interface GuildRoleRef {
+  id: string;
+  name: string;
+  /** `#rrggbb`, or null for a role with no colour. */
+  color: string | null;
+  position: number;
+  /** Managed by an integration or a bot: nobody can give it by hand. */
+  managed: boolean;
+}
+
+const CHANNEL_KINDS: Record<number, GuildChannelRef["kind"]> = { 0: "text", 2: "voice", 4: "category", 5: "announcement", 13: "stage", 15: "forum", 16: "media" };
+
+/** Channels in the order Discord shows them: categories by position, each followed by its own channels. */
+export function channelRefs(rows: Array<{ id: string; name: string; type: number; parentId: string | null; position: number }>): GuildChannelRef[] {
+  const refs = rows.map((r) => ({ id: r.id, name: r.name, kind: CHANNEL_KINDS[r.type] ?? ("other" as const), parentId: r.parentId, position: r.position }));
+  const byPosition = (a: GuildChannelRef, b: GuildChannelRef) => a.position - b.position || a.id.localeCompare(b.id);
+  const categories = refs.filter((r) => r.kind === "category").sort(byPosition);
+  const known = new Set(categories.map((c) => c.id));
+  const loose = refs.filter((r) => r.kind !== "category" && (!r.parentId || !known.has(r.parentId))).sort(byPosition);
+  return [...loose, ...categories.flatMap((c) => [c, ...refs.filter((r) => r.parentId === c.id && r.kind !== "category").sort(byPosition)])];
+}
+
+/** Roles from the highest down, without @everyone (its id is the server's). */
+export function roleRefs(guildId: string, rows: Array<{ id: string; name: string; position: number; managed: boolean; color?: number }>): GuildRoleRef[] {
+  return rows
+    .filter((r) => r.id !== guildId)
+    .map((r) => ({ id: r.id, name: r.name, color: r.color ? `#${r.color.toString(16).padStart(6, "0")}` : null, position: r.position, managed: r.managed }))
+    .sort((a, b) => b.position - a.position || a.id.localeCompare(b.id));
+}
+
 export interface ActiveModule {
   module: DcModule;
   config: Record<string, unknown>;
@@ -170,6 +211,8 @@ const EPHEMERAL = 1 << 6;
 const QUEUE_LIMIT = 1000;
 const CONCURRENCY = 4;
 const MODULE_CACHE_MS = 5000;
+/** How long a server's channels and roles are kept for pickers. */
+const DIRECTORY_CACHE_MS = 60_000;
 /** A module may run on kon events this many times per window and server: a loop between kons stops here. */
 const KON_EVENT_BURST = 30;
 const KON_EVENT_WINDOW_MS = 10_000;
@@ -620,6 +663,19 @@ export function createDcEngine(ctx: KonContext, options: DcEngineOptions = {}) {
             target: [dcKv.guildId, dcKv.namespace, dcKv.key],
             set: { value, updatedAt: new Date() },
           });
+      },
+      async swap(key, expected, next) {
+        const k = key.slice(0, 120);
+        if (expected === undefined || expected === null) {
+          const rows = await db().insert(dcKv).values({ guildId, namespace, key: k, value: next }).onConflictDoNothing().returning({ key: dcKv.key });
+          return rows.length > 0;
+        }
+        const rows = await db()
+          .update(dcKv)
+          .set({ value: next, updatedAt: new Date() })
+          .where(and(where(key), sql`${dcKv.value} = ${JSON.stringify(expected)}::jsonb`))
+          .returning({ key: dcKv.key });
+        return rows.length > 0;
       },
       async incr(key, by) {
         const [row] = await db()
@@ -1908,6 +1964,34 @@ export function createDcEngine(ctx: KonContext, options: DcEngineOptions = {}) {
     return commands;
   }
 
+  // ── A server's channels and roles, for pickers in a panel ─────────────────
+
+  const directory = new Map<string, { at: number; channels: GuildChannelRef[]; roles: GuildRoleRef[] }>();
+
+  /**
+   * The server's channels and roles as Discord has them now, for the channel and role pickers of a
+   * panel. Read with the bot token and kept for a minute, so a form that opens many pickers asks
+   * Discord once. 409 without a bot token: the panel then asks for ids.
+   */
+  async function guildDirectory(guildId: string, fresh = false): Promise<{ channels: GuildChannelRef[]; roles: GuildRoleRef[] }> {
+    const kept = directory.get(guildId);
+    const now = clock().getTime();
+    if (kept && !fresh && now - kept.at < DIRECTORY_CACHE_MS) return kept;
+    const s = settingsForGuild(settings(), guildId);
+    if (!s.botToken) throw AppError.conflict("Set DISCORD_BOT_TOKEN in the API to list the server's channels and roles");
+    const rest = restFor(s);
+    let channels: Awaited<ReturnType<DiscordRest["listChannels"]>>;
+    let roles: Awaited<ReturnType<DiscordRest["listRoles"]>>;
+    try {
+      [channels, roles] = await background(() => Promise.all([rest.listChannels(guildId), rest.listRoles(guildId)]));
+    } catch (err) {
+      throw AppError.badRequest("Discord refused the server's channels or roles", { reason: publicReason(err) ?? messageOf(err) });
+    }
+    const entry = { at: now, channels: channelRefs(channels), roles: roleRefs(guildId, roles) };
+    directory.set(guildId, entry);
+    return entry;
+  }
+
   // ── Panels from the panel ──────────────────────────────────────────────────
 
   /** Posts one panel of a module switched on in a server, from the admin panel. */
@@ -1976,6 +2060,7 @@ export function createDcEngine(ctx: KonContext, options: DcEngineOptions = {}) {
 
   const engine = {
     availableModules,
+    guildDirectory,
     activeModules,
     moduleById,
     forget,
@@ -1994,6 +2079,7 @@ export function createDcEngine(ctx: KonContext, options: DcEngineOptions = {}) {
     asSystem,
     isPremium,
     planRefusal,
+    kvFor,
     tick,
     stats: () => ({ ...stats, queued: queue.length, running, subscribedEvents: [...subscribed].sort() }),
     idle,

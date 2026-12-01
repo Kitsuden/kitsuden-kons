@@ -115,6 +115,27 @@ async function tell(rt: ModuleRuntime, config: ModerationConfig, userId: string,
   }
 }
 
+/**
+ * Discord only checks the BOT's place in the role order, never the moderator's: a member with
+ * Kick Members could remove an administrator who sits above them whenever the bot ranks higher.
+ * So the moderator has to outrank the target (the server's owner outranks everyone, and nobody
+ * acts on the owner, on themselves or on the bot). Returns the refusal, or null when it is allowed.
+ */
+async function refuseUnlessOutranks(rt: ModuleRuntime, target: string): Promise<string | null> {
+  const me = rt.user?.id;
+  if (!me) return rt.t("You do not have the permission for that.");
+  if (target === me) return rt.t("You cannot do that to yourself.");
+  const owner = await rt.rest.getGuildOwner(rt.guildId);
+  if (target === owner) return rt.t("You cannot do that to the server's owner.");
+  if (me === owner) return null;
+  const roles = await rt.rest.listRoles(rt.guildId);
+  const place = (ids: string[]) => Math.max(0, ...roles.filter((r) => ids.includes(r.id)).map((r) => r.position));
+  // Someone who left (a ban by id) has no roles to compare.
+  const theirs = await rt.rest.getMember(rt.guildId, target).then((m) => m.roles, () => [] as string[]);
+  if (place(theirs) >= place(rt.memberRoles)) return rt.t("Their highest role is not below yours.");
+  return null;
+}
+
 async function timeoutMember(rt: ModuleRuntime, userId: string, minutes: number, reason: string) {
   const until = minutes > 0 ? new Date(rt.now().getTime() + minutes * 60_000).toISOString() : null;
   await rt.rest.editMember(rt.guildId, userId, { communicationDisabledUntil: until }, reason);
@@ -195,6 +216,8 @@ export const moderationModule = defineDcModule({
       switch (invocation.name) {
         case "warn": {
           if (!target) return ME(rt.t("Pick a member."));
+          const blocked = await refuseUnlessOutranks(rt, target);
+          if (blocked) return ME(blocked);
           const count = await rt.kv.incr(`warns:${target}`, 1);
           const c = await recordCase(rt, config, "warn", target, reason, `**Warnings:** ${count}`);
           await tell(rt, config, target, `You were warned in the server: ${reason}`);
@@ -222,6 +245,8 @@ export const moderationModule = defineDcModule({
         }
         case "timeout": {
           if (!target) return ME(rt.t("Pick a member."));
+          const blocked = await refuseUnlessOutranks(rt, target);
+          if (blocked) return ME(blocked);
           const minutes = Math.min(40_320, Math.max(1, Math.trunc(Number(invocation.options.minutes))));
           await timeoutMember(rt, target, minutes, by);
           const c = await recordCase(rt, config, "timeout", target, reason, `**For:** ${duration(minutes * 60)}`);
@@ -236,6 +261,8 @@ export const moderationModule = defineDcModule({
         }
         case "kick": {
           if (!target) return ME(rt.t("Pick a member."));
+          const blocked = await refuseUnlessOutranks(rt, target);
+          if (blocked) return ME(blocked);
           await tell(rt, config, target, `You were removed from the server: ${reason || "no reason given"}`);
           await rt.rest.kick(rt.guildId, target, by);
           const c = await recordCase(rt, config, "kick", target, reason);
@@ -243,6 +270,8 @@ export const moderationModule = defineDcModule({
         }
         case "ban": {
           if (!target) return ME(rt.t("Pick a member."));
+          const blocked = await refuseUnlessOutranks(rt, target);
+          if (blocked) return ME(blocked);
           await tell(rt, config, target, `You were banned from the server: ${reason || "no reason given"}`);
           await rt.rest.ban(rt.guildId, target, by, Math.min(168, Math.max(0, Number(invocation.options.delete_hours ?? 0))) * 3600);
           const c = await recordCase(rt, config, "ban", target, reason);

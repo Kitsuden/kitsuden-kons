@@ -91,6 +91,12 @@ export interface ModuleKv {
   get(key: string): Promise<unknown>;
   set(key: string, value: string | number | boolean): Promise<void>;
   incr(key: string, by: number): Promise<number>;
+  /**
+   * Compare-and-set: writes `next` only if the key still holds `expected` (undefined = not set at
+   * all) and says whether it did. A cooldown or a once-a-day reward claims its slot with it, so two
+   * requests racing for the same slot cannot both win. Optional: a host's own store may lack it.
+   */
+  swap?(key: string, expected: unknown, next: string | number | boolean): Promise<boolean>;
 }
 
 /** The live panels of THIS module in THIS server. */

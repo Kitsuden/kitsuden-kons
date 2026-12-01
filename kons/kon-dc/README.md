@@ -255,8 +255,22 @@ any other:
 - **quiz**: `/quiz ask`; the first right answer (in a form) wins coins and XP.
 
 "Describe a bot" (`POST /api/dc/blueprints/generate`) asks a core agent to write a blueprint from a
-description; the server checks it and asks once more with the problems. Nothing is saved until you
-save it in the editor.
+description; the server checks it and asks once more with the problems. With `base` (a definition)
+the agent edits that blueprint as asked and answers with the whole new one, so an editor can show
+what changed. Nothing is saved until you save it in the editor.
+
+The server assistant (`POST /api/dc/guilds/:guildId/assistant`) takes what a server needs in the
+person's words (`#channel` and `@role` included) and answers with a reply, the questions it needs
+answered first (a channel, a role, text or a choice), and proposed changes: modules to switch on or
+off with their settings, and custom commands to draft. Every module change comes back checked
+against that module's settings, with its settings before and after; nothing is saved. A panel shows
+the proposal, the person approves each change, and the panel applies it through the ordinary
+routes. Both calls use `agentId`, or `DISCORD_BUILDER_AGENT_ID` when it is left out.
+
+`GET /api/dc/guilds/:guildId/channels` and `GET /api/dc/guilds/:guildId/roles` list a server's channels (in Discord's order,
+each category followed by its channels) and roles (highest first, without @everyone) for a panel's
+pickers. They read Discord with the bot token, keep the answer for a minute (`?fresh=1` asks again)
+and answer 409 without `DISCORD_BOT_TOKEN`.
 
 ### Shared types
 
@@ -295,6 +309,9 @@ import*. Rebuild with `pnpm build:admin kon-dc`; check with `pnpm check:admin`.
 | `GET /api/dc/guilds/:guildId/modules` | admin, editor, or an agent with this kon's scope |
 | `PUT /api/dc/guilds/:guildId/modules/:moduleId` | admin, editor, or an agent with this kon's scope |
 | `GET /api/dc/guilds/:guildId/commands` | admin, editor, or an agent with this kon's scope |
+| `GET /api/dc/guilds/:guildId/channels` | admin, editor, or an agent with this kon's scope |
+| `GET /api/dc/guilds/:guildId/roles` | admin, editor, or an agent with this kon's scope |
+| `POST /api/dc/guilds/:guildId/assistant` | admin, editor, or an agent with this kon's scope (runs a core agent, with no tools; saves nothing) |
 | `POST /api/dc/guilds/:guildId/commands/sync` | admin, editor, or an agent with this kon's scope |
 | `GET /api/dc/guilds/:guildId/panels` | admin, editor, or an agent with this kon's scope |
 | `POST /api/dc/guilds/:guildId/panels` | admin, editor, or an agent with this kon's scope |
@@ -391,6 +408,7 @@ The `DISCORD_*` variables above, read on every use, and:
 | `DISCORD_CLIENT_SECRET`, `DISCORD_OAUTH_REDIRECT_URL`, `DISCORD_MEMBER_SECRET` | the member page's Discord login: the app's secret, this API's `/api/dc/member/callback` (also in the Developer Portal), and 32+ random characters that sign sessions |
 | `DISCORD_PREMIUM_MODULES` | modules only premium servers can switch on (comma-separated ids) |
 | `DISCORD_FREE_BLUEPRINTS` | how many blueprints a free server can have on (empty = no limit) |
+| `DISCORD_BUILDER_AGENT_ID` | the core agent whose model writes for the builder (describe-your-bot, the server assistant) when a call names none |
 
 Module settings live per server in `dc_guild_modules` and are validated by each module's zod schema
 (`GET /api/dc/modules` returns each one as JSON Schema). Feeds are fetched over https only, never

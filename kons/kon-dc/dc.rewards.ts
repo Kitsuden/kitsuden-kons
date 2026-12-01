@@ -110,21 +110,35 @@ type EconomyConfig = z.output<typeof EconomyConfig>;
 
 const COINS = "coins";
 
+/** Takes a slot (a day, a cooldown) once: false when another request got there first. */
+async function claim(rt: ModuleRuntime, key: string, expected: unknown, next: string | number): Promise<boolean> {
+  if (!rt.kv.swap) {
+    await rt.kv.set(key, next);
+    return true;
+  }
+  return rt.kv.swap(key, expected, next);
+}
+
 async function buy(item: z.output<typeof ShopItem>, config: EconomyConfig, rt: ModuleRuntime): Promise<Reply> {
   const user = rt.user!;
   if (item.oncePerMember && (await rt.economy.items(user.id)).some((i) => i.item === item.id)) {
     return ME(rt.t("You already have **{item}**.", { item: item.name }));
   }
+  // The unit is reserved BEFORE the coins move: counting after the sale let two buyers racing for
+  // the last one both pay and both get it.
   if (item.stock !== undefined) {
-    const sold = Number((await rt.kv.get(`sold:${item.id}`)) ?? 0);
-    if (sold >= item.stock) return ME(rt.t("**{item}** is sold out.", { item: item.name }));
+    const sold = await rt.kv.incr(`sold:${item.id}`, 1);
+    if (sold > item.stock) {
+      await rt.kv.incr(`sold:${item.id}`, -1);
+      return ME(rt.t("**{item}** is sold out.", { item: item.name }));
+    }
   }
   const left = await rt.economy.take(user.id, COINS, item.price);
   if (left === null) {
+    if (item.stock !== undefined) await rt.kv.incr(`sold:${item.id}`, -1);
     const { balance } = await rt.economy.get(user.id, COINS);
     return ME(rt.t("**{item}** costs {symbol} {price}; you have {balance}.", { item: item.name, symbol: config.symbol, price: number(item.price), balance: number(balance) }));
   }
-  if (item.stock !== undefined) await rt.kv.incr(`sold:${item.id}`, 1);
   await rt.economy.addItem(user.id, item.id, 1);
   if (item.roleId) {
     try {
@@ -245,13 +259,17 @@ export const economyModule = defineDcModule({
       }
       case "daily": {
         const today = dayOf(rt.now());
-        const last = Number((await rt.kv.get(`daily:${user.id}`)) ?? -1);
+        const lastRaw = await rt.kv.get(`daily:${user.id}`);
+        const last = Number(lastRaw ?? -1);
         if (last === today) {
           const next = (today + 1) * 86_400;
           return ME(rt.t("You already collected today. Come back <t:{next}:R>.", { next }));
         }
         const streak = last === today - 1 ? Number((await rt.kv.get(`streak:${user.id}`)) ?? 0) + 1 : 1;
-        await rt.kv.set(`daily:${user.id}`, today);
+        // The day is claimed atomically: two /daily at once pay once.
+        if (!(await claim(rt, `daily:${user.id}`, lastRaw, today))) {
+          return ME(rt.t("You already collected today. Come back <t:{next}:R>.", { next: (today + 1) * 86_400 }));
+        }
         await rt.kv.set(`streak:${user.id}`, streak);
         const amount = config.dailyAmount + config.streakBonus * (Math.min(streak, config.streakMax) - 1);
         const balance = await rt.economy.add(user.id, COINS, amount);
@@ -260,11 +278,12 @@ export const economyModule = defineDcModule({
       }
       case "work": {
         const key = `work:${user.id}`;
-        const last = Number((await rt.kv.get(key)) ?? 0);
+        const lastRaw = await rt.kv.get(key);
+        const last = Number(lastRaw ?? 0);
         const now = Math.floor(rt.now().getTime() / 1000);
         const wait = config.workCooldownMinutes * 60 - (now - last);
         if (wait > 0) return ME(rt.t("You are tired. Work again in {time}.", { time: duration(wait) }));
-        await rt.kv.set(key, now);
+        if (!(await claim(rt, key, lastRaw, now))) return ME(rt.t("You are tired. Work again in {time}.", { time: duration(config.workCooldownMinutes * 60) }));
         const amount = randomInt(Math.min(config.workMin, config.workMax), Math.max(config.workMin, config.workMax) + 1);
         const balance = await rt.economy.add(user.id, COINS, amount);
         const line = config.workMessages[randomInt(0, Math.max(1, config.workMessages.length))] ?? "+{{amount}}";
@@ -627,10 +646,10 @@ export const levelingModule = defineDcModule({
 async function cooled(rt: ModuleRuntime, key: string, seconds: number) {
   if (seconds <= 0) return true;
   const now = Math.floor(rt.now().getTime() / 1000);
-  const last = Number((await rt.kv.get(key)) ?? 0);
+  const lastRaw = await rt.kv.get(key);
+  const last = Number(lastRaw ?? 0);
   if (now - last < seconds) return false;
-  await rt.kv.set(key, now);
-  return true;
+  return claim(rt, key, lastRaw, now);
 }
 
 // ── Giveaways ───────────────────────────────────────────────────────────────────────────────────
@@ -710,13 +729,16 @@ async function giveawayMessage(id: string, g: Giveaway, config: GiveawaysConfig,
 async function endGiveaway(id: string, config: GiveawaysConfig, rt: ModuleRuntime, reroll = false): Promise<Giveaway | null> {
   const g = await loadGiveaway(rt, id);
   if (!g || (g.ended && !reroll)) return g;
+  // Ending claims the giveaway atomically: the timer and /giveaway end firing together draw and pay once.
+  if (!reroll && !(await claim(rt, `ga-end:${id}`, undefined, 1))) return g;
   const pool = gaList(id);
   // A reroll draws among those who did not win before.
   if (reroll) for (const w of g.picked) await rt.lists.leave(pool, w);
   g.picked = await rt.lists.pick(pool, g.winners);
   g.ended = true;
   await saveGiveaway(rt, id, g);
-  if (g.coins) for (const w of g.picked) await rt.economy.add(w, COINS, g.coins);
+  // The coins are paid when the giveaway ends, not again on every reroll.
+  if (g.coins && !reroll) for (const w of g.picked) await rt.economy.add(w, COINS, g.coins);
   if (g.messageId) {
     await rt.rest.editMessage(g.channelId, g.messageId, await giveawayMessage(id, g, config, rt)).catch(() => undefined);
   }
@@ -806,6 +828,8 @@ export const giveawaysModule = defineDcModule({
     const g = await loadGiveaway(rt, id);
     if (!g || g.ended) return ME(rt.t("This giveaway has ended."));
     if (g.roleId && !rt.memberRoles.includes(g.roleId)) return ME(rt.t("Only members with <@&{role}> may enter.", { role: g.roleId }));
+    // A host who wins their own coins would be paying themselves.
+    if (g.coins && g.hostId === rt.user.id) return ME(rt.t("You started this giveaway."));
     const list = gaList(id);
     const joined = await rt.lists.join(list, rt.user.id);
     if (!joined) await rt.lists.leave(list, rt.user.id);

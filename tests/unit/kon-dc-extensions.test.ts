@@ -90,6 +90,7 @@ function signedWith(privateKey: ReturnType<typeof generateKeyPairSync>["privateK
   });
 }
 
+const BRAND_APP = "353535353535353535";
 const ask = (question: string) => ({
   type: 2,
   id: "1",
@@ -207,11 +208,18 @@ describe("kon-dc extensions", () => {
     expect((await signedWith(brandedKeys.privateKey, ask("x"))).status).toBe(401);
     use({
       name: "branded",
-      botFor: (guildId) => (guildId === GUILD ? { botToken: "branded-token" } : null),
+      botFor: (guildId) => (guildId === GUILD ? { botToken: "branded-token", applicationId: BRAND_APP, publicKey: hexKey(brandedKeys.publicKey) } : null),
       publicKeys: () => [hexKey(brandedKeys.publicKey)],
     });
     engine.forget(GUILD);
-    const res = await signedWith(brandedKeys.privateKey, ask("brand"));
+    // The branded key speaks only for ITS server and application: the engine reads guild_id and the
+    // member's permissions from the body, so any other claim is refused.
+    const claim = (extra: Record<string, unknown>) => ({ ...ask("brand"), application_id: BRAND_APP, ...extra });
+    expect((await signedWith(brandedKeys.privateKey, claim({ guild_id: "999999999999999999" }))).status).toBe(401);
+    expect((await signedWith(brandedKeys.privateKey, claim({ application_id: "999999999999999999" }))).status).toBe(401);
+    expect((await signedWith(brandedKeys.privateKey, { ...ask("brand") })).status).toBe(401);
+    expect((await signedWith(brandedKeys.privateKey, { type: 1 })).status).toBe(200);
+    const res = await signedWith(brandedKeys.privateKey, claim({}));
     expect(res.status).toBe(200);
     expect(await answerOf(res)).toBe("core: brand");
     // Calls to Discord for that server go out with the branded bot's token, not the installation's.

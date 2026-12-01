@@ -208,7 +208,13 @@ export const birthdaysModule = defineDcModule({
     }
     for (const userId of today) {
       await rt.rest.sendMessage(config.channelId, clip(render(config.message, baseVars({ ...rt, user: { id: userId, name: userId } }))));
-      if (config.coins > 0) await rt.economy.add(userId, "coins", config.coins);
+      // The present comes once a year: a member who moves their date every day would be paid every day.
+      if (config.coins > 0) {
+        const year = rt.now().getUTCFullYear();
+        const paid = await rt.kv.get(`bday-paid:${userId}`);
+        const won = paid === year ? false : rt.kv.swap ? await rt.kv.swap(`bday-paid:${userId}`, paid, year) : (await rt.kv.set(`bday-paid:${userId}`, year), true);
+        if (won) await rt.economy.add(userId, "coins", config.coins);
+      }
       if (config.roleId) {
         await rt.rest.addRole(rt.guildId, userId, config.roleId).catch(() => undefined);
         await rt.schedule.at(new Date(rt.now().getTime() + 24 * 3_600_000), { userId }, `unrole-${userId}`);

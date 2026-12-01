@@ -10,6 +10,7 @@
     "README.md",
     "admin",
     "dc.achievements.ts",
+    "dc.assistant.ts",
     "dc.cards.ts",
     "dc.catalog.ts",
     "dc.community.ts",

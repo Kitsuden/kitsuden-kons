@@ -200,6 +200,22 @@ export function publicKeysOf(base: string | null | undefined): string[] {
   return keys;
 }
 
+/**
+ * A branded application's key may sign only for the server that registered it: the interaction
+ * names that server (guild_id) and that application (application_id). Anything else is refused, so a
+ * holder of one branded key cannot speak, with forged permissions, for another server.
+ */
+export function brandedKeyOwnsInteraction(key: string, body: unknown): boolean {
+  if (!body || typeof body !== "object") return false;
+  const { guild_id: guildId, application_id: applicationId } = body as { guild_id?: unknown; application_id?: unknown };
+  if (typeof guildId !== "string" || typeof applicationId !== "string") return false;
+  for (const ext of registry.map.values()) {
+    const bot = ext.botFor?.(guildId);
+    if (bot?.publicKey === key && bot.applicationId === applicationId) return true;
+  }
+  return false;
+}
+
 /** "drop" when an extension stops the event before the modules. A hook that throws does not. */
 export async function eventVerdict(event: DcEvent, tools: { rest: DiscordRest }, warn: (message: string) => void): Promise<"drop" | null> {
   for (const ext of registry.map.values()) {

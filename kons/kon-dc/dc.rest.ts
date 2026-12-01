@@ -39,6 +39,11 @@ export interface DiscordSettings {
   premiumModules?: Set<string>;
   /** Blueprints a free server can have on at once (DISCORD_FREE_BLUEPRINTS; null = no limit). */
   freeBlueprints?: number | null;
+  /**
+   * The core agent whose model writes for the builder (describe-your-bot and the server assistant)
+   * when a call names none (DISCORD_BUILDER_AGENT_ID).
+   */
+  builderAgentId?: string | null;
 }
 
 /** Without trailing slashes, and no regex (CodeQL flags `/\/+$/` on input). */
@@ -73,6 +78,7 @@ export function discordSettings(env: Record<string, string | undefined> = proces
         .map((m) => m.trim())
         .filter(Boolean)
     ),
+    builderAgentId: clean(env.DISCORD_BUILDER_AGENT_ID),
     freeBlueprints: clean(env.DISCORD_FREE_BLUEPRINTS) !== null && Number.isInteger(Number(env.DISCORD_FREE_BLUEPRINTS)) ? Number(env.DISCORD_FREE_BLUEPRINTS) : null,
   };
 }
@@ -454,7 +460,9 @@ export function createDiscordRest(
     if (typeof encoded === "string") headers["content-type"] = "application/json";
 
     const key = rateKey(method, route);
-    const shown = `${method} ${route.replace(/\d{15,20}/g, ":id")}`;
+    // What errors and logs show: ids are masked, and so are the webhook and interaction tokens in the
+    // path (a token IS the credential: whoever reads it can post as that webhook).
+    const shown = `${method} ${route.replace(/\/(webhooks|interactions)\/(\d{15,20})\/[^/?]+/g, "/$1/:id/:token").replace(/\d{15,20}/g, ":id")}`;
     for (let attempt = 0; attempt < 4; attempt++) {
       // Wait for the route's bucket (and the global limit) instead of being refused.
       await limiter.before(key, auth);
