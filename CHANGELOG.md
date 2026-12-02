@@ -5,6 +5,12 @@ its maturity in the table of the [README](README.md). This file records releases
 
 ## Unreleased
 
+- kon-dc 0.4.0: feeds for Steam game news, Kick going live, and TikTok, X and Instagram through an
+  RSSHub bridge; statistics channels (`stat-channels`: members, humans, bots, online, boosts, a
+  role, YouTube subscribers, Bluesky followers); `/search` and `/youtube` (`search`); AI characters
+  that answer through a webhook (`ai-characters`); `role_add` and `role_remove` blueprint
+  triggers read from the audit log; and the server's custom emojis from the panel
+  (`GET/POST /guilds/:guildId/emojis`, `DELETE …/emojis/:emojiId`).
 - The admin views carry tallao f8eab12: a confirmation dialog no longer draws an empty band
   between its title and its buttons, and DiffView can show a hidden value. kon-conta's view titles
   are in sentence case ("New journal entry", "Reimbursable expenses", "New template").

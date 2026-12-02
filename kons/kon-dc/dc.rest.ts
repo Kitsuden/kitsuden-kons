@@ -318,6 +318,23 @@ export interface DiscordRest {
   createAutoModRule(guildId: string, rule: Record<string, unknown>): Promise<void>;
   editAutoModRule(guildId: string, ruleId: string, rule: Record<string, unknown>): Promise<void>;
   deleteAutoModRule(guildId: string, ruleId: string): Promise<void>;
+  /** Approximate members and members online (Discord's own counts), and boosts. */
+  guildCounts(guildId: string): Promise<{ members: number; online: number; boosts: number }>;
+  /** One page of members (up to 1000, after a user id); needs the Server Members intent. */
+  listMembers(guildId: string, after?: string, limit?: number): Promise<Array<{ id: string; bot: boolean; roles: string[] }>>;
+  listEmojis(guildId: string): Promise<GuildEmoji[]>;
+  /** `image` is a data URI (png, jpeg, gif or webp; 256 KB at most). Needs Manage Expressions. */
+  createEmoji(guildId: string, name: string, image: string, reason?: string): Promise<GuildEmoji>;
+  deleteEmoji(guildId: string, emojiId: string, reason?: string): Promise<void>;
+}
+
+/** A server's custom emoji. */
+export interface GuildEmoji {
+  id: string;
+  name: string;
+  animated: boolean;
+  /** False when the server lost the boosts it needs. */
+  available: boolean;
 }
 
 /** One option of an application command, as Discord takes it (subcommands are options of type 1). */
@@ -761,6 +778,26 @@ export function createDiscordRest(
     },
     async deleteAutoModRule(guildId, ruleId) {
       await call("DELETE", `/guilds/${guildId}/auto-moderation/rules/${ruleId}`);
+    },
+    async guildCounts(guildId) {
+      const g = (await call("GET", `/guilds/${guildId}?with_counts=true`)) as { approximate_member_count?: number; approximate_presence_count?: number; premium_subscription_count?: number };
+      return { members: g.approximate_member_count ?? 0, online: g.approximate_presence_count ?? 0, boosts: g.premium_subscription_count ?? 0 };
+    },
+    async listMembers(guildId, after, limit = 1000) {
+      const q = `limit=${Math.max(1, Math.min(1000, limit))}${after ? `&after=${after}` : ""}`;
+      const rows = (await call("GET", `/guilds/${guildId}/members?${q}`)) as Array<{ user?: { id: string; bot?: boolean }; roles?: string[] }>;
+      return rows.filter((m) => m.user).map((m) => ({ id: m.user!.id, bot: !!m.user!.bot, roles: m.roles ?? [] }));
+    },
+    async listEmojis(guildId) {
+      const rows = (await call("GET", `/guilds/${guildId}/emojis`)) as Array<{ id: string; name: string; animated?: boolean; available?: boolean }>;
+      return rows.map((e) => ({ id: e.id, name: e.name, animated: !!e.animated, available: e.available !== false }));
+    },
+    async createEmoji(guildId, name, image, reason) {
+      const e = (await call("POST", `/guilds/${guildId}/emojis`, { name, image, roles: [] }, true, reason)) as { id: string; name: string; animated?: boolean };
+      return { id: e.id, name: e.name, animated: !!e.animated, available: true };
+    },
+    async deleteEmoji(guildId, emojiId, reason) {
+      await call("DELETE", `/guilds/${guildId}/emojis/${emojiId}`, undefined, true, reason);
     },
   };
 }

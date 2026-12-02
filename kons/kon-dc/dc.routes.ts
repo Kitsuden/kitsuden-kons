@@ -70,12 +70,14 @@ import { blueprintModuleId } from "./dc.modules";
 // The built-in modules register themselves when imported.
 import "./dc.community";
 import "./dc.extras";
+import "./dc.counters";
 import "./dc.feeds";
 import "./dc.items";
 import "./dc.moderation";
 import "./dc.profile";
 import "./dc.security";
 import "./dc.starboard";
+import "./dc.search";
 import "./dc.stats";
 import "./dc.tags";
 import "./dc.utilities";
@@ -165,6 +167,27 @@ const GuildRole = z.object({
   position: z.number().int(),
   managed: z.boolean().describe("Belongs to an integration or a bot: it cannot be given by hand"),
 });
+
+const GuildEmojiOut = z.object({
+  id: z.string(),
+  name: z.string(),
+  animated: z.boolean(),
+  available: z.boolean().describe("False when the server lost the boosts the emoji needs"),
+});
+const EmojiIn = z
+  .object({
+    name: z.string().regex(/^[A-Za-z0-9_]{2,32}$/, "2 to 32 letters, digits or _"),
+    image: z
+      .string()
+      .max(360_000)
+      .regex(/^data:image\/(png|jpeg|gif|webp);base64,[A-Za-z0-9+/]+=*$/, "A png, jpeg, gif or webp data URI")
+      .refine((v) => Buffer.byteLength(v.slice(v.indexOf(",") + 1), "base64") <= 256 * 1024, { message: "256 KB at most" })
+      .optional(),
+    fromEmojiId: Snowflake.optional().describe("Copy this emoji (another server's) instead of sending an image"),
+    animated: z.boolean().optional().describe("With fromEmojiId: the emoji is animated (a gif)"),
+  })
+  .strict()
+  .refine((e) => !!e.image !== !!e.fromEmojiId, { message: "Send an image or fromEmojiId, one of the two" });
 
 const Guild = z.object({
   id: z.string(),
@@ -539,7 +562,8 @@ export function dcOperations(ctx: KonContext, options: DcEngineOptions = {}): An
           kind: op.id,
           guildId: typeof params.guildId === "string" ? params.guildId : null,
           actor: actorOf(h.user),
-          detail: { params, body: input.body ?? null },
+          // An emoji's image is up to 256 KB of base64: the log keeps the rest of the request.
+          detail: { params, body: op.id === "add-guild-emoji" && input.body ? { ...(input.body as object), image: "(image)" } : (input.body ?? null) },
         },
         (m) => ctx.logger.warn(`Discord: ${m}`)
       );
@@ -780,6 +804,60 @@ export function dcOperations(ctx: KonContext, options: DcEngineOptions = {}): An
       handle: async ({ params, query }) => {
         await guildOr404(params.guildId);
         return { docs: (await engine.guildDirectory(params.guildId, !!query.fresh)).roles };
+      },
+    }),
+
+    defineOperation({
+      id: "list-guild-emojis",
+      method: "GET",
+      route: "/guilds/:guildId/emojis",
+      summary: "Custom emojis of a Discord server",
+      description: "The server's custom emojis as Discord has them now. `available` is false when the server lost the boosts an emoji needs. 409 without DISCORD_BOT_TOKEN.",
+      access: "session",
+      permission: team("view"),
+      input: { params: GuildParam },
+      output: { schema: z.object({ docs: z.array(GuildEmojiOut) }) },
+      errors: ["KITSUDEN_E_NOT_FOUND", "KITSUDEN_E_CONFLICT", "KITSUDEN_E_BAD_REQUEST"],
+      handle: async ({ params }) => {
+        await guildOr404(params.guildId);
+        return { docs: await engine.listEmojis(params.guildId) };
+      },
+    }),
+
+    defineOperation({
+      id: "add-guild-emoji",
+      method: "POST",
+      route: "/guilds/:guildId/emojis",
+      summary: "Add a custom emoji to a Discord server",
+      description:
+        "Uploads an emoji from an image (a data URI: png, jpeg, gif or webp, 256 KB at most; 128×128 is what Discord shows) or copies another server's emoji by its id. The bot needs Manage Expressions. 409 without DISCORD_BOT_TOKEN; 400 when Discord refuses (no free slot, a bad name or image).",
+      access: "session",
+      permission: team("update"),
+      input: { params: GuildParam, body: EmojiIn },
+      output: { status: 201, schema: GuildEmojiOut },
+      errors: ["KITSUDEN_E_NOT_FOUND", "KITSUDEN_E_CONFLICT", "KITSUDEN_E_BAD_REQUEST", "KITSUDEN_E_VALIDATION"],
+      handle: async ({ params, body }, h) => {
+        await guildOr404(params.guildId);
+        return engine.addEmoji(params.guildId, body, actorOf(h.user).id ?? "staff");
+      },
+    }),
+
+    defineOperation({
+      id: "delete-guild-emoji",
+      method: "DELETE",
+      route: "/guilds/:guildId/emojis/:emojiId",
+      summary: "Delete a custom emoji from a Discord server",
+      description: "Deletes the emoji in Discord. Cannot be undone: messages that used it show its name instead.",
+      access: "session",
+      permission: team("delete"),
+      sensitive: true,
+      input: { params: GuildParam.extend({ emojiId: Snowflake.describe("Emoji id") }) },
+      output: { status: 204 },
+      errors: ["KITSUDEN_E_NOT_FOUND", "KITSUDEN_E_CONFLICT", "KITSUDEN_E_BAD_REQUEST"],
+      handle: async ({ params }, h) => {
+        await guildOr404(params.guildId);
+        await engine.removeEmoji(params.guildId, params.emojiId, actorOf(h.user).id ?? "staff");
+
       },
     }),
 

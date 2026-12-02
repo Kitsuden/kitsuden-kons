@@ -46,6 +46,7 @@ import {
 } from "./dc.contract";
 import { createCardKit, sharpRenderer, type ImageFetcher, type PngRenderer } from "./dc.cards";
 import { twitchClient, type TwitchClient } from "./dc.feeds";
+import { webServices, type WebServices } from "./dc.web";
 import { safeFetchText, type TextFetcher } from "./dc.http";
 import { langOf, localizeCommand, translate, type Lang } from "./dc.i18n";
 import { createKitsudenClient, type KitsudenClient } from "./dc.kitsuden";
@@ -85,6 +86,7 @@ import {
   discordSettings,
   type DiscordRest,
   type DiscordSettings,
+  type GuildEmoji,
   type MessagePayload,
   type SlashCommandPayload,
 } from "./dc.rest";
@@ -141,6 +143,8 @@ export interface DcEngineOptions {
   fetchText?: TextFetcher;
   /** Twitch's live check. Default: Helix with TWITCH_CLIENT_ID/SECRET, or none. */
   twitch?: TwitchClient | null;
+  /** Kick, the feed bridge, web search and YouTube. Default: from the environment (dc.web.ts). */
+  web?: Partial<WebServices>;
   /** The member page's Discord login (code → user). Default: Discord's OAuth2. */
   oauth?: import("./dc.member").OAuthExchange;
   /** Receives the engine once built (tests drive `tick` and `idle`). */
@@ -274,6 +278,44 @@ const InteractionShape = z.looseObject({
 });
 type Interaction = z.infer<typeof InteractionShape>;
 
+/** 256 KB: Discord's limit for an emoji's image. */
+export const EMOJI_MAX_BYTES = 256 * 1024;
+
+/**
+ * An emoji's image from Discord's CDN, as a data URI. The host is fixed and the id is digits only:
+ * nothing a person types becomes part of the URL but the id.
+ */
+async function discordEmojiImage(emojiId: string, animated: boolean, fetchBytes: ImageFetcher = cdnBytes): Promise<string> {
+  if (!/^\d{15,20}$/.test(emojiId)) throw AppError.badRequest("Not an emoji id");
+  const ext = animated ? "gif" : "png";
+  const bytes = await fetchBytes(`https://cdn.discordapp.com/emojis/${emojiId}.${ext}?size=128`);
+  if (!bytes) throw AppError.badRequest("Discord has no emoji with that id");
+  if (bytes.byteLength > EMOJI_MAX_BYTES) throw AppError.badRequest("That emoji's image is over 256 KB");
+  return `data:image/${ext};base64,${Buffer.from(bytes).toString("base64")}`;
+}
+
+/** Bytes from Discord's CDN, or null (any image type, up to the emoji limit and a bit). */
+const cdnBytes: ImageFetcher = async (url) => {
+  if (!url.startsWith("https://cdn.discordapp.com/")) return null;
+  const res = await fetch(url, { redirect: "error", signal: AbortSignal.timeout(8000) });
+  if (!res.ok || !(res.headers.get("content-type") ?? "").startsWith("image/")) return null;
+  const data = new Uint8Array(await res.arrayBuffer());
+  return data.byteLength <= EMOJI_MAX_BYTES * 2 ? data : null;
+};
+
+/** Discord's audit log action for roles given to or taken from a member. */
+export const AUDIT_MEMBER_ROLE_UPDATE = 25;
+
+/** The roles an audit entry gave (`$add`) and took (`$remove`): ids only. */
+export function roleChanges(changes: unknown): { added: string[]; removed: string[] } {
+  const ids = (key: string) => {
+    const change = Array.isArray(changes) ? changes.find((c) => (c as { key?: unknown } | null)?.key === key) : undefined;
+    const list = (change as { new_value?: unknown } | undefined)?.new_value;
+    return Array.isArray(list) ? list.map((r) => (r as { id?: unknown } | null)?.id).filter((id): id is string => typeof id === "string" && /^\d{15,20}$/.test(id)) : [];
+  };
+  return { added: ids("$add"), removed: ids("$remove") };
+}
+
 function userRef(u: z.infer<typeof UserShape> | undefined) {
   return u ? { id: u.id, name: u.global_name || u.username || u.id, avatar: u.avatar ?? null } : null;
 }
@@ -336,7 +378,7 @@ export function normalizeEvent(e: GatewayEventEnvelope): DcEvent | null {
         isBot: false,
         content: null,
         emoji: null,
-        audit: { action, targetId: str(d.target_id) },
+        audit: { action, targetId: str(d.target_id), ...(action === AUDIT_MEMBER_ROLE_UPDATE ? { roles: roleChanges(d.changes) } : {}) },
       };
     }
     case "MESSAGE_CREATE":
@@ -921,6 +963,8 @@ export function createDcEngine(ctx: KonContext, options: DcEngineOptions = {}) {
 
   // ── Characters ─────────────────────────────────────────────────────────────
 
+  // Read once: the clients keep their tokens between calls.
+  const web: WebServices = { ...webServices(), ...options.web };
   const characters: Characters = {
     async list(userId) {
       return db()
@@ -1405,6 +1449,7 @@ export function createDcEngine(ctx: KonContext, options: DcEngineOptions = {}) {
       activity: activityFor(where.guildId),
       fetchText: options.fetchText ?? safeFetchText,
       twitch: options.twitch === undefined ? twitchClient() : options.twitch,
+      web,
       itemUsed: async (item, userId) => {
         for (const a of await activeModules(where.guildId)) {
           if (!a.module.onItemUsed) continue;
@@ -1992,6 +2037,42 @@ export function createDcEngine(ctx: KonContext, options: DcEngineOptions = {}) {
     return entry;
   }
 
+  // ── Custom emojis ──────────────────────────────────────────────────────────
+
+  /** The bot's REST for a server's emojis; 409 without a bot token. */
+  function emojiRest(guildId: string): DiscordRest {
+    const s = settingsForGuild(settings(), guildId);
+    if (!s.botToken) throw AppError.conflict("Set DISCORD_BOT_TOKEN in the API to manage the server's emojis");
+    return restFor(s);
+  }
+
+  async function emojiCall<T>(what: string, fn: () => Promise<T>): Promise<T> {
+    try {
+      return await background(fn);
+    } catch (err) {
+      if (err instanceof AppError) throw err;
+      throw AppError.badRequest(`Discord refused ${what}`, { reason: publicReason(err) ?? messageOf(err) });
+    }
+  }
+
+  async function listEmojis(guildId: string): Promise<GuildEmoji[]> {
+    const rest = emojiRest(guildId);
+    return emojiCall("the server's emojis", () => rest.listEmojis(guildId));
+  }
+
+  /** Adds an emoji from an image (a data URI) or a copy of another server's emoji (by id). */
+  async function addEmoji(guildId: string, input: { name: string; image?: string; fromEmojiId?: string; animated?: boolean }, by: string): Promise<GuildEmoji> {
+    const rest = emojiRest(guildId);
+    const image = input.image ?? (input.fromEmojiId ? await discordEmojiImage(input.fromEmojiId, !!input.animated, options.fetchImage) : null);
+    if (!image) throw AppError.badRequest("Send an image or the emoji to copy");
+    return emojiCall("the emoji", () => rest.createEmoji(guildId, input.name, image, `KTG panel: added by ${by}`.slice(0, 400)));
+  }
+
+  async function removeEmoji(guildId: string, emojiId: string, by: string): Promise<void> {
+    const rest = emojiRest(guildId);
+    await emojiCall("deleting the emoji", () => rest.deleteEmoji(guildId, emojiId, `KTG panel: removed by ${by}`.slice(0, 400)));
+  }
+
   // ── Panels from the panel ──────────────────────────────────────────────────
 
   /** Posts one panel of a module switched on in a server, from the admin panel. */
@@ -2061,6 +2142,9 @@ export function createDcEngine(ctx: KonContext, options: DcEngineOptions = {}) {
   const engine = {
     availableModules,
     guildDirectory,
+    listEmojis,
+    addEmoji,
+    removeEmoji,
     activeModules,
     moduleById,
     forget,

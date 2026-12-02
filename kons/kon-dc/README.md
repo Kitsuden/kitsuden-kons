@@ -6,7 +6,7 @@ separate Go gateway worker.
 
 | Maturity | Category | Version | Mounted at | Requires |
 | --- | --- | --- | --- | --- |
-| experimental | content | 0.3.0 | `/api/dc` | — |
+| experimental | content | 0.4.0 | `/api/dc` | — |
 
 A bot here is **configuration, not code**. Each server switches on the modules it wants (welcome,
 auto role, levels, AI answers, kon announcements) and any number of **blueprints**: commands,
@@ -126,7 +126,10 @@ Built-in modules, each switched on per server with its own settings:
 | `polls` | `/poll`: Discord's own polls | — |
 | `stats` | `/stats`, `/top` by day, week, month or all time; a weekly ranking with prizes and a champion role | Guild Messages, Voice States |
 | `temp-voice` | join a hub, get your own voice room; `/voice rename limit lock` | Voice States |
-| `feeds` | RSS, YouTube (a channel id or link), Reddit (`r/name`), Bluesky (`@handle`) and Twitch-going-live posts | — (Twitch keys in the API) |
+| `feeds` | RSS, YouTube (a channel id or link), Reddit (`r/name`), Bluesky (`@handle`), Steam game news (an app id or store link), TikTok, X and Instagram posts (through an RSSHub bridge), and Twitch and Kick going live | — (Twitch and Kick keys, and the bridge, in the API) |
+| `stat-channels` | channels renamed to live numbers: members, humans, bots, online, boosts, members of a role, YouTube subscribers, Bluesky followers; `{{count}}` in your own name; every 10 minutes at most (Discord allows two renames per 10 minutes) | Server Members for humans, bots and role counts; the bot needs Manage Channels |
+| `search` | `/search` (the web, five links) and `/youtube` (the first video plays inline); strict safe search unless the server picks moderate | — (a search service and a YouTube key in the API) |
+| `ai-characters` | characters with a name, an avatar and a personality that answer in their channels through a webhook, when named or to every message; a core agent with no tools, a cooldown and an hourly cap; never answer bots | Message Content (privileged); the bot needs Manage Webhooks |
 | `moderation` | `/warn /warnings /timeout /kick /ban /purge /slowmode`, cases, a log channel, automatic steps at N warnings | — |
 | `automod` | Discord's own AutoMod rules from settings (words, invites, links, mention spam, spam) | — |
 | `security` | anti-nuke from the live audit log, a join gate, raid mode, image captcha, `/lockdown` | Guild Moderation, Server Members |
@@ -211,8 +214,13 @@ example and a form schema):
 
 Any step can carry an `if` (`eq`, `neq`, `contains`, `starts_with`, `ends_with`, `gt`, `gte`, `lt`,
 `lte`, `empty`, `not_empty`, `in`, `not_in`). Triggers: `member_join`, `member_leave`, `message`,
-`reaction_add`, `reaction_remove`, `voice_join`, `voice_leave`, `item_used`, `kon_event` and
-`schedule` (every N minutes, or at a time of day on some weekdays, in a time zone). Commands can be
+`reaction_add`, `reaction_remove`, `voice_join`, `voice_leave`, `item_used`, `role_add`,
+`role_remove`, `kon_event` and `schedule` (every N minutes, or at a time of day on some weekdays, in
+a time zone). `role_add` and `role_remove` fire when anyone (a moderator, another bot, this one)
+gives or takes a role, optionally only `match.roleId`; they run as the member whose role changed,
+with `{{role}}` (the role's id) and `{{by}}` (who changed it), read from the audit log: the bot
+needs View Audit Log, and a member runs them at most 10 times a minute, so two rules that give each
+other's roles cannot loop for ever. Commands can be
 slash commands or context menus (right click on a member or a message), gated by roles or by
 Discord permissions.
 
@@ -311,6 +319,9 @@ import*. Rebuild with `pnpm build:admin kon-dc`; check with `pnpm check:admin`.
 | `GET /api/dc/guilds/:guildId/commands` | admin, editor, or an agent with this kon's scope |
 | `GET /api/dc/guilds/:guildId/channels` | admin, editor, or an agent with this kon's scope |
 | `GET /api/dc/guilds/:guildId/roles` | admin, editor, or an agent with this kon's scope |
+| `GET /api/dc/guilds/:guildId/emojis` | admin, editor, or an agent with this kon's scope |
+| `POST /api/dc/guilds/:guildId/emojis` | admin, editor, or an agent with this kon's scope (a PNG, JPEG, GIF or WebP data URI up to 256 KB, or another emoji's id to copy) |
+| `DELETE /api/dc/guilds/:guildId/emojis/:emojiId` | admin, editor, or an agent with this kon's scope |
 | `POST /api/dc/guilds/:guildId/assistant` | admin, editor, or an agent with this kon's scope (runs a core agent, with no tools; saves nothing) |
 | `POST /api/dc/guilds/:guildId/commands/sync` | admin, editor, or an agent with this kon's scope |
 | `GET /api/dc/guilds/:guildId/panels` | admin, editor, or an agent with this kon's scope |
@@ -405,6 +416,10 @@ The `DISCORD_*` variables above, read on every use, and:
 | --- | --- |
 | `DISCORD_CARD_IMAGE_HOSTS` | extra https hosts card images (item backgrounds) may come from; Discord's CDN always may |
 | `TWITCH_CLIENT_ID`, `TWITCH_CLIENT_SECRET` | the `feeds` module's Twitch live checks |
+| `KICK_CLIENT_ID`, `KICK_CLIENT_SECRET` | the `feeds` module's Kick live checks (an app at kick.com, client credentials) |
+| `DISCORD_FEEDS_BRIDGE_URL` | an RSSHub instance (`http://rsshub:1200`) for TikTok, X and Instagram feeds; X needs `TWITTER_AUTH_TOKEN` on that instance. Without it those feeds stay quiet and the log says why |
+| `DISCORD_SEARCH_SEARXNG_URL` or `BRAVE_SEARCH_API_KEY` | `/search`: a SearXNG instance with the JSON format on, or Brave's Search API (SearXNG wins when both are set) |
+| `YOUTUBE_API_KEY` | `/youtube` and the YouTube subscriber counter (YouTube Data API v3) |
 | `DISCORD_CLIENT_SECRET`, `DISCORD_OAUTH_REDIRECT_URL`, `DISCORD_MEMBER_SECRET` | the member page's Discord login: the app's secret, this API's `/api/dc/member/callback` (also in the Developer Portal), and 32+ random characters that sign sessions |
 | `DISCORD_PREMIUM_MODULES` | modules only premium servers can switch on (comma-separated ids) |
 | `DISCORD_FREE_BLUEPRINTS` | how many blueprints a free server can have on (empty = no limit) |

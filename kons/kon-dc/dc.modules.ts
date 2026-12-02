@@ -60,6 +60,7 @@ import { KonCallError, type KitsudenClient } from "./dc.kitsuden";
 import type { CardKit } from "./dc.cards";
 import type { Lang, Vars } from "./dc.i18n";
 import type { TwitchClient } from "./dc.feeds";
+import type { WebServices } from "./dc.web";
 import type { TextFetcher } from "./dc.http";
 import {
   DiscordApiError,
@@ -254,6 +255,8 @@ export interface ModuleRuntime {
   fetchText: TextFetcher;
   /** Who is live on Twitch; null when the API has no Twitch app keys. */
   twitch: TwitchClient | null;
+  /** Kick, the feed bridge, web search and YouTube: each null until the operator sets its keys (dc.web.ts). */
+  web: WebServices;
   /** Tells every module of this server that a member used an item (blueprint `item_used` triggers). */
   itemUsed(item: string, userId: string): Promise<void>;
   /** The language the bot answers in: the member's in interactions, the server's otherwise. */
@@ -355,7 +358,7 @@ export interface DcEvent {
   /** MESSAGE_CREATE: ids of the members the message pings (Discord sends them without Message Content). */
   mentions?: string[];
   /** GUILD_AUDIT_LOG_ENTRY_CREATE: what a moderator, a bot or an integration did (the user is who did it). */
-  audit?: { action: number; targetId: string | null };
+  audit?: { action: number; targetId: string | null; roles?: { added: string[]; removed: string[] } };
   /** GUILD_MEMBER_ADD: the account's age and flags, for join gates. */
   account?: { createdAt: number; hasAvatar: boolean; bot: boolean; verifiedBot: boolean; username: string };
   /** VOICE_STATE_UPDATE: the channel left (null: was not in voice), the one joined (null: left voice). */
@@ -956,7 +959,7 @@ export const messageOf = (err: unknown) => (err instanceof Error ? err.message :
 export class StepError extends Error {}
 
 /** Seconds since the last time `key` was stamped, and stamps it when `cooldown` has passed. */
-async function cooledDown(kv: ModuleKv, key: string, cooldownSeconds: number, now = Date.now()): Promise<boolean> {
+export async function cooledDown(kv: ModuleKv, key: string, cooldownSeconds: number, now = Date.now()): Promise<boolean> {
   if (cooldownSeconds <= 0) return true;
   const secs = Math.floor(now / 1000);
   const last = Number((await kv.get(key)) ?? 0);
@@ -1605,11 +1608,18 @@ export function blueprintIntents(definition: BlueprintDefinition): number {
     }
     if (t.on === "reaction_add" || t.on === "reaction_remove") intents |= INTENTS.GUILD_MESSAGE_REACTIONS;
     if (t.on === "voice_join" || t.on === "voice_leave") intents |= INTENTS.GUILD_VOICE_STATES;
+    // Role changes arrive as audit log entries, which come with Guild Moderation.
+    if (t.on === "role_add" || t.on === "role_remove") intents |= INTENTS.GUILD_MODERATION;
   }
   return intents;
 }
 
+/** See `onRoleChange` in `blueprintModule`. */
+const ROLE_RUNS_PER_MINUTE = 10;
+
 const TRIGGER_EVENT: Record<string, GatewayEventName> = {
+  role_add: "GUILD_AUDIT_LOG_ENTRY_CREATE",
+  role_remove: "GUILD_AUDIT_LOG_ENTRY_CREATE",
   member_join: "GUILD_MEMBER_ADD",
   member_leave: "GUILD_MEMBER_REMOVE",
   message: "MESSAGE_CREATE",
@@ -1766,6 +1776,38 @@ export function blueprintModule(row: { id: string; name: string; description: st
     };
   };
 
+  /**
+   * A member got or lost roles (an audit log entry: whoever did it, the bot included). Steps run as
+   * the member whose roles changed; `{{role}}` is the role and `{{by}}` who changed it. A member's
+   * role triggers run at most ROLE_RUNS_PER_MINUTE times a minute, so two triggers that give each
+   * other's roles cannot loop for ever.
+   */
+  async function onRoleChange(event: DcEvent, rt: ModuleRuntime) {
+    const target = event.audit?.targetId;
+    const roles = event.audit?.roles;
+    if (!target || !roles) return;
+    const member = { id: target, name: target };
+    for (const trigger of def.triggers) {
+      if (trigger.on !== "role_add" && trigger.on !== "role_remove") continue;
+      for (const role of trigger.on === "role_add" ? roles.added : roles.removed) {
+        if (trigger.match?.roleId && trigger.match.roleId !== role) continue;
+        const minute = Math.floor(rt.now().getTime() / 60_000);
+        const raw = String((await rt.kv.get(`roleruns:${target}`)) ?? "");
+        const [at, n] = raw.split("|").map(Number);
+        const runs = at === minute ? (n ?? 0) + 1 : 1;
+        if (runs > ROLE_RUNS_PER_MINUTE) {
+          rt.logger.warn("Blueprint role trigger skipped: too many role changes for one member in a minute", { blueprint: moduleId });
+          return;
+        }
+        await rt.kv.set(`roleruns:${target}`, `${minute}|${runs}`);
+        const who = { ...rt, user: member };
+        const scope = { ...baseVars(who), role, by: event.user?.id ?? "" };
+        if (!holds(trigger.where, await withKv(trigger.where, scope, rt.kv))) continue;
+        await runSteps(trigger.steps, who, scope, sc);
+      }
+    }
+  }
+
   const konTriggers = def.triggers.filter((t) => t.on === "kon_event");
   const refreshOn: Record<string, string[]> = {};
   for (const p of def.panels) if (p.refreshOn?.length) refreshOn[p.id] = p.refreshOn;
@@ -1851,6 +1893,7 @@ export function blueprintModule(row: { id: string; name: string; description: st
     },
 
     async onEvent(event, _config, rt) {
+      if (event.type === "GUILD_AUDIT_LOG_ENTRY_CREATE") return onRoleChange(event, rt);
       if (event.isBot) return;
       for (const trigger of def.triggers) {
         if (TRIGGER_EVENT[trigger.on] !== event.type) continue;
@@ -1934,14 +1977,16 @@ export async function askAgent(
   agentId: string,
   message: string,
   purpose: AiPurpose = "ask",
-  moduleId?: string
+  moduleId?: string,
+  /** What the model is told before the message. Default: a plain answer inside a Discord server. */
+  context = "You are answering inside a Discord server. Answer in under 1800 characters, in plain text."
 ): Promise<string> {
   try {
     // An extension may answer with a server's own key or credits, or refuse; else the core's agents.
     const answer = await runAi(
       { guildId: rt.guildId ?? null, userId: rt.user?.id ?? null, purpose, moduleId, agentId },
       rt.agents as AiRunner | null | undefined,
-      { message, allowedTools: [], context: "You are answering inside a Discord server. Answer in under 1800 characters, in plain text." }
+      { message, allowedTools: [], context }
     );
     if ("refused" in answer) return answer.refused;
     return clip(answer.text || "…", 1900);

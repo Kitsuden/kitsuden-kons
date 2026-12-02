@@ -913,7 +913,12 @@ export type BlueprintCommand = z.infer<typeof BlueprintCommand>;
 
 // ── Triggers, modals, panels ────────────────────────────────────────────────────────────────────
 
-export const BLUEPRINT_TRIGGERS = ["member_join", "member_leave", "message", "reaction_add", "kon_event", "schedule", "item_used", "voice_join", "voice_leave", "reaction_remove"] as const;
+/**
+ * `role_add` / `role_remove` run when a member gets or loses a role, by anyone (a moderator, a
+ * role menu, another bot). They read Discord's audit log as it happens: the bot needs View Audit
+ * Log, and the worker the Guild Moderation intent.
+ */
+export const BLUEPRINT_TRIGGERS = ["member_join", "member_leave", "message", "reaction_add", "kon_event", "schedule", "item_used", "voice_join", "voice_leave", "reaction_remove", "role_add", "role_remove"] as const;
 
 export const WEEKDAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] as const;
 
@@ -959,6 +964,7 @@ export const BlueprintTrigger = z
         channelId: Snowflake.optional(),
         emoji: z.string().min(1).max(64).optional(),
         item: z.string().regex(/^[a-z0-9_-]{1,64}$/).optional().describe("item_used: only this item"),
+        roleId: Snowflake.optional().describe("role_add / role_remove: only this role"),
       })
       .strict()
       .optional(),
@@ -971,6 +977,7 @@ export const BlueprintTrigger = z
   .refine((t) => (t.on === "schedule") === !!t.schedule, { message: "`schedule` is required with on: schedule, and only there" })
   .refine((t) => !t.match?.emoji || t.on === "reaction_add" || t.on === "reaction_remove", { message: "`emoji` only applies to reaction_add and reaction_remove" })
   .refine((t) => !t.match?.item || t.on === "item_used", { message: "`item` only applies to item_used" })
+  .refine((t) => !t.match?.roleId || t.on === "role_add" || t.on === "role_remove", { message: "`roleId` only applies to role_add and role_remove" })
   .refine((t) => !(t.match?.contains || t.match?.startsWith) || t.on === "message", {
     message: "`contains` and `startsWith` only apply to message",
   })

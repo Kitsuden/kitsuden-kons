@@ -639,4 +639,29 @@ export const TEXTS: ReadonlyArray<readonly [string, string, string]> = [
   ["Counting", "Conteo", "Contagem"],
   ["The counting channel", "El canal de conteo", "O canal de contagem"],
   ["The count and the best record", "La cuenta y el mejor récord", "A contagem e o melhor recorde"],
+
+  // ── Statistics channels (channel names) ──
+  ["Members: {n}", "Miembros: {n}", "Membros: {n}"],
+  ["Humans: {n}", "Humanos: {n}", "Humanos: {n}"],
+  ["Bots: {n}", "Bots: {n}", "Bots: {n}"],
+  ["Online: {n}", "En línea: {n}", "Online: {n}"],
+  ["Boosts: {n}", "Mejoras: {n}", "Impulsos: {n}"],
+  ["Subscribers: {n}", "Suscriptores: {n}", "Inscritos: {n}"],
+  ["Followers: {n}", "Seguidores: {n}", "Seguidores: {n}"],
+
+  // ── Search ──
+  ["Write what to look for.", "Escribe qué quieres buscar.", "Escreva o que quer procurar."],
+  ["Wait {n} s between searches.", "Espera {n} s entre búsquedas.", "Espere {n} s entre pesquisas."],
+  ["Nothing found for {query}.", "No se encontró nada para {query}.", "Nada encontrado para {query}."],
+  [
+    "YouTube search is not set up on this bot yet (its operator needs a YouTube API key).",
+    "La búsqueda en YouTube aún no está configurada en este bot (su operador necesita una clave de la API de YouTube).",
+    "A pesquisa no YouTube ainda não está configurada neste bot (o operador precisa de uma chave da API do YouTube).",
+  ],
+  [
+    "Web search is not set up on this bot yet (its operator needs a search service).",
+    "La búsqueda web aún no está configurada en este bot (su operador necesita un servicio de búsqueda).",
+    "A pesquisa na web ainda não está configurada neste bot (o operador precisa de um serviço de pesquisa).",
+  ],
+  ["The search service did not answer. Try again in a moment.", "El servicio de búsqueda no respondió. Inténtalo en un momento.", "O serviço de pesquisa não respondeu. Tente de novo em instantes."],
 ];

@@ -56,11 +56,16 @@ other kons' events arrive on the core's bus. The API process holds no WebSocket.
   `fetchJson` on top of it (MEE6's leaderboard for `/levels-import`), and the RSS/Atom reader.
   `dc.feeds.ts`'s `presetSource` turns a YouTube channel, a subreddit or a Bluesky handle (as an id,
   a link, `r/name` or `@handle`) into their public feed URL.
+- `dc.web.ts` — the services the operator sets in env (Kick, the RSSHub bridge, SearXNG or Brave,
+  YouTube), reached on `rt.web`. Their URLs come from env, not from a server owner, so they use a
+  plain fetch with 8 s and 1 MB caps; the bridge only fetches URLs under its own base. A feed URL a
+  server owner wrote still goes through `dc.http.ts`.
 - Built-in modules by family: `dc.rewards.ts` (economy, leveling with the MEE6 import, giveaways,
   role menus, reminders, scheduled messages, suggestions, polls), `dc.community.ts` (invite tracker,
   sticky roles, temporary roles, voice roles), `dc.profile.ts`, `dc.items.ts`, `dc.stats.ts`,
   `dc.voice.ts` (temporary rooms), `dc.feeds.ts`, `dc.moderation.ts` (moderation, automod, logs,
-  tickets with transcripts), `dc.security.ts`, `dc.webhooks.ts` (characters, sticky), `dc.extras.ts`
+  tickets with transcripts), `dc.security.ts`, `dc.webhooks.ts` (characters, sticky, AI characters),
+  `dc.counters.ts` (statistics channels), `dc.search.ts` (`/search`, `/youtube`), `dc.extras.ts`
   (reaction roles, auto purge, birthdays), `dc.starboard.ts`, `dc.tags.ts` (tags, the embed builder),
   `dc.utilities.ts` (autoresponder, AFK, highlights, and `matchesTrigger`: trigger matching with
   `indexOf`, never a regular expression from what someone typed), `dc.games.ts` (coinflip, dice, rps,

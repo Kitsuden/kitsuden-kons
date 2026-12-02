@@ -10,6 +10,11 @@
  *                /character add | avatar | remove | list
  *   sticky       a message the bot keeps at the bottom of a channel: after others write, it is
  *                posted again (at most every N seconds) and the old copy deleted.
+ *   ai-characters  characters the staff writes (name, avatar, personality) that answer in their
+ *                channels through a webhook: when their name is said, or to every message. A core
+ *                agent writes the answer with no tools; a cooldown per character and channel and
+ *                an hourly cap keep the bill down, and bots and webhooks are never answered, so
+ *                two characters cannot talk to each other for ever.
  *
  * A channel's webhook id and token are kept in the module's state (`hook:<channel>`): a token
  * posts in that channel only, and the team that can read dc_kv already runs the bot.
@@ -17,8 +22,8 @@
 
 import { z } from "zod";
 
-import { INTENTS, Snowflake } from "./dc.contract";
-import { clip, defineDcModule, messageOf, registerDcModule, type Character, type DcModule, type ModuleRuntime, type Reply } from "./dc.modules";
+import { INTENTS, LocalId, Snowflake } from "./dc.contract";
+import { askAgent, clip, cooledDown, defineDcModule, messageOf, registerDcModule, type Character, type DcModule, type ModuleRuntime, type Reply } from "./dc.modules";
 import { DiscordApiError } from "./dc.rest";
 
 const ME = (text: string): Reply => ({ content: clip(text), ephemeral: true });
@@ -215,5 +220,92 @@ export const stickyModule = defineDcModule({
   },
 });
 
-export const WEBHOOK_MODULES: DcModule[] = [charactersModule as DcModule, stickyModule as DcModule];
+// ── AI characters ───────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Characters the SERVER owns, played by a core agent: each has a name, an avatar, a personality and
+ * the channels it lives in. When a message there says its name (or, if the staff wants, any
+ * message), the agent answers in character and the answer is posted by a webhook with the
+ * character's name and avatar. Bots and webhooks (other characters included) are never answered, so
+ * two characters cannot talk to each other for ever. The agent has no tools.
+ */
+const Persona = z
+  .object({
+    id: LocalId.meta({ title: "Id" }),
+    name: z.string().min(1).max(80).meta({ title: "Name" }),
+    avatarUrl: z
+      .string()
+      .max(500)
+      .regex(/^https:\/\//, "An https link")
+      .optional()
+      .meta({ title: "Avatar", description: "An https image link" }),
+    persona: z.string().min(10).max(2000).meta({ title: "Personality", description: "Who it is, how it talks, what it knows and what it never does" }),
+    channelIds: z.array(Snowflake).min(1).max(20).meta({ title: "Channels where it talks" }),
+    answers: z.enum(["name", "every"]).default("name").meta({ title: "Answers", description: "name: when a message says its name · every: every message in its channels" }),
+  })
+  .strict();
+
+const AiCharactersConfig = z
+  .object({
+    agentId: z.string().min(1).max(100).meta({ title: "Agent", description: "The core agent identity that plays them (its model and key)" }),
+    characters: z
+      .array(Persona)
+      .min(1)
+      .max(10)
+      .refine((c) => new Set(c.map((x) => x.id)).size === c.length, { message: "Two characters with the same id" })
+      .meta({ title: "Characters" }),
+    cooldownSeconds: z.number().int().min(0).max(3600).default(20).meta({ title: "Cooldown per character and channel (seconds)" }),
+    perHour: z.number().int().min(1).max(1000).default(60).meta({ title: "Answers per hour, at most", description: "For the whole server: a model costs per answer" }),
+  })
+  .strict();
+
+/** The character a message calls: the first whose name it says, or the one answering everything there. */
+export function calledCharacter<P extends { name: string; channelIds: string[]; answers: "name" | "every" }>(content: string, channelId: string, list: P[]): P | null {
+  const here = list.filter((p) => p.channelIds.includes(channelId));
+  const text = content.toLowerCase();
+  return here.find((p) => text.includes(p.name.toLowerCase())) ?? here.find((p) => p.answers === "every") ?? null;
+}
+
+export const aiCharactersModule = defineDcModule({
+  id: "ai-characters",
+  name: "AI characters",
+  description: "Characters with their own name, avatar and personality, played by an AI agent: they answer in their channels when someone says their name.",
+  config: AiCharactersConfig,
+  intents: INTENTS.GUILD_MESSAGES | INTENTS.MESSAGE_CONTENT,
+  events: ["MESSAGE_CREATE"],
+  async onEvent(event, config, rt) {
+    if (event.type !== "MESSAGE_CREATE" || event.isBot || !rt.user || !event.channelId || !event.content) return;
+    const character = calledCharacter(event.content, event.channelId, config.characters);
+    if (!character) return;
+    if (!(await cooledDown(rt.kv, `cd:${character.id}:${event.channelId}`, config.cooldownSeconds, rt.now().getTime()))) return;
+    const hour = Math.floor(rt.now().getTime() / 3_600_000);
+    const [at, n] = String((await rt.kv.get("hour")) ?? "")
+      .split("|")
+      .map(Number);
+    const used = at === hour ? (n ?? 0) + 1 : 1;
+    if (used > config.perHour) return;
+    await rt.kv.set("hour", `${hour}|${used}`);
+    const context = [
+      `You are ${character.name}, a character in a Discord server. Stay in character.`,
+      character.persona,
+      "Answer the last message in under 1500 characters, in plain text. Never mention everyone or roles.",
+    ].join("\n\n");
+    const answer = await askAgent(rt, config.agentId, `${rt.user.name}: ${event.content.slice(0, 1500)}`, "module", "ai-characters", context);
+    const message = { content: clip(answer, 1900), username: character.name, avatarUrl: character.avatarUrl };
+    try {
+      let hook = await hookFor(rt, event.channelId);
+      try {
+        await rt.rest.executeWebhook(hook.id, hook.token, message);
+      } catch (err) {
+        if (!(err instanceof DiscordApiError && err.status === 404)) throw err;
+        hook = await hookFor(rt, event.channelId, true);
+        await rt.rest.executeWebhook(hook.id, hook.token, message);
+      }
+    } catch (err) {
+      rt.logger.warn("AI characters: could not post (Manage Webhooks?)", { character: character.id, message: messageOf(err) });
+    }
+  },
+});
+
+export const WEBHOOK_MODULES: DcModule[] = [charactersModule as DcModule, stickyModule as DcModule, aiCharactersModule as DcModule];
 for (const m of WEBHOOK_MODULES) registerDcModule(m);
