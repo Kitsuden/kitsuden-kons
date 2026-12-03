@@ -5,6 +5,20 @@ its maturity in the table of the [README](README.md). This file records releases
 
 ## Unreleased
 
+- **kon-vlkr 2.0.0 (new): everything about documents and OCR, through vlkr.** It replaces
+  kon-vekstudio and kon-ocr-training, which are removed. The kon forwards vlkr's contract under
+  `/api/vlkr/v1` (read, jobs, SSE events, corrections, recipes, training, analytics) and VLKR Studio
+  under `/api/vlkr/studio`, adding the server's key (`VLKR_URL`, `VLKR_API_KEY`), and keeps a
+  `vlkr_documents` mirror that records who sent each job and links it to a Kitsuden record. Its
+  first migration copies `ocr_documents` (sender, record, reviewed) and renames the old scopes.
+  `GET /api/vlkr/documents` takes the paging that kon-vekstudio's list got (`offset`,
+  `X-Has-More`), and filters `status` in SQL before the page is cut. The vision LLM settings that
+  kon-ocr-training kept are now vlkr's backend configuration.
+
+- **kon-ingest 0.2.2: images and scanned PDFs go to vlkr.** Without an `OCR_SIDECAR_URL`, images
+  go to `${VLKR_URL}/ocr?format=text`; a PDF that `unpdf` cannot read, or whose text layer is
+  empty, goes there too. The vlkr key is only ever sent to vlkr, never to the sidecar.
+
 - **kon-site 0.1.0 (new): several public sites from one Kitsuden.** Each site keeps the frame its
   frontend draws (name, description, locale, logo, favicon, named colours, a two-level menu and
   `extra` JSON) and the domains that lead to it. `GET /api/site/resolve?host=` answers which site a

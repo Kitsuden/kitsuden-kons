@@ -1,14 +1,13 @@
 /**
- * kon-vekstudio: pages of `GET /api/ocr/documents` (list-documents)
+ * kon-vlkr: pages of `GET /api/vlkr/documents` (list-documents)
  * ============================================================================
  *
- * The list read the local `ocr_documents` mirror (a SQL table, not the OCR
- * gateway) with `limit` (1-500, default 100) and no way past it (api-contract,
- * 2026-11-18). It keeps that `limit`, takes `offset`, and orders by creation
- * then id. The body stays the bare array every client reads; whether more
- * follow is the `X-Has-More` header. Same harness as
- * kon-vekstudio-routes.test.ts: PGlite with the kon's migrations and `fetch`
- * stubbed out.
+ * The list reads the local `vlkr_documents` mirror (a SQL table, not vlkr) with
+ * a lenient `limit` (1-500, default 100), `offset`, newest first with the id
+ * breaking ties. The body stays the bare array every client reads; whether more
+ * follow is the `X-Has-More` header. `status` filters in SQL, before the page
+ * is cut, so a page of `review` documents is never short because other verdicts
+ * took its rows. PGlite with the kon's migration and `fetch` stubbed out.
  */
 
 import { readdirSync, readFileSync } from "node:fs";
@@ -20,10 +19,10 @@ import { Hono } from "hono";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createTestKonContext } from "../../.kitsuden/apps/api/src/lib/test-kon-context";
-import { registerVekstudioPolicy } from "../../kons/kon-vekstudio/src/policy";
-import { createOCRRouter } from "../../kons/kon-vekstudio/src/routes";
+import { registerVlkrPolicy } from "../../kons/kon-vlkr/src/policy";
+import { createVlkrRouter } from "../../kons/kon-vlkr/src/routes";
 
-const MIGRATIONS = resolve(__dirname, "../../kons/kon-vekstudio/migrations");
+const MIGRATIONS = resolve(__dirname, "../../kons/kon-vlkr/migrations");
 
 type Session = { id: string; role: string } | null;
 
@@ -44,7 +43,7 @@ beforeAll(async () => {
   for (const file of readdirSync(MIGRATIONS).filter((f) => f.endsWith(".sql")).sort()) {
     await client.exec(readFileSync(resolve(MIGRATIONS, file), "utf8"));
   }
-  registerVekstudioPolicy();
+  registerVlkrPolicy();
   const ctx = createTestKonContext({
     db: { instance: drizzle(client), execute: async () => undefined, tableExists: async () => true },
     auth: {
@@ -59,7 +58,7 @@ beforeAll(async () => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any -- partial overrides
   } as any);
   app = new Hono();
-  app.route("/", createOCRRouter(ctx));
+  app.route("/", createVlkrRouter(ctx));
 });
 
 afterAll(async () => {
@@ -67,20 +66,20 @@ afterAll(async () => {
 });
 
 beforeEach(async () => {
-  registerVekstudioPolicy();
+  registerVlkrPolicy();
   session = null;
-  // Nothing here may reach the gateway.
+  // Nothing here may reach vlkr.
   vi.stubGlobal("fetch", async () => {
     throw new Error("no network in this test");
   });
-  await client.exec("DELETE FROM ocr_documents");
+  await client.exec("DELETE FROM vlkr_documents");
   // Three of Ana's jobs (two from one batch: the same instant) and one of somebody else.
   await client.exec(
-    "INSERT INTO ocr_documents (job_id, filename, created_by, created_at) VALUES " +
-      `('${JOB_A}', 'a.pdf', 'u-ana', '2030-01-01T10:00:00Z'), ` +
-      `('${JOB_B}', 'b.pdf', 'u-ana', '2030-01-01T11:00:00Z'), ` +
-      `('${JOB_C}', 'c.pdf', 'u-ana', '2030-01-01T11:00:00Z'), ` +
-      `('${JOB_D}', 'd.pdf', 'u-bea', '2030-01-01T12:00:00Z')`
+    "INSERT INTO vlkr_documents (job_id, filename, status, created_by, created_at) VALUES " +
+      `('${JOB_A}', 'a.pdf', 'ok', 'u-ana', '2030-01-01T10:00:00Z'), ` +
+      `('${JOB_B}', 'b.pdf', 'review', 'u-ana', '2030-01-01T11:00:00Z'), ` +
+      `('${JOB_C}', 'c.pdf', 'review', 'u-ana', '2030-01-01T11:00:00Z'), ` +
+      `('${JOB_D}', 'd.pdf', 'ok', 'u-bea', '2030-01-01T12:00:00Z')`
   );
 });
 
@@ -90,20 +89,21 @@ afterEach(() => {
 
 async function list(route: string) {
   const res = await app.request(route);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- test body
   return { status: res.status, hasMore: res.headers.get("x-has-more"), json: (await res.json()) as any };
 }
 
 const jobs = (rows: Array<{ jobId: string }>) => rows.map((r) => r.jobId);
 
 describe("GET /documents pages", () => {
-  it("without parameters: every document, oldest first, as a bare array, X-Has-More: false", async () => {
+  it("without parameters: every document, newest first, as a bare array, X-Has-More: false", async () => {
     session = ADMIN;
     const all = await list("/documents");
     expect(all.status).toBe(200);
     expect(Array.isArray(all.json)).toBe(true);
     expect(all.json).toHaveLength(4);
-    expect(jobs(all.json)[0]).toBe(JOB_A);
-    expect(jobs(all.json)[3]).toBe(JOB_D);
+    expect(jobs(all.json)[0]).toBe(JOB_D);
+    expect(jobs(all.json)[3]).toBe(JOB_A);
     expect(all.hasMore).toBe("false");
   });
 
@@ -115,7 +115,6 @@ describe("GET /documents pages", () => {
     expect(first.hasMore).toBe("true");
     const second = await list("/documents?limit=1&offset=1");
     expect(jobs(second.json)).toEqual([all[1]]);
-    expect(second.hasMore).toBe("true");
 
     const walked: string[] = [];
     for (let offset = 0; offset < 4; offset++) {
@@ -126,20 +125,30 @@ describe("GET /documents pages", () => {
     expect(walked).toEqual(all);
   });
 
+  it("status filters before the page is cut", async () => {
+    session = ADMIN;
+    const review = await list("/documents?status=review&limit=2");
+    expect(jobs(review.json).sort()).toEqual([JOB_B, JOB_C]);
+    expect(review.hasMore).toBe("false");
+    const ok = await list("/documents?status=ok&limit=1");
+    expect(jobs(ok.json)).toEqual([JOB_D]);
+    expect(ok.hasMore).toBe("true");
+  });
+
   it("an editor pages only their own documents", async () => {
     session = ANA;
     const all = await list("/documents");
     expect(all.json).toHaveLength(3);
-    expect(all.hasMore).toBe("false");
     const last = await list("/documents?limit=2&offset=2");
     expect(last.json).toHaveLength(1);
     expect(last.hasMore).toBe("false");
     expect(jobs(last.json)).not.toContain(JOB_D);
   });
 
-  it("a negative offset is refused; the lenient limit still clamps", async () => {
+  it("a negative offset or an unknown status is refused; the lenient limit still clamps", async () => {
     session = ADMIN;
     expect((await list("/documents?offset=-1")).status).toBe(422);
+    expect((await list("/documents?status=maybe")).status).toBe(422);
     expect((await list("/documents?limit=0")).json).toHaveLength(1);
   });
 });

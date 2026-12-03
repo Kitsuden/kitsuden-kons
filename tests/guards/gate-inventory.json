@@ -153,13 +153,6 @@
     "sensitive": 1,
     "cost": 0
   },
-  "kon-ocr-training": {
-    "operations": 6,
-    "before": 0,
-    "permission": 5,
-    "sensitive": 1,
-    "cost": 0
-  },
   "kon-payments": {
     "operations": 6,
     "before": 0,
@@ -181,10 +174,10 @@
     "sensitive": 2,
     "cost": 0
   },
-  "kon-vekstudio": {
-    "operations": 4,
+  "kon-vlkr": {
+    "operations": 5,
     "before": 0,
-    "permission": 3,
+    "permission": 4,
     "sensitive": 0,
     "cost": 0
   },
