@@ -124,12 +124,42 @@
     ]
   },
   "konConfigSchema": {
-    "gameProfile": "Deployment's default game profile (`1v1`, `2xko`, `lol`…).",
-    "enableGames": "Store each game separately. Off by default.",
-    "enableDraft": "Turn-based selection with bans and Fearless. Implies enableGames.",
-    "enableLive": "Live telemetry ingest. Implies enableGames.",
-    "enableStandings": "Accumulated standings. On by default.",
-    "enableCatalog": "Character catalog. On by default."
+    "gameProfile": {
+      "type": "string",
+      "label": "Game profile",
+      "description": "This deployment's default game profile (`1v1`, `2xko`, `lol`…). A match can still set its own.",
+      "default": "1v1"
+    },
+    "enableGames": {
+      "type": "boolean",
+      "label": "Games within a match",
+      "description": "Store each game of a match separately. Off by default.",
+      "default": false
+    },
+    "enableDraft": {
+      "type": "boolean",
+      "label": "Draft",
+      "description": "Turn-based character selection with bans and Fearless. Turns on games too.",
+      "default": false
+    },
+    "enableLive": {
+      "type": "boolean",
+      "label": "Live telemetry",
+      "description": "Live data from the game client. Polls an external service. Turns on games too.",
+      "default": false
+    },
+    "enableStandings": {
+      "type": "boolean",
+      "label": "Standings",
+      "description": "Accumulated standings and their graphics. On by default.",
+      "default": true
+    },
+    "enableCatalog": {
+      "type": "boolean",
+      "label": "Character catalog",
+      "description": "The characters a player can pick. On by default.",
+      "default": true
+    }
   },
   "optionalDependencies": {
     "kons": [
