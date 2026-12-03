@@ -190,4 +190,7 @@ jobs:
         with:
           name: schemathesis-report
           path: .kitsuden/apps/api/.schemathesis/
+          # Every segment of that path is hidden (`.kitsuden`, `.schemathesis`), and since v4.4
+          # upload-artifact leaves hidden files out unless told: it uploaded nothing.
+          include-hidden-files: true
           retention-days: 14
