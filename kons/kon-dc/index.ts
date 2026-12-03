@@ -156,12 +156,14 @@ export const kon: KonDefinition = defineKonSdk({
   // to admin/bot.js and loaded by the admin at runtime as a Web Component.
   admin: {
     category: manifest.admin.category as "tools",
-    views: manifest.admin.views.map((v) => ({
+    // Typed as a view, not as what the JSON holds today: with only the `element` view left, the
+    // type inferred from kon.json has no `table`, and `"table" in v` made it `unknown`.
+    views: (manifest.admin.views as Array<{ id: string; type: string; title: string; table?: string; element?: string; src?: string }>).map((v) => ({
       id: v.id,
       type: v.type as "grid" | "element",
       title: v.title,
-      ...("table" in v ? { table: v.table } : {}),
-      ...("element" in v ? { element: v.element, src: v.src } : {}),
+      ...(v.table ? { table: v.table } : {}),
+      ...(v.element ? { element: v.element, src: v.src } : {}),
     })),
   },
   dependencies: { kons: [], core: ["auth"] },
