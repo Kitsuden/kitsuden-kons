@@ -1308,11 +1308,16 @@ export function contaOperations(ctx: KonContext): AnyOperation[] {
         }
       }
 
+      // `draft()` read the status before this write; a post-journal can commit in between. Asking for
+      // `draft` again in the UPDATE makes the check and the write one step, and the row stays locked
+      // until this request ends, so the lines below are replaced on a journal that is still a draft
+      // (audit 2026-11-19).
       const [entry] = await db
         .update(journals)
         .set({ ...header, updatedAt: new Date() })
-        .where(eq(journals.id, journalId))
+        .where(and(eq(journals.id, journalId), eq(journals.status, "draft")))
         .returning();
+      if (!entry) throw AppError.conflict("Only draft journals can be modified; reverse it instead");
 
       if (lines) {
         const validation = validateLedgerLines(lines);
@@ -1354,7 +1359,12 @@ export function contaOperations(ctx: KonContext): AnyOperation[] {
     async (c) => {
       const journalId = c.req.param("id")!;
       await draft(journalId);
-      await db.delete(journals).where(eq(journals.id, journalId));
+      // The status again in the DELETE: a journal posted after `draft()` read it is not deleted.
+      const deleted = await db
+        .delete(journals)
+        .where(and(eq(journals.id, journalId), eq(journals.status, "draft")))
+        .returning({ id: journals.id });
+      if (!deleted.length) throw AppError.conflict("Only draft journals can be modified; reverse it instead");
       return c.json({ success: true });
     }
   );
