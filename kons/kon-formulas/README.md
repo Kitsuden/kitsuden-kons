@@ -6,7 +6,7 @@ them with their own inputs.
 
 | Maturity | Category | Version | Mounted at | Requires |
 | --- | --- | --- | --- | --- |
-| beta | gaming | 1.0.1 | `/api/formulas` | — (core: `auth`) |
+| beta | gaming | 1.1.0 | `/api/formulas` | — (core: `auth`) |
 
 ## Install
 
@@ -40,11 +40,22 @@ Rules the engine applies:
   is an error.
 - `sqrt` of a negative number gives 0; `exp` clamps its argument to ±50; division by zero gives 0.
 
+## The game it belongs to
+
+A formula system can say which game of the catalog it belongs to, in `game`: the game's slug in kon-games
+(`/api/games`), lowercase letters, numbers and single hyphens (`elden-ring`). Every gaming kon uses
+this same field and the same value (kon-maps, kon-tierlist, kon-character-builder, kon-formulas,
+kon-cardsim, kon-wiki, kon-autobattler), so a site asks each one for a game's things the same way.
+
+- **List by game:** `GET /api/formulas/systems?game=elden-ring`.
+- **Set it:** `game` in the body of `PUT /api/formulas/systems`. Left out, the game stays as it was; `null` clears it.
+- It is optional, and nothing checks that the game exists: kon-games does not have to be installed.
+
 ## HTTP API
 
 | Route | Who | What it does |
 | --- | --- | --- |
-| `GET /api/formulas/systems` | anyone | Every system, sorted by name, with its stats. |
+| `GET /api/formulas/systems` | anyone | Every system, sorted by name, with its stats, whole (declared `unpaginated`). |
 | `GET /api/formulas/systems/:slug` | anyone | One system plus `inputs` (variables to provide) and `outputs` (stats in evaluation order). 404 if missing; 422 if the stored system no longer compiles. |
 | `PUT /api/formulas/systems` | admin, editor, or an agent with the scope | Create or rewrite a system by `slug`: 201 on create, 200 on rewrite. It is compiled first; a broken system is a 422 and nothing is saved. |
 | `POST /api/formulas/systems/:slug/evaluate` | any signed-in account | Body `{ "inputs": { "<variable>": <number> } }` (at most 500 finite numbers). Declared inputs that are missing count as 0. Returns every variable and stat with its value. Changes nothing. |

@@ -23,6 +23,14 @@ trail). One ledger for the whole installation: there are no per-user rows. Human
 - **MCP tools** are `conta__<operation>` (ids in `conta.routes.ts` and `conta.billing.routes.ts`).
   Reads return `{ data: ... }`; writes return `{ data: row }`; deletes return `{ success }`.
   Amounts in and out are decimal strings.
+- **Paging.** `list-client-funds`, `list-recurring-fees` and `list-success-fees` return every row
+  unless you send `limit` (1-500); then `offset` moves on and `hasMore` says whether to ask again.
+  Their `summary` always covers every row that matches the filter, not only the page.
+  `list-accounts`, `list-counterparties`, `list-projects`, `list-disbursements` and
+  `list-client-funds-transactions` keep their `limit` and its default and take `offset`, with
+  `hasMore`; the statement's running `balance` counts every earlier movement, whatever the page.
+  Lists with `limit` and `page` (invoices, journals…) keep that scheme. Currencies, templates,
+  resources and the role list are small configuration and always come whole.
 - **Approval.** Sensitive operations may come back `202 KITSUDEN_E_APPROVAL_REQUIRED` when an admin
   has turned approval on: `post-journal`, `reverse-journal`, `issue-invoice`, `void-invoice`,
   `record-payment`, `reverse-payment`, `record-expense`, the three `client-funds-*` writes,
@@ -59,11 +67,12 @@ trail). One ledger for the whole installation: there are no per-user rows. Human
 | `conta.billing.ts` | `BillingService`: invoices, payments, work, expenses, client funds, fees, bank, close, audit |
 | `conta.reports.ts` | `ContaReports`: aging, WIP, DSO, monthly series, profitability, billing reports |
 | `conta.bridge.ts` | Stable in-process surface for other kons (`ensureProject`, `ensureClient`, `clientStatement`, `recordProjectWork`, `recordProjectExpense`, `applyContaPreset`) |
+| `conta.connected.ts` | What the ledger does when another kon announces something: `listenToOtherKons` (subscribed at startup), `invoiceFromOdooOrder`, `paymentFromOdoo` |
 | `conta.policy.ts` | The `conta` policy: `view`, `write`, `administer` from the accounting role or agent scopes |
 | `conta.schema.ts` | Drizzle tables, enums, `CONTA_ROLES`, `BILLING_TYPES` |
 | `http-errors.ts` | Translates errors: `AppError` as is, Postgres codes to 409/400/404, the rest a generic 500 |
 | `types.ts` | `ContaDb` type |
-| `migrations/` | SQL migrations 0000-0008 and `history.json`; `0008_fine_scopes_in_rls.sql` maps each operation to its action (`conta_operation_action`) for `conta_agent_can` |
+| `migrations/` | SQL migrations 0000-0009 and `history.json`; `0009_external_documents.sql` makes an invoice from another system unique by its reference; `0008_fine_scopes_in_rls.sql` maps each operation to its action (`conta_operation_action`) for `conta_agent_can` |
 | `package.json`, `tsconfig.json` | Package metadata and shipped files; TypeScript config |
 
 ## Rules that must hold
@@ -89,10 +98,17 @@ trail). One ledger for the whole installation: there are no per-user rows. Human
 - **Money is `Decimal` / `numeric(19,4)`**, never a JS `number`.
 - **The bridge stays stable**: kon-crm and kon-payments import it at runtime by path. Guard:
   `tests/unit/kon-crm-conta-bridge.test.ts`.
+- **Another system's document is recorded once.** `conta.connected.ts` looks for the invoice
+  (`source` `odoo`, `externalRef` `odoo-so:<id>`) before creating it, and the partial unique index
+  of `migrations/0009_external_documents.sql` refuses a second one. A payment is keyed by its
+  `reference` (`odoo-payment:<id>`). Guard: `tests/unit/kon-odoo-conta.test.ts`.
+- **The listener never guesses and never breaks the emitter.** Another currency, a missing
+  customer or an unknown order is skipped with a warning; an error is logged and dropped. It
+  writes as the system, in its own transaction.
 
 ## Changing it
 
-- New migration: the next number in `migrations/` (now `0009_...sql`). Never edit an applied one.
+- New migration: the next number in `migrations/` (now `0010_...sql`). Never edit an applied one.
   `migrations/history.json` records renamed files and earlier checksums; add to it only when
   renaming or rewording an applied migration. Enable and force row security on any new table,
   with the same reader/writer rules as `0007_billing.sql`.
@@ -115,4 +131,5 @@ pnpm vitest run tests/unit/kon-conta-startup.test.ts    # startup: no migrations
 pnpm vitest run tests/unit/kon-conta-billing.test.ts    # billing, client funds, close, reports
 pnpm vitest run tests/unit/kon-conta-reads.test.ts      # reads, settings, attention, bridge
 pnpm vitest run tests/unit/kon-crm-conta-bridge.test.ts # after touching conta.bridge.ts
+pnpm vitest run tests/unit/kon-conta-pagination.test.ts  # limit, offset, hasMore on billing lists
 ```

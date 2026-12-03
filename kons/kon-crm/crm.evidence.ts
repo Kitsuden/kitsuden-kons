@@ -17,9 +17,9 @@
 
 import { AppError } from "@kitsuden/engine";
 import { createId } from "@paralleldrive/cuid2";
-import { and, desc, eq, inArray, ne, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, ne, sql, type SQL } from "drizzle-orm";
 import type { Context } from "hono";
-import { z } from "zod";
+import { z } from "@kitsuden/engine/zod";
 
 import { accessOf, customFieldProblems, hiddenFieldKeys } from "./crm.access";
 import { dbDe, userOf } from "./crm.context";
@@ -28,7 +28,7 @@ import { entityByName } from "./crm.entities";
 import { emitCrm } from "./crm.events";
 import { readableFields } from "./crm.records";
 import { crmCompanies, crmContacts, crmEvidenceKinds, crmEvidencePolicy, crmObservations } from "./crm.schema";
-import { CONFIGURE, EDIT, VIEW, requiresEdit, type registry } from "./operations";
+import { CONFIGURE, EDIT, VIEW, pageOfRows, pageOffset, requiresEdit, type registry } from "./operations";
 
 /** The record columns an observation may fill. Money (`annualRevenue`) and links between records are not facts to observe. */
 export const OBSERVABLE = {
@@ -81,6 +81,7 @@ const ListQuery = z
     field: z.string().optional(),
     status: z.enum(["applied", "suggested", "confirmed", "accepted", "rejected"]).optional(),
     limit: z.string().optional().describe("1-200, default 100"),
+    offset: pageOffset,
   })
   .passthrough();
 
@@ -201,6 +202,91 @@ async function readable(db: CrmDb, rows: Observation[]): Promise<Observation[]> 
   return hidden.size === 0 ? rows : rows.filter((r) => !(r.field.startsWith("custom.") && hidden.has(r.field.slice(7))));
 }
 
+export interface ObservationInput {
+  entityType: EntityType;
+  entityId: string;
+  field: string;
+  value: unknown;
+  source: string;
+  evidence: string;
+  note?: string | null;
+  externalRef?: string | null;
+}
+
+export interface ObservationOutcome {
+  data: Observation;
+  outcome: Observation["status"];
+  weight?: number;
+  applyAt?: number;
+  created: boolean;
+}
+
+/**
+ * Records one observation and decides what it does to the record (the rules in the header). The route and the
+ * inbox (crm.inbox.evidence.ts) both come through here, so mail is weighed exactly like anything else.
+ */
+export async function observe(db: CrmDb, body: ObservationInput, observedBy: string | null): Promise<ObservationOutcome> {
+  if (body.externalRef) {
+    const [existing] = await db.select().from(crmObservations).where(eq(crmObservations.externalRef, body.externalRef));
+    if (existing) {
+      // A replay answers with the stored observation: it must be one the caller could read.
+      if ((await readable(db, [existing])).length === 0) throw AppError.forbidden("You cannot read that observation's field");
+      return { data: existing, outcome: existing.status, created: false };
+    }
+  }
+  const type = body.entityType;
+  const row = await rowOf(db, type, body.entityId);
+  await checkField(db, type, body.field, body.value);
+  const [kind] = await db.select().from(crmEvidenceKinds).where(and(eq(crmEvidenceKinds.key, body.evidence), eq(crmEvidenceKinds.active, true)));
+  if (!kind) throw AppError.validation(`Unknown kind of evidence: ${body.evidence}. See get-evidence-policy`);
+
+  const value = typeof body.value === "string" ? body.value.trim() : body.value;
+  const current = currentValue(row, body.field);
+  const applyAt = await policyOf(db);
+  const weight = await combinedWeight(db, type, body.entityId, body.field, value, { source: body.source, weight: kind.weight });
+  let status: Observation["status"];
+  let reason: string | null = null;
+  if (same(current, value)) {
+    status = "confirmed";
+  } else if (await wasRejected(db, type, body.entityId, body.field, value)) {
+    status = "suggested";
+    reason = "A person rejected this value before";
+  } else if (weight < applyAt) {
+    status = "suggested";
+    reason = `The evidence weighs ${weight}, under ${applyAt}`;
+  } else if (!empty(current) && !(await setByObservation(db, type, body.entityId, body.field, current))) {
+    status = "suggested";
+    reason = "The record has a different value that a person set";
+  } else {
+    status = "applied";
+  }
+  if (status === "applied") await writeValue(db, type, body.entityId, body.field, value, row);
+  const [saved] = await db
+    .insert(crmObservations)
+    .values({
+      id: createId(),
+      entityType: type,
+      entityId: body.entityId,
+      field: body.field,
+      value,
+      source: body.source,
+      evidence: kind.key,
+      weight: kind.weight,
+      note: body.note ?? null,
+      status,
+      reason,
+      previousValue: status === "applied" ? (current ?? null) : null,
+      externalRef: body.externalRef ?? null,
+      observedBy,
+      ...(status === "applied" ? { decidedAt: new Date() } : {}),
+    })
+    .returning();
+  if (status === "suggested" || status === "applied") {
+    emitCrm(`observation:${status}`, { observationId: saved!.id, entityType: type, entityId: body.entityId, field: body.field });
+  }
+  return { data: saved!, outcome: status, weight, applyAt, created: true };
+}
+
 export function evidenceOperations(routes: ReturnType<typeof registry>): void {
   routes.get(
     "/evidence-policy",
@@ -261,65 +347,7 @@ export function evidenceOperations(routes: ReturnType<typeof registry>): void {
       output: { schema: Output, status: 201 },
       errors: ["KITSUDEN_E_NOT_FOUND"],
     },
-    async (c, input) => {
-      const db = dbDe(c);
-      const body = input.body;
-      if (body.externalRef) {
-        const [existing] = await db.select().from(crmObservations).where(eq(crmObservations.externalRef, body.externalRef));
-        if (existing) return c.json({ data: existing, outcome: existing.status, created: false }, 201);
-      }
-      const type = body.entityType;
-      const row = await rowOf(db, type, body.entityId);
-      await checkField(db, type, body.field, body.value);
-      const [kind] = await db.select().from(crmEvidenceKinds).where(and(eq(crmEvidenceKinds.key, body.evidence), eq(crmEvidenceKinds.active, true)));
-      if (!kind) throw AppError.validation(`Unknown kind of evidence: ${body.evidence}. See get-evidence-policy`);
-
-      const value = typeof body.value === "string" ? body.value.trim() : body.value;
-      const current = currentValue(row, body.field);
-      const applyAt = await policyOf(db);
-      const weight = await combinedWeight(db, type, body.entityId, body.field, value, { source: body.source, weight: kind.weight });
-      let status: Observation["status"];
-      let reason: string | null = null;
-      if (same(current, value)) {
-        status = "confirmed";
-      } else if (await wasRejected(db, type, body.entityId, body.field, value)) {
-        status = "suggested";
-        reason = "A person rejected this value before";
-      } else if (weight < applyAt) {
-        status = "suggested";
-        reason = `The evidence weighs ${weight}, under ${applyAt}`;
-      } else if (!empty(current) && !(await setByObservation(db, type, body.entityId, body.field, current))) {
-        status = "suggested";
-        reason = "The record has a different value that a person set";
-      } else {
-        status = "applied";
-      }
-      if (status === "applied") await writeValue(db, type, body.entityId, body.field, value, row);
-      const [saved] = await db
-        .insert(crmObservations)
-        .values({
-          id: createId(),
-          entityType: type,
-          entityId: body.entityId,
-          field: body.field,
-          value,
-          source: body.source,
-          evidence: kind.key,
-          weight: kind.weight,
-          note: body.note ?? null,
-          status,
-          reason,
-          previousValue: status === "applied" ? (current ?? null) : null,
-          externalRef: body.externalRef ?? null,
-          observedBy: userOf(c)?.id ?? null,
-          ...(status === "applied" ? { decidedAt: new Date() } : {}),
-        })
-        .returning();
-      if (status === "suggested" || status === "applied") {
-        emitCrm(`observation:${status}`, { observationId: saved!.id, entityType: type, entityId: body.entityId, field: body.field });
-      }
-      return c.json({ data: saved, outcome: status, weight, applyAt, created: true }, 201);
-    }
+    async (c, input) => c.json(await observe(dbDe(c), input.body as ObservationInput, userOf(c)?.id ?? null), 201)
   );
 
   routes.get(
@@ -328,7 +356,7 @@ export function evidenceOperations(routes: ReturnType<typeof registry>): void {
       id: "list-observations",
       summary: "List what was observed",
       description:
-        "Newest first. `status=suggested` is the queue a person settles. Filters: `entityType`, `entityId`, `field`, `status`. Observations of fields you cannot read are left out. Requires CRM view access.",
+        "Newest first, a page at a time (`limit` 1-200, default 100; `offset` skips rows; `hasMore` says there are more). `status=suggested` is the queue a person settles. Filters: `entityType`, `entityId`, `field`, `status`. Observations of fields you cannot read are left out, so a page can hold fewer than `limit`: keep reading while `hasMore` is true. Requires CRM view access.",
       access: "session",
       permission: VIEW,
       input: { query: ListQuery },
@@ -338,6 +366,7 @@ export function evidenceOperations(routes: ReturnType<typeof registry>): void {
       const db = dbDe(c);
       const q = input.query;
       const limit = Math.min(Math.max(Number(q.limit) || 100, 1), 200);
+      const offset = Number(q.offset) || 0;
       const conditions: SQL[] = [];
       if (q.entityType) conditions.push(eq(crmObservations.entityType, q.entityType));
       if (q.entityId) conditions.push(eq(crmObservations.entityId, q.entityId));
@@ -347,9 +376,12 @@ export function evidenceOperations(routes: ReturnType<typeof registry>): void {
         .select()
         .from(crmObservations)
         .where(conditions.length ? and(...conditions) : undefined)
-        .orderBy(desc(crmObservations.observedAt))
-        .limit(limit);
-      return c.json({ data: await readable(db, rows) });
+        .orderBy(desc(crmObservations.observedAt), asc(crmObservations.id))
+        .limit(limit + 1)
+        .offset(offset);
+      // `hasMore` counts the rows read, before the hidden fields are left out.
+      const page = pageOfRows(rows, limit);
+      return c.json({ data: await readable(db, page.data), hasMore: page.hasMore });
     }
   );
 

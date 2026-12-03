@@ -8,7 +8,7 @@ import {
 import type { KonContext } from "@kitsuden/shared";
 import type { Context, Hono } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
-import { z } from "zod";
+import { z } from "@kitsuden/engine/zod";
 
 import { canAccess, viewerLevel, type ContentGate } from "./members.access.js";
 import { accessMailActive, registerMembersMails, accessUrl } from "./members.mails.js";
@@ -155,6 +155,7 @@ export function membersOperations(ctx: KonContext): AnyOperation[] {
       description:
         "The active, visible membership tiers (plans) ordered by level, with prices and benefits. Public: the pricing page needs it.",
       access: "public",
+      unpaginated: "The membership tiers of the pricing page: a few plans, shown together.",
       output: { schema: z.object({ data: z.array(Row) }) },
     },
     async (c) => {

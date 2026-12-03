@@ -15,7 +15,7 @@
  * 25,000 members; past that, humans, bots and role counters are left as they are.
  */
 
-import { z } from "zod";
+import { z } from "@kitsuden/engine/zod";
 
 import { INTENTS, LocalId, Snowflake } from "./dc.contract";
 import { presetSource } from "./dc.feeds";

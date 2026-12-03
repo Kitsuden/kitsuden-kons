@@ -45,7 +45,7 @@ import {
 import { denialThatCovers, operationFineScope, type KonContext } from "@kitsuden/shared";
 import { eq, desc, and, asc, count, gte, inArray, lte, ilike, isNull, or, sql, type SQL } from "drizzle-orm";
 import { Hono, type Context, type MiddlewareHandler } from "hono";
-import { z } from "zod";
+import { z } from "@kitsuden/engine/zod";
 
 import {
   accounts,
@@ -86,16 +86,19 @@ import type { ContaDb } from "./types";
 // ═══════════════════════════════════════════════════════════════════════════
 
 const id = z.string().min(1).max(64);
+// Patterns end in `$(?!\n)`, not `$`: the same in JavaScript, but the generator Schemathesis uses reads
+// `$` the Python way (it also matches before a final newline), so a third of its values ended in "\n"
+// and were thrown away; with four patterns per line its health check failed on POST /conta/journals/validate.
 /** Amount as text, as the database stores it (numeric 19,4). */
-const amount = z.string().regex(/^\d{1,15}(\.\d{1,4})?$/, "Invalid amount");
-const signedAmount = z.string().regex(/^-?\d{1,15}(\.\d{1,4})?$/, "Invalid amount");
-const rate = z.string().regex(/^\d{1,9}(\.\d{1,10})?$/, "Invalid exchange rate");
-const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+const amount = z.string().regex(/^[0-9]{1,15}(\.[0-9]{1,4})?$(?!\n)/, "Invalid amount");
+const signedAmount = z.string().regex(/^-?[0-9]{1,15}(\.[0-9]{1,4})?$(?!\n)/, "Invalid amount");
+const rate = z.string().regex(/^[0-9]{1,9}(\.[0-9]{1,10})?$(?!\n)/, "Invalid exchange rate");
+const date = z.string().regex(/^[0-9]{4}-[0-9]{2}-[0-9]{2}$(?!\n)/);
 const metadata = z.record(z.string(), z.unknown());
 const text = (max: number) => z.string().max(max);
 
 const currencySchema = z.object({
-  code: z.string().regex(/^[A-Z]{3}$/),
+  code: z.string().regex(/^[A-Z]{3}$(?!\n)/),
   name: text(100).min(1),
   symbol: text(10).min(1),
   decimalPlaces: z.number().int().min(0).max(8).default(2),
@@ -144,7 +147,7 @@ const ledgerLineSchema = z.object({
   credit: amount.default("0"),
   currency: z
     .string()
-    .regex(/^[A-Z]{3}$/)
+    .regex(/^[A-Z]{3}$(?!\n)/)
     .default("USD"),
   exchangeRate: rate.default("1"),
   metadata: metadata.optional(),
@@ -243,10 +246,25 @@ const query = <K extends string>(...keys: K[]) =>
       >
     )
     .passthrough();
+/**
+ * The same free-text filters plus `offset`, for a list whose `limit` had no way to the next
+ * page. `limit` keeps its default and maximum; a client that sends no `offset` gets what it got
+ * before, plus `hasMore`.
+ */
+const pagedQuery = <K extends string>(...keys: K[]) =>
+  query(...keys).extend({
+    offset: z.coerce.number().int().min(0).default(0).describe("Rows to skip (default 0)"),
+  });
+/** The page out of the `limit + 1` rows read, and whether more follow it. */
+const pageOf = <T>(rows: T[], limit: number) => ({
+  data: rows.slice(0, limit),
+  hasMore: rows.length > limit,
+});
 
 const Row = z.object({ id: z.string() }).passthrough();
 const WithRow = z.object({ data: Row }).passthrough();
 const WithRows = z.object({ data: z.array(Row) }).passthrough();
+const RowsPage = z.object({ data: z.array(Row), hasMore: z.boolean() }).passthrough();
 const WithData = z.object({ data: z.record(z.string(), z.unknown()) }).passthrough();
 const Done = z.object({ success: z.boolean() }).passthrough();
 const PermissionRow = z.object({ userId: z.string(), role: z.string() }).passthrough();
@@ -399,6 +417,7 @@ export function contaOperations(ctx: KonContext): AnyOperation[] {
     "/permissions",
     conta(["view", "administer"], {
       id: "list-permissions",
+      unpaginated: "One row per user holding an accounting role: the few accountants and viewers of an installation.",
       summary: "List accounting roles",
       description:
         "Lists who holds an accounting role (`accountant`: reads and writes; `viewer`: read only), one row per user id. Admin only.",
@@ -495,6 +514,7 @@ export function contaOperations(ctx: KonContext): AnyOperation[] {
     "/currencies",
     conta("view", {
       id: "list-currencies",
+      unpaginated: "The active currencies of the ledger: a short catalogue an accountant keeps.",
       summary: "List currencies",
       description:
         "Lists the active currencies (code, name, symbol, decimal places). Accounting role `accountant`/`viewer`, admin, or an agent with conta:view.",
@@ -531,14 +551,15 @@ export function contaOperations(ctx: KonContext): AnyOperation[] {
       id: "list-accounts",
       summary: "List accounts",
       description:
-        "The active chart of accounts ordered by code, optionally filtered by `type` (asset, liability, equity, revenue, expense) and `isClientFunds` (true/false); `limit` 1–1000 (500 by default). Read access to the ledger.",
-      input: { query: query("type", "isClientFunds", "limit") },
-      output: { schema: WithRows },
+        "The active chart of accounts ordered by code, optionally filtered by `type` (asset, liability, equity, revenue, expense) and `isClientFunds` (true/false); a page at a time: `limit` 1–1000 (500 by default), `offset` skips rows and `hasMore` says there are more. Read access to the ledger.",
+      input: { query: pagedQuery("type", "isClientFunds", "limit") },
+      output: { schema: RowsPage },
     }),
-    async (c) => {
+    async (c, input) => {
       const type = c.req.query("type");
       const isClientFunds = c.req.query("isClientFunds");
       const limit = Math.min(Math.max(Number(c.req.query("limit")) || 500, 1), 1000);
+      const { offset } = input.query as { offset: number };
 
       const conditions: SQL[] = [eq(accounts.isActive, true)];
       if (type) {
@@ -548,13 +569,14 @@ export function contaOperations(ctx: KonContext): AnyOperation[] {
       }
       if (isClientFunds) conditions.push(eq(accounts.isClientFundsAccount, isClientFunds === "true"));
 
-      const data = await db
+      const rows = await db
         .select()
         .from(accounts)
         .where(and(...conditions))
-        .orderBy(accounts.code)
-        .limit(limit);
-      return c.json({ data });
+        .orderBy(accounts.code, asc(accounts.id))
+        .limit(limit + 1)
+        .offset(offset);
+      return c.json(pageOf(rows, limit));
     }
   );
 
@@ -676,13 +698,14 @@ export function contaOperations(ctx: KonContext): AnyOperation[] {
       id: "list-counterparties",
       summary: "List counterparties",
       description:
-        "Clients, vendors, banks and others ordered by name, optionally filtered by `type` (client, vendor, bank, other) and `externalRef` (its id in another system); `limit` 1–500 (100 by default). Read access to the ledger.",
-      input: { query: query("type", "externalRef", "limit") },
-      output: { schema: WithRows },
+        "Clients, vendors, banks and others ordered by name, optionally filtered by `type` (client, vendor, bank, other) and `externalRef` (its id in another system); a page at a time: `limit` 1–500 (100 by default), `offset` skips rows and `hasMore` says there are more. Read access to the ledger.",
+      input: { query: pagedQuery("type", "externalRef", "limit") },
+      output: { schema: RowsPage },
     }),
-    async (c) => {
+    async (c, input) => {
       const type = c.req.query("type");
       const limit = Math.min(Math.max(Number(c.req.query("limit")) || 100, 1), 500);
+      const { offset } = input.query as { offset: number };
       const conditions: SQL[] = [];
       if (type) {
         const t = counterpartySchema.shape.type.safeParse(type);
@@ -691,13 +714,14 @@ export function contaOperations(ctx: KonContext): AnyOperation[] {
       }
       const externalRef = c.req.query("externalRef");
       if (externalRef) conditions.push(eq(counterparties.externalRef, externalRef));
-      const data = await db
+      const rows = await db
         .select()
         .from(counterparties)
         .where(conditions.length ? and(...conditions) : undefined)
-        .orderBy(counterparties.name)
-        .limit(limit);
-      return c.json({ data });
+        .orderBy(counterparties.name, asc(counterparties.id))
+        .limit(limit + 1)
+        .offset(offset);
+      return c.json(pageOf(rows, limit));
     }
   );
 
@@ -772,10 +796,10 @@ export function contaOperations(ctx: KonContext): AnyOperation[] {
       id: "delete-counterparty",
       summary: "Delete a counterparty",
       description:
-        "Deletes a counterparty. 400 if journals or projects still reference it; 404 if it does not exist. Write access to the ledger.",
+        "Deletes a counterparty. 409 if journals, projects or invoices still reference it; 404 if it does not exist. Write access to the ledger.",
       input: { params: ParamId },
       output: { schema: Done },
-      errors: ["KITSUDEN_E_NOT_FOUND"],
+      errors: ["KITSUDEN_E_NOT_FOUND", "KITSUDEN_E_CONFLICT"],
     }),
     async (c) => {
       const [cp] = await db
@@ -794,14 +818,15 @@ export function contaOperations(ctx: KonContext): AnyOperation[] {
       id: "list-projects",
       summary: "List projects",
       description:
-        "Projects (jobs, cases or engagements billed to a client), newest first, optionally filtered by `clientId`, `status` (open, closed, on_hold) and `externalRef`; `limit` 1–500 (100 by default). Read access to the ledger.",
-      input: { query: query("clientId", "status", "externalRef", "limit") },
-      output: { schema: WithRows },
+        "Projects (jobs, cases or engagements billed to a client), newest first, optionally filtered by `clientId`, `status` (open, closed, on_hold) and `externalRef`; a page at a time: `limit` 1–500 (100 by default), `offset` skips rows and `hasMore` says there are more. Read access to the ledger.",
+      input: { query: pagedQuery("clientId", "status", "externalRef", "limit") },
+      output: { schema: RowsPage },
     }),
-    async (c) => {
+    async (c, input) => {
       const clientId = c.req.query("clientId");
       const status = c.req.query("status");
       const limit = Math.min(Math.max(Number(c.req.query("limit")) || 100, 1), 500);
+      const { offset } = input.query as { offset: number };
 
       const conditions: SQL[] = [];
       if (clientId) conditions.push(eq(projects.clientId, clientId));
@@ -813,13 +838,14 @@ export function contaOperations(ctx: KonContext): AnyOperation[] {
         conditions.push(eq(projects.status, s.data as Project["status"]));
       }
 
-      const data = await db
+      const rows = await db
         .select()
         .from(projects)
         .where(conditions.length ? and(...conditions) : undefined)
-        .orderBy(desc(projects.openedAt))
-        .limit(limit);
-      return c.json({ data });
+        .orderBy(desc(projects.openedAt), asc(projects.id))
+        .limit(limit + 1)
+        .offset(offset);
+      return c.json(pageOf(rows, limit));
     }
   );
 
@@ -896,10 +922,10 @@ export function contaOperations(ctx: KonContext): AnyOperation[] {
       id: "delete-project",
       summary: "Delete a project",
       description:
-        "Deletes a project. 400 if ledger lines or disbursements still reference it; 404 if it does not exist. Write access to the ledger.",
+        "Deletes a project. 409 if ledger lines, disbursements or invoices still reference it; 404 if it does not exist. Write access to the ledger.",
       input: { params: ParamId },
       output: { schema: Done },
-      errors: ["KITSUDEN_E_NOT_FOUND"],
+      errors: ["KITSUDEN_E_NOT_FOUND", "KITSUDEN_E_CONFLICT"],
     }),
     async (c) => {
       const [project] = await db
@@ -916,6 +942,7 @@ export function contaOperations(ctx: KonContext): AnyOperation[] {
     "/templates",
     conta("view", {
       id: "list-templates",
+      unpaginated: "Journal templates are configuration an accountant writes: tens per installation.",
       summary: "List journal templates",
       description:
         "Active journal templates ordered by name, optionally filtered by `type` (the template type). Read access to the ledger.",
@@ -1447,14 +1474,15 @@ export function contaOperations(ctx: KonContext): AnyOperation[] {
       id: "list-disbursements",
       summary: "List disbursements",
       description:
-        "Recoverable client expenses, newest first, optionally filtered by `projectId` and `status` (pending, billed, paid); `limit` 1–200 (50 by default). Read access to the ledger.",
-      input: { query: query("projectId", "status", "limit") },
-      output: { schema: WithRows },
+        "Recoverable client expenses, newest first, optionally filtered by `projectId` and `status` (pending, billed, paid); a page at a time: `limit` 1–200 (50 by default), `offset` skips rows and `hasMore` says there are more. Read access to the ledger.",
+      input: { query: pagedQuery("projectId", "status", "limit") },
+      output: { schema: RowsPage },
     }),
-    async (c) => {
+    async (c, input) => {
       const projectId = c.req.query("projectId");
       const status = c.req.query("status");
       const limit = Math.min(Math.max(Number(c.req.query("limit")) || 50, 1), 200);
+      const { offset } = input.query as { offset: number };
 
       const conditions: SQL[] = [];
       if (projectId) conditions.push(eq(disbursements.projectId, projectId));
@@ -1464,13 +1492,14 @@ export function contaOperations(ctx: KonContext): AnyOperation[] {
         conditions.push(eq(disbursements.status, s.data as Disbursement["status"]));
       }
 
-      const data = await db
+      const rows = await db
         .select()
         .from(disbursements)
         .where(conditions.length ? and(...conditions) : undefined)
-        .orderBy(desc(disbursements.createdAt))
-        .limit(limit);
-      return c.json({ data });
+        .orderBy(desc(disbursements.createdAt), asc(disbursements.id))
+        .limit(limit + 1)
+        .offset(offset);
+      return c.json(pageOf(rows, limit));
     }
   );
 
@@ -1501,9 +1530,10 @@ export function contaOperations(ctx: KonContext): AnyOperation[] {
       id: "create-disbursement",
       summary: "Record a disbursement",
       description:
-        "Records an expense paid for a project: posts a journal (credit `paidFromAccountId`, debit account 1250 Disbursements Receivable, from the seed) and leaves the disbursement `pending`. 400 if an account or the project does not exist. Returns `{ disbursement, journal, lines }`. Write access to the ledger.",
+        "Records an expense paid for a project: posts a journal (credit `paidFromAccountId`, debit account 1250 Disbursements Receivable, from the seed) and leaves the disbursement `pending`. 400 if an account does not exist, 404 if the project does not. Returns `{ disbursement, journal, lines }`. Write access to the ledger.",
       input: { body: disbursementSchema },
       output: { status: 201, schema: WithData },
+      errors: ["KITSUDEN_E_NOT_FOUND"],
     }),
     async (c, input) => {
       const body = input.body as z.infer<typeof disbursementSchema>;

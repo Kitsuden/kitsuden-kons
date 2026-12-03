@@ -31,7 +31,7 @@ import { repo, can, attemptSql, type AuthzUser, type AnyOperation } from "@kitsu
 import { defineSyncedState } from "@kitsuden/engine";
 import type { OperationContext, KonContext } from "@kitsuden/shared";
 import type { Context } from "hono";
-import { z } from "zod";
+import { z } from "@kitsuden/engine/zod";
 
 import {
   bestOfFromFirstTo,
@@ -221,6 +221,7 @@ export function liveOperations(
       description:
         "The games of the set in order (without ingest tokens). Someone else's set is a 404.",
       access: "session",
+      unpaginated: "The games of one set: a best-of series, a handful at most.",
       permission: ANY_ACCOUNT,
       before: [requires("games")],
       input: { params: ParamId },

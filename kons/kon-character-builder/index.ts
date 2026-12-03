@@ -19,7 +19,7 @@ import { FormulaError } from "@kitsuden/kon-formulas";
 import { readDatasetCatalog, type KonContext } from "@kitsuden/shared";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import type { Hono } from "hono";
-import { z } from "zod";
+import { z } from "@kitsuden/engine/zod";
 
 import { isBuilderTeam } from "./character-builder.policy.js";
 import {
@@ -130,6 +130,16 @@ const EditBuild = z.object({
  * ("`slug` and `definition` are required") AFTER checking permission. If
  * the SDK validated them, an account without a role would get a 422 instead of its 403.
  */
+/**
+ * The catalog game something belongs to: its slug in kon-games (`/api/games`). Every gaming kon
+ * takes it as `game`, stores it in a `game` column and filters its list with `?game=`.
+ */
+const GameSlug = z
+  .string()
+  .min(1)
+  .max(100)
+  .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, "game: a game slug (lowercase letters, numbers and hyphens)");
+
 const BuilderDefinitionValue = z
   .record(z.string(), z.unknown())
   .describe(
@@ -143,6 +153,9 @@ const PublishDefinition = z
   .object({
     slug: z.string().optional().describe("Required. The builder's slug (upsert key)"),
     definition: BuilderDefinitionValue.optional().describe("Required. Compiled before saving"),
+    game: GameSlug.nullable()
+      .optional()
+      .describe("Slug of the catalog game it belongs to; null clears it, leaving it out keeps it"),
     published: z
       .string()
       .optional()
@@ -282,22 +295,34 @@ export function builderOperations(ctx: KonContext): AnyOperation[] {
       id: "list-definitions",
       summary: "List character builder definitions",
       description:
-        "The builders that can be embedded in a page, by name: id, slug, name and published state. The public sees only published ones; the editorial team (or an agent with the kon's scope) also sees drafts. Use the slug with get-definition.",
+        "The builders that can be embedded in a page, by name: id, slug, name, published state and the catalog game it belongs to (`game`, a slug, or null). `game` keeps only that game's builders. The public sees only published ones; the editorial team (or an agent with the kon's scope) also sees drafts. Use the slug with get-definition.",
       access: "optional",
+      unpaginated:
+        "The builders the editorial team defines, a few per site, listed whole for a selector.",
+      input: { query: z.object({ game: GameSlug.optional().describe("Only this game's builders") }) },
       output: {
         schema: z.object({
           data: z.array(
-            z.object({ id: z.string(), slug: z.string(), name: z.string(), published: z.string() })
+            z.object({
+              id: z.string(),
+              slug: z.string(),
+              name: z.string(),
+              published: z.string(),
+              game: z.string().nullable(),
+            })
           ),
         }),
       },
     },
-    async (c) => {
+    async (c, input) => {
       const user = (c.get("user") ?? null) as AuthzUser | null;
       const staff = isBuilderTeam(user);
 
       const rows = await repo(builderDefinitions, { db })
-        .filter(staff ? {} : { published: "published" })
+        .filter({
+          ...(staff ? {} : { published: "published" }),
+          ...(input.query.game ? { game: input.query.game } : {}),
+        })
         .orderBy("name")
         .all();
 
@@ -309,6 +334,7 @@ export function builderOperations(ctx: KonContext): AnyOperation[] {
           slug: f.slug,
           name: f.name,
           published: f.published,
+          game: f.game ?? null,
         })),
       });
     }
@@ -445,9 +471,15 @@ export function builderOperations(ctx: KonContext): AnyOperation[] {
         definition?: BuilderDefinition;
         /** `draft` | `published`. See the note below. */
         published?: string;
+        game?: unknown;
       } | null;
       if (!body?.slug || !body.definition) {
         return c.json({ error: "`slug` and `definition` are required" }, 400);
+      }
+      // Left out, the game stays as it was; null clears it; anything else must be a game slug.
+      const game = GameSlug.nullable().optional().safeParse(body.game);
+      if (!game.success) {
+        return c.json({ error: "`game` must be a game slug", issues: game.error.issues }, 400);
       }
 
       try {
@@ -484,6 +516,7 @@ export function builderOperations(ctx: KonContext): AnyOperation[] {
         name: body.definition.name,
         definition: body.definition,
         published: status,
+        ...(game.data !== undefined ? { game: game.data } : {}),
       };
       const row = existing
         ? (
@@ -744,6 +777,7 @@ export function builderOperations(ctx: KonContext): AnyOperation[] {
         "Your own builds (private ones included) in the planner `builder` (a definition id or `link:<game>:<path>`), most recently updated first, up to 100. 401 without a session, 400 without `builder`.",
       // `optional` and not `session`: the 401 "A session is required" belongs to the handler.
       access: "optional",
+      unpaginated: `A person keeps at most ${MAX_PER_PLANNER} builds per planner (refused on save), all listed.`,
       input: {
         query: query({ builder: text("Required. Planner id (definition id or link:…)") }),
       },
@@ -798,22 +832,37 @@ export function builderOperations(ctx: KonContext): AnyOperation[] {
       id: "list-builds",
       summary: "List the public builds of a planner (the gallery)",
       description:
-        "The PUBLIC builds of planner `builder`, optionally of one `subject` (e.g. one character), most voted first and then most recent; `limit` 1-100 (24 by default). Each one says whether you voted it (`voted`). No session needed. 400 without `builder`.",
+        "The PUBLIC builds of planner `builder`, optionally of one `subject` (e.g. one character), most voted first and then most recent; in pages of `limit` (1-100, 24 by default) from `offset`, and `hasMore` says whether more follow. Each one says whether you voted it (`voted`). No session needed. 400 without `builder`.",
       access: "optional",
       input: {
         query: query({
           builder: text("Required. Planner id (definition id or link:…)"),
           subject: text("Only the builds of this subject (slug)"),
           limit: text("How many, up to 100 (24 by default)"),
+          offset: z.coerce
+            .number()
+            .int()
+            .min(0)
+            .default(0)
+            .describe("Builds to skip; `hasMore` says whether more follow."),
         }),
       },
-      output: { schema: z.object({ docs: z.array(PublicBuild) }) },
+      output: {
+        schema: z.object({
+          docs: z.array(PublicBuild),
+          hasMore: z.boolean().describe("More builds follow: ask with `offset` + `limit`"),
+        }),
+      },
     },
-    async (c) => {
+    async (c, input) => {
       const user = (c.get("user") ?? null) as AuthzUser | null;
       const builderId = c.req.query("builder");
       const subject = c.req.query("subject");
-      const limit = Math.min(Number(c.req.query("limit") ?? 24) || 24, 100);
+      // `limit` keeps its lenient parsing (a non-number is 24); at least 1, because a
+      // negative one reached Postgres as an error. Rows past it were unreachable until
+      // `offset` (api-contract, 2026-11-18).
+      const limit = Math.max(Math.min(Number(c.req.query("limit") ?? 24) || 24, 100), 1);
+      const { offset } = input.query as { offset: number };
       if (!builderId) return c.json({ error: "`builder` is missing" }, 400);
 
       const conditions = [
@@ -824,12 +873,16 @@ export function builderOperations(ctx: KonContext): AnyOperation[] {
 
       // The type, by hand: `ctx.db.instance` arrives untyped and without this every `.map`
       // over the result is an implicit `any` that TypeScript rejects
-      const rows: BuilderBuildRow[] = await db
+      const read: BuilderBuildRow[] = await db
         .select()
         .from(builderBuilds)
         .where(and(...conditions))
-        .orderBy(desc(builderBuilds.votes), desc(builderBuilds.publishedAt))
-        .limit(limit);
+        // The id breaks the last ties, so pages neither repeat nor skip a build.
+        .orderBy(desc(builderBuilds.votes), desc(builderBuilds.publishedAt), desc(builderBuilds.id))
+        .limit(limit + 1)
+        .offset(offset);
+      const hasMore = read.length > limit;
+      const rows = hasMore ? read.slice(0, limit) : read;
 
       /**
        * What the viewer has voted, in ONE query and not one per build: the vote
@@ -855,6 +908,7 @@ export function builderOperations(ctx: KonContext): AnyOperation[] {
 
       return c.json({
         docs: rows.map((f) => ({ ...forOutside(f, user), voted: mine.has(f.id) })),
+        hasMore,
       });
     }
   );

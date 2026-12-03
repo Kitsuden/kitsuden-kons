@@ -14,12 +14,13 @@
 
 import { AppError } from "@kitsuden/engine";
 import { and, desc, eq, gt, sql, asc } from "drizzle-orm";
-import { z } from "zod";
+import { z } from "@kitsuden/engine/zod";
 
 import { dbDe, userOf } from "./crm.context";
+import { accessOf, hiddenFieldKeys } from "./crm.access";
 import type { CrmDb } from "./crm.db";
 import { crmActivities, crmContacts, crmDeals, crmScoreModels } from "./crm.schema";
-import { CONFIGURE, EDIT, VIEW, requiresEdit, type registry } from "./operations";
+import { CONFIGURE, EDIT, VIEW, cappedPage, pageOfRows, requiresEdit, type Page, type registry } from "./operations";
 
 export const SIGNALS = {
   hasEmail: "The contact has an email",
@@ -183,13 +184,23 @@ export function scoringOperations(routes: ReturnType<typeof registry>): void {
     {
       id: "list-score-model-versions",
       summary: "List earlier versions of the score model",
-      description: "Newest first, up to 50, with who saved each one. Requires CRM view access.",
+      description:
+        "Newest first, with who saved each one, a page at a time (`limit` 1-50, default 50; `offset`; `hasMore` says there are more). Requires CRM view access.",
       access: "session",
       permission: VIEW,
+      input: { query: z.object(cappedPage(50)).passthrough() },
       output: { schema: Output },
     },
-    async (c) =>
-      c.json({ data: await dbDe(c).select().from(crmScoreModels).orderBy(desc(crmScoreModels.version)).limit(50) })
+    async (c, input) => {
+      const { limit, offset } = input.query as Required<Page>;
+      const rows = await dbDe(c)
+        .select()
+        .from(crmScoreModels)
+        .orderBy(desc(crmScoreModels.version))
+        .limit(limit + 1)
+        .offset(offset);
+      return c.json(pageOfRows(rows, limit));
+    }
   );
 
   routes.post(
@@ -198,7 +209,7 @@ export function scoringOperations(routes: ReturnType<typeof registry>): void {
       id: "score-contact",
       summary: "Calculate one contact's score",
       description:
-        "Returns the score and `matched`, the rules that produced it, and saves them. With `rules` it only previews what those rules would give and saves nothing. Requires CRM edit access.",
+        "Returns the score and `matched`, the rules that produced it, and saves them. With `rules` it only previews what those rules would give and saves nothing; a custom field you cannot read never matches in a preview. Requires CRM edit access.",
       access: "session",
       permission: EDIT,
       input: { params: ParamId, body: Preview },
@@ -208,7 +219,14 @@ export function scoringOperations(routes: ReturnType<typeof registry>): void {
       const db = dbDe(c);
       const [contact] = await db.select().from(crmContacts).where(eq(crmContacts.id, input.params.id));
       if (!contact) throw AppError.notFound("Contact not found");
-      if (input.body?.rules) return c.json(computeScore(input.body.rules, await signalsOf(db, contact)));
+      if (input.body?.rules) {
+        // A preview takes any rule: on a field the caller cannot read it would answer what the value is.
+        const hidden = await hiddenFieldKeys(db, await accessOf(db));
+        const signals = Object.fromEntries(
+          Object.entries(await signalsOf(db, contact)).filter(([k]) => !(k.startsWith("custom.") && hidden.has(k.slice(7))))
+        );
+        return c.json(computeScore(input.body.rules, signals));
+      }
       const model = await currentModel(db);
       return c.json(await scoreAndSave(db, contact, model.rules as ScoreRule[], model.version));
     }

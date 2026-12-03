@@ -7,7 +7,7 @@ newsletter service.
 
 | Maturity | Category | Version | Mounted at | Requires |
 | --- | --- | --- | --- | --- |
-| beta | content | 1.0.1 | `/api/newsletter` | core `auth`; optional: kon-blog, kon-payments |
+| beta | content | 1.2.1 | `/api/newsletter` | core `auth`; optional: kon-blog, kon-payments |
 
 ## Install
 
@@ -35,7 +35,7 @@ The optional kons are not installed with it:
 | Table | What it holds |
 | --- | --- |
 | `nl_newsletters` | The lists people subscribe to (`slug`, `name`, `public_signup`, `active`). |
-| `nl_members` | One row per email address: name, status (`pending`, `subscribed`, `unsubscribed`, `cleaned`), locale, attributes (`jsonb`), consent date and IP, confirmation and unsubscribe tokens. |
+| `nl_members` | One row per email address: name, status (`pending`, `subscribed`, `unsubscribed`, `cleaned`), locale, attributes (`jsonb`), consent date and IP (the address the core resolved with `clientIp()`, never a forwarding header as the client sent it; empty on a core that does not provide it), confirmation and unsubscribe tokens. |
 | `nl_subscriptions` | Which member is subscribed to which newsletter. |
 | `nl_suppressions` | Global list of addresses no campaign will ever write to (bounce, complaint, unsubscribe, manual). |
 | `nl_segments` | Saved member filters a campaign can target. |
@@ -108,13 +108,13 @@ Administration (newsletter admin only, see [Who can do what](#who-can-do-what)):
 | Route | Who | What it does |
 | --- | --- | --- |
 | `GET /api/newsletter/newsletters` | admin | Every newsletter, oldest first. |
-| `GET /api/newsletter/members` | admin | Latest members (`limit`, default 100, max 500): email, name, status, locale, consent date. |
-| `GET /api/newsletter/suppressions` | admin | Latest 500 suppressed addresses. |
+| `GET /api/newsletter/members` | admin | Latest members, newest first (`limit`, default 100, max 500, and `offset`; the answer adds `hasMore`): email, name, status, locale, consent date. |
+| `GET /api/newsletter/suppressions` | admin | Suppressed addresses, newest first: `limit` (1-500, default 500) and `offset`; the answer adds `hasMore`. |
 | `POST /api/newsletter/suppressions` | admin | Body `{ email, detail? }`. Suppresses an address (`201`). Suppressing twice keeps the first reason. |
 | `DELETE /api/newsletter/suppressions/:email` | admin | Removes a suppression (URL-encoded address). `ok` whether or not it existed. |
 | `POST /api/newsletter/segments/preview` | admin | Body `{ filter?, newsletterId? }`. How many members a filter reaches, with 10 sample emails. Sends nothing. |
 | `GET /api/newsletter/segments` | admin | Every saved segment. |
-| `GET /api/newsletter/campaigns` | admin | Latest 100 campaigns, newest first. |
+| `GET /api/newsletter/campaigns` | admin | Campaigns, newest first: `limit` (1-100, default 100) and `offset`; the answer adds `hasMore`. |
 | `POST /api/newsletter/campaigns` | admin | Body `{ newsletterId, subject, html, segmentId?, previewText?, text?, scheduledAt? }`. Creates a draft (`201`). `400` with `issues` for an invalid body. |
 | `GET /api/newsletter/campaigns/:id/preview` | admin | Renders the email as an address would receive it (`?email=`, default `preview@example.com`); `?format=html` returns the HTML itself. |
 | `POST /api/newsletter/campaigns/:id/prepare` | admin | Resolves the segment and creates one pending delivery per recipient (suppressed excluded). Returns `{ ok, recipients }`. `400` if the campaign does not exist or is sending or sent. |
@@ -161,6 +161,16 @@ request with no user) can read or write them. The public routes run their databa
 system after checking the token or signature.
 
 ## Configuration
+
+The suppression list is shared with kon-crm when it is installed: an unsubscribe, a complaint or a manual
+suppression excludes the address in the CRM, and an address excluded in the CRM is suppressed here (stored
+with `source: kon-crm`). A bounce is not passed on. Removing a suppression lifts the CRM's entry only if
+it came from here.
+
+On a Kitsuden with connections (`ctx.connections`), an admin can store the Resend or Mailgun API key there instead of the
+environment (Kitsuden's connections API (`/api/connections/api-keys`), provider `resend` or `mailgun`, scope `organization`).
+The key is sealed by the host and never reaches this kon. A key in the environment wins; Mailgun's domain
+and the webhook signing keys stay in the environment.
 
 Sending (the first configured one is used; `NEWSLETTER_TRANSPORT` picks one by name):
 

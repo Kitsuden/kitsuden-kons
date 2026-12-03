@@ -22,7 +22,7 @@ import type { AnyOperation } from "@kitsuden/engine";
 import type { KonContext } from "@kitsuden/shared";
 import { and, asc, eq, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import type { Context } from "hono";
-import { z } from "zod";
+import { z } from "@kitsuden/engine/zod";
 
 import type { EsportsDb } from "./esports.db";
 import {
@@ -952,6 +952,7 @@ export function onlineOperations(ctx: KonContext): AnyOperation[] {
       description:
         "The stations of the tournament with their access details. Tournament staff only.",
       access: "session",
+      unpaginated: "The stations (setups or lobbies) of one tournament: as many as it has places to play.",
       permission: ORGANIZATION_ONLY,
       input: { params: TournamentParam },
       output: { schema: withData(z.array(Row)) },

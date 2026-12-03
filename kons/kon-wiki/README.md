@@ -6,7 +6,7 @@ keep a reference wiki for each game they cover.
 
 | Maturity | Category | Version | Mounted at | Requires |
 | --- | --- | --- | --- | --- |
-| beta | content | 1.1.3 | `/api/wiki` | core `auth` |
+| beta | content | 1.3.0 | `/api/wiki` | core `auth` |
 
 ## Install
 
@@ -45,17 +45,33 @@ and has no foreign key to `games`; it only stores the id. The public site serves
   changed stretch is returned as all deleted plus all added, so a huge public diff cannot exhaust
   memory.
 
+## The game it belongs to
+
+A wiki can say which game of the catalog it belongs to, in `game`: the game's slug in kon-games
+(`/api/games`), lowercase letters, numbers and single hyphens (`elden-ring`). Every gaming kon uses
+this same field and the same value (kon-maps, kon-tierlist, kon-character-builder, kon-formulas,
+kon-cardsim, kon-wiki, kon-autobattler), so a site asks each one for a game's things the same way.
+
+- **List by game:** `GET /api/wiki/wikis?game=elden-ring`.
+- **Set it:** `game` in the body of `POST /api/wiki/wikis`.
+- Nothing checks that the game exists: kon-games does not have to be installed.
+- The wiki also keeps `gameId`, the catalog's uuid, which the panel's game picker sends. A wiki is
+  created with either one (one is required); `?game=` takes either one too. Created with only
+  `gameId`, `game` is filled from the catalog when kon-games is installed, and migration 0004 did the
+  same for the wikis that already existed.
+- A wiki's game is set when it is created; no route changes it afterwards.
+
 ## HTTP API
 
 All paths are under `/api/wiki`. `:wiki` is the wiki slug, `:slug` the page slug.
 
 | Route | Who | What it does |
 | --- | --- | --- |
-| `GET /api/wiki/wikis` | anyone | All wikis, most recently updated first; `?game=<uuid>` for one game's wiki. `{ docs, total }`. |
+| `GET /api/wiki/wikis` | anyone | All wikis, most recently updated first; `?game=<uuid>` for one game's wiki. Optional `limit` (1-500) and `offset` give one page. `{ docs, total, hasMore }`: `total` counts every matching wiki; `hasMore` is `false` without `limit`, which still returns every wiki. |
 | `GET /api/wiki/wikis/suggestion` | anyone | Preview for a new wiki: `?slug=` or `?title=`, and `?game=`. Returns `{ slug, valid, reason }`. Creates nothing. |
 | `POST /api/wiki/wikis` | admin | Body `{ title, gameId, slug?, description? }`. Creates a wiki. `409` if the slug is taken or the game already has one (`field` says which); `400` if the slug is invalid. |
 | `GET /api/wiki/wikis/:wiki` | anyone | The wiki and its page count (`pages`). |
-| `GET /api/wiki/wikis/:wiki/pages` | anyone | Page index (slug, title, current revision, last update), newest first. `limit` up to 500, default 100. |
+| `GET /api/wiki/wikis/:wiki/pages` | anyone | Page index (slug, title, current revision, last update), newest first. `limit` up to 500, default 100, and `offset` for the next page. `{ wiki, docs, total, hasMore }`: `total` is the size of this page; `hasMore` says whether more pages follow. |
 | `GET /api/wiki/wikis/:wiki/pages/:slug` | anyone | `{ wiki, data, content, backlinks }`: the page, the content of its current revision and the slugs that link to it. |
 | `GET /api/wiki/wikis/:wiki/pages/:slug/history` | anyone | Up to 1,000 revisions, newest first: `number`, `summary`, `createdAt`, `size` (characters). No content, no author id. |
 | `GET /api/wiki/wikis/:wiki/pages/:slug/diff/:from/:to` | anyone | Line diff between two revision numbers: `data` (ops `keep`/`add`/`del` with the line) and `stats` (`added`, `removed`). |

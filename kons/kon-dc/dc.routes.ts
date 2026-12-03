@@ -52,7 +52,7 @@ import { AppError, defineOperation, isUuid, operationsRouter, type AnyOperation 
 import type { KonContext } from "@kitsuden/shared";
 import { and, asc, desc, eq, isNull } from "drizzle-orm";
 import type { Hono } from "hono";
-import { z } from "zod";
+import { z } from "@kitsuden/engine/zod";
 
 import {
   BlueprintDefinition,
@@ -66,7 +66,7 @@ import {
   blueprintJsonSchema,
   gatewayContractJsonSchemas,
 } from "./dc.contract";
-import { createDcEngine, type DcDb, type DcEngineOptions } from "./dc.engine";
+import { createDcEngine, dcEngineOf, type DcDb, type DcEngineOptions } from "./dc.engine";
 import { blueprintModuleId } from "./dc.modules";
 // The built-in modules register themselves when imported.
 import "./dc.community";
@@ -189,6 +189,18 @@ const EmojiIn = z
   })
   .strict()
   .refine((e) => !!e.image !== !!e.fromEmojiId, { message: "Send an image or fromEmojiId, one of the two" });
+
+/** An optional page: without `limit` a list answers every row, as it always did. */
+const OptionalPage = z.object({
+  limit: z.coerce.number().int().min(1).max(500).optional().describe("Rows per page (1-500). Without it, every row."),
+  offset: z.coerce.number().int().min(0).default(0).describe("Rows to skip."),
+});
+/** Runs a list query whole, or one page of it with `hasMore`. */
+async function pageOf<T>(run: (limit: number | undefined, offset: number) => Promise<T[]>, page: { limit?: number; offset: number }) {
+  if (page.limit === undefined) return { docs: await run(undefined, page.offset), hasMore: false };
+  const rows = await run(page.limit + 1, page.offset);
+  return { docs: rows.slice(0, page.limit), hasMore: rows.length > page.limit };
+}
 
 const Guild = z.object({
   id: z.string(),
@@ -331,7 +343,9 @@ function moduleInfo(
 /** The kon's operations, with their injected context. */
 export function dcOperations(ctx: KonContext, options: DcEngineOptions = {}): AnyOperation[] {
   const db = ctx.db.instance as DcDb;
-  const engine = createDcEngine(ctx, options);
+  // With the default options, the context's one engine (shared with the gateway worker); tests that
+  // inject a clock, a REST client or settings get their own.
+  const engine = Object.keys(options).length === 0 ? dcEngineOf(ctx) : createDcEngine(ctx, options);
   const asSystem = <T>(fn: () => Promise<T>): Promise<T> => (ctx.db.asSystem ? ctx.db.asSystem(fn) : fn());
   const team = (action: "view" | "create" | "update" | "delete") => ({ policy: { resource: RESOURCE, action } });
 
@@ -388,7 +402,7 @@ export function dcOperations(ctx: KonContext, options: DcEngineOptions = {}): An
         summary: "The member page's script",
         description: "The script of the member page (no data).",
         access: "public",
-        output: { schema: z.unknown() },
+        output: { type: "text/javascript" },
         mcp: NO_MCP,
         handle: async (_input, { c }) => {
           c.header("content-type", "text/javascript; charset=utf-8");
@@ -402,15 +416,17 @@ export function dcOperations(ctx: KonContext, options: DcEngineOptions = {}): An
         method: "GET",
         route: "/member/login",
         summary: "Log in with Discord",
-        description: "Sends the browser to Discord's login (scope identify) and back to /member/callback.",
+        description: "Sends the browser to Discord's login (scope identify) and back to /member/callback. 404 when this installation has no Discord login set up.",
         access: "public",
         input: { query: z.object({ guildId: Snowflake }) },
-        output: { schema: z.unknown() },
+        output: { status: 302 },
+        // Not set up is not an outage (a 503 would tell the browser to retry): there is no login here.
+        errors: ["KITSUDEN_E_NOT_FOUND"],
         mcp: NO_MCP,
         handle: async ({ query }, { c }) => {
           const s = settingsNow();
           const secret = memberSecretOf(s);
-          if (!secret || !s.clientSecret || !s.oauthRedirectUrl || !s.applicationId) return c.text("The Discord login is not configured here.", 503);
+          if (!secret || !s.clientSecret || !s.oauthRedirectUrl || !s.applicationId) return c.text("The Discord login is not configured here.", 404);
           const { state, nonce } = newState(secret, query.guildId);
           c.header("set-cookie", cookie(sessionCookie.state, nonce, 600, s.oauthRedirectUrl), { append: true });
           return c.redirect(authorizeUrl(s, state), 302);
@@ -422,15 +438,16 @@ export function dcOperations(ctx: KonContext, options: DcEngineOptions = {}): An
         method: "GET",
         route: "/member/callback",
         summary: "Back from Discord's login",
-        description: "Checks the state, asks Discord who logged in, and sets the member's session cookie.",
+        description: "Checks the state, asks Discord who logged in, and sets the member's session cookie. 404 when this installation has no Discord login set up; 502 when Discord does not complete the login.",
         access: "public",
         input: { query: z.object({ code: z.string().max(200).optional(), state: z.string().max(500).optional(), error: z.string().max(100).optional() }) },
-        output: { schema: z.unknown() },
+        output: { status: 302 },
+        errors: ["KITSUDEN_E_NOT_FOUND", "KITSUDEN_E_BAD_GATEWAY"],
         mcp: NO_MCP,
         handle: async ({ query }, { c }) => {
           const s = settingsNow();
           const secret = memberSecretOf(s);
-          if (!secret || !s.oauthRedirectUrl) return c.text("The Discord login is not configured here.", 503);
+          if (!secret || !s.oauthRedirectUrl) return c.text("The Discord login is not configured here.", 404);
           const guildId = readState(secret, query.state, cookies(c.req.header("cookie"))[sessionCookie.state]);
           if (!guildId) return c.text("This login link expired or came from another browser. Try again.", 400);
           const back = `/api/dc/member/page/${guildId}`;
@@ -495,6 +512,8 @@ export function dcOperations(ctx: KonContext, options: DcEngineOptions = {}): An
         access: "public",
         input: { params: GuildParam, body: z.object({ item: z.string().regex(/^[a-z0-9_-]{1,64}$/) }) },
         output: { schema: z.object({ ok: z.boolean(), message: z.string() }) },
+        // 401 without a member session (the Discord login, not a Kitsuden one); 403 when buying is off or the member left the server.
+        errors: ["KITSUDEN_E_UNAUTHENTICATED", "KITSUDEN_E_FORBIDDEN", "KITSUDEN_E_UNSUPPORTED_MEDIA_TYPE"],
         mcp: NO_MCP,
         handle: async ({ params, body }, { c }) => {
           // A form from another site cannot send JSON without a preflight this API refuses.
@@ -588,6 +607,7 @@ export function dcOperations(ctx: KonContext, options: DcEngineOptions = {}): An
         "Every module a server can switch on: the built-in ones (welcome, autorole, ai, announcements, economy, leveling, giveaways, role-menus, reminders, scheduled-messages, suggestions, polls, moderation, automod, logs, tickets) and each published blueprint (`blueprint-<uuid>`), with the JSON Schema of its settings and the gateway intents it needs. Modules switched off for the installation (DISCORD_DISABLED_MODULES) are not listed.",
       access: "session",
       permission: team("view"),
+      unpaginated: "The built-in modules this kon ships plus the published blueprints: a catalogue, not data that grows with use.",
       output: { schema: z.object({ docs: z.array(ModuleInfo) }) },
       handle: async () => ({ docs: (await engine.availableModules()).map((m) => moduleInfo(m)) }),
     }),
@@ -597,11 +617,17 @@ export function dcOperations(ctx: KonContext, options: DcEngineOptions = {}): An
       method: "GET",
       route: "/guilds",
       summary: "List Discord servers",
-      description: "Servers the bot is or was in (`leftAt` set when it left), by name.",
+      description:
+        "Servers the bot is or was in (`leftAt` set when it left), by name. Without `limit` every server; with `limit` (1-500) and `offset` one page, and `hasMore` says whether another follows.",
       access: "session",
       permission: team("view"),
-      output: { schema: z.object({ docs: z.array(Guild) }) },
-      handle: async () => ({ docs: await db.select().from(dcGuilds).orderBy(asc(dcGuilds.name)) }),
+      input: { query: OptionalPage },
+      output: { schema: z.object({ docs: z.array(Guild), hasMore: z.boolean() }) },
+      handle: async ({ query }) =>
+        pageOf((limit, offset) => {
+          const q = db.select().from(dcGuilds).orderBy(asc(dcGuilds.name), asc(dcGuilds.id)).offset(offset);
+          return limit === undefined ? q : q.limit(limit);
+        }, query),
     }),
 
     defineOperation({
@@ -633,6 +659,7 @@ export function dcOperations(ctx: KonContext, options: DcEngineOptions = {}): An
       description: "Every available module with whether it is on in this server and its current settings.",
       access: "session",
       permission: team("view"),
+      unpaginated: "One row per available module (the built-in catalogue plus published blueprints), whatever the server switched on.",
       input: { params: GuildParam },
       output: { schema: z.object({ docs: z.array(GuildModuleState) }) },
       errors: ["KITSUDEN_E_NOT_FOUND"],
@@ -763,6 +790,7 @@ export function dcOperations(ctx: KonContext, options: DcEngineOptions = {}): An
       description: "The commands of the modules switched on in this server. 409 if two modules declare the same command.",
       access: "session",
       permission: team("view"),
+      unpaginated: "The slash commands of one server's active modules, which Discord itself caps per server.",
       input: { params: GuildParam },
       output: { schema: z.object({ docs: z.array(SlashCommand) }) },
       errors: ["KITSUDEN_E_NOT_FOUND", "KITSUDEN_E_CONFLICT"],
@@ -903,16 +931,18 @@ export function dcOperations(ctx: KonContext, options: DcEngineOptions = {}): An
       route: "/items",
       summary: "List catalog items",
       description:
-        "Items of the catalog: a server's (`guildId`), the global ones (`guildId=global`, shown in every server: profile badges and backgrounds), or all. Sorted by name.",
+        "Items of the catalog: a server's (`guildId`), the global ones (`guildId=global`, shown in every server: profile badges and backgrounds), or all. Sorted by name. Without `limit` every item; with `limit` (1-500) and `offset` one page, and `hasMore` says whether another follows.",
       access: "session",
       permission: team("view"),
-      input: { query: z.object({ guildId: z.union([Snowflake, z.literal("global")]).optional().describe("A server id, or `global`") }) },
-      output: { schema: z.object({ docs: z.array(ItemOut) }) },
+      input: { query: OptionalPage.extend({ guildId: z.union([Snowflake, z.literal("global")]).optional().describe("A server id, or `global`") }) },
+      output: { schema: z.object({ docs: z.array(ItemOut), hasMore: z.boolean() }) },
       handle: async ({ query }) => {
         const where =
           query.guildId === "global" ? isNull(dcItems.guildId) : query.guildId ? eq(dcItems.guildId, query.guildId) : undefined;
-        const rows = await db.select().from(dcItems).where(where).orderBy(asc(dcItems.name));
-        return { docs: rows };
+        return pageOf((limit, offset) => {
+          const q = db.select().from(dcItems).where(where).orderBy(asc(dcItems.name), asc(dcItems.id)).offset(offset);
+          return limit === undefined ? q : q.limit(limit);
+        }, query);
       },
     }),
 
@@ -1012,10 +1042,23 @@ export function dcOperations(ctx: KonContext, options: DcEngineOptions = {}): An
           attempts: z.number().int(),
         }),
       },
-      errors: ["KITSUDEN_E_CONFLICT"],
+      errors: ["KITSUDEN_E_CONFLICT", "KITSUDEN_E_NOT_FOUND"],
       handle: async ({ body }) => {
         const agentId = builderAgent(body.agentId);
-        const agents = ctx.agents as unknown as AiRunner;
+        const core = ctx.agents as unknown as AiRunner;
+        // The core throws a plain Error for an unknown or switched-off agent: that is the caller's mistake, not a 500.
+        const agents: AiRunner = {
+          run: async (request) => {
+            try {
+              return await core.run(request);
+            } catch (err) {
+              const message = err instanceof Error ? err.message : "";
+              if (message.startsWith("Agent not found")) throw AppError.notFound(`No agent "${agentId}"`);
+              if (message.startsWith("Agent is inactive")) throw AppError.conflict(`The agent "${agentId}" is switched off`);
+              throw err;
+            }
+          },
+        };
         const guide = blueprintGuide();
         const base = body.base ? JSON.stringify(body.base, null, 2) : null;
         const ask = base
@@ -1124,11 +1167,17 @@ export function dcOperations(ctx: KonContext, options: DcEngineOptions = {}): An
       method: "GET",
       route: "/blueprints",
       summary: "List Discord blueprints",
-      description: "Blueprints, most recently changed first, drafts included.",
+      description:
+        "Blueprints, most recently changed first, drafts included. Without `limit` every blueprint; with `limit` (1-500) and `offset` one page, and `hasMore` says whether another follows.",
       access: "session",
       permission: team("view"),
-      output: { schema: z.object({ docs: z.array(Blueprint) }) },
-      handle: async () => ({ docs: await db.select().from(dcBlueprints).orderBy(desc(dcBlueprints.updatedAt)) }),
+      input: { query: OptionalPage },
+      output: { schema: z.object({ docs: z.array(Blueprint), hasMore: z.boolean() }) },
+      handle: async ({ query }) =>
+        pageOf((limit, offset) => {
+          const q = db.select().from(dcBlueprints).orderBy(desc(dcBlueprints.updatedAt), desc(dcBlueprints.id)).offset(offset);
+          return limit === undefined ? q : q.limit(limit);
+        }, query),
     }),
 
     defineOperation({
@@ -1427,6 +1476,7 @@ export function dcOperations(ctx: KonContext, options: DcEngineOptions = {}): An
         "Ready-made blueprints (broadcast booth, feedback form…) with the JSON Schema of their settings and what they need: other kons, and the scopes the bot's agent key must have for them.",
       access: "session",
       permission: team("view"),
+      unpaginated: "The templates this kon and its extensions ship in code: a fixed catalogue.",
       output: {
         schema: z.object({
           docs: z.array(
@@ -1488,6 +1538,7 @@ export function dcOperations(ctx: KonContext, options: DcEngineOptions = {}): An
       description: "The messages the bot keeps up to date in this server: channel, message, module, panel and last redraw.",
       access: "session",
       permission: team("view"),
+      unpaginated: "The live panels a server's staff posted, a few per server: each is a message the bot redraws.",
       input: { params: GuildParam },
       output: { schema: z.object({ docs: z.array(PanelOut) }) },
       errors: ["KITSUDEN_E_NOT_FOUND"],
@@ -1579,12 +1630,13 @@ export function dcOperations(ctx: KonContext, options: DcEngineOptions = {}): An
       access: "public",
       // WITHOUT `body`: the signature covers the exact bytes Discord sent.
       output: { schema: z.record(z.string(), z.unknown()) },
-      errors: ["KITSUDEN_E_UNAUTHENTICATED", "KITSUDEN_E_PAYLOAD_TOO_LARGE"],
+      // 404 when no bot is set up here (no public key): there is no endpoint for Discord to call.
+      errors: ["KITSUDEN_E_UNAUTHENTICATED", "KITSUDEN_E_PAYLOAD_TOO_LARGE", "KITSUDEN_E_BAD_REQUEST", "KITSUDEN_E_NOT_FOUND"],
       mcp: { exclude: "Called by Discord with a signed raw body, never by an agent" },
       handle: async (_input, { c }) => {
         const settings = options.settings?.() ?? discordSettings();
         const keys = publicKeysOf(settings.publicKey);
-        if (!keys.length) return c.json({ error: "DISCORD_PUBLIC_KEY is not set" }, 503);
+        if (!keys.length) return c.json({ error: "DISCORD_PUBLIC_KEY is not set" }, 404);
         if (Number(c.req.header("content-length") ?? "0") > MAX_INTERACTION_BYTES) {
           return c.json({ error: "Payload too large" }, 413);
         }

@@ -14,7 +14,7 @@
 import { AppError, isUuid, type AnyOperation } from "@kitsuden/engine";
 import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lte, or, sql } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
-import { z } from "zod";
+import { z } from "@kitsuden/engine/zod";
 
 import { isAgent, type AgileAccess } from "./agile.access";
 import type { AgileDb } from "./agile.db";
@@ -124,7 +124,10 @@ export function viewOperations(db: { instance: AgileDb }, access: AgileAccess): 
 
   routes.get(
     "/:projectId/views",
-    declare("list-views", "List my saved views of a project", `The project's shared views and the caller's private ones, in order. ${WHO_SEES}`, { params: ProjectParam }, { schema: ListWithTotal }),
+    {
+      ...declare("list-views", "List my saved views of a project", `The project's shared views and the caller's private ones, in order. ${WHO_SEES}`, { params: ProjectParam }, { schema: ListWithTotal }),
+      unpaginated: "Saved views of one project for the caller: the shared ones plus its own, a short menu people set up by hand.",
+    },
     async (c, input) => {
       const { project, user } = await projectFor(c, input.params.projectId, "view");
       const docs = await db.instance

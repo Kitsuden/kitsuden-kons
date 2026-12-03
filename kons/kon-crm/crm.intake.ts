@@ -9,8 +9,8 @@
 
 import { AppError, can } from "@kitsuden/engine";
 import { createId } from "@paralleldrive/cuid2";
-import { and, desc, eq, or, sql } from "drizzle-orm";
-import { z } from "zod";
+import { and, asc, desc, eq, or, sql } from "drizzle-orm";
+import { z } from "@kitsuden/engine/zod";
 
 import { planCapture, type FormSubmission } from "./crm.capture";
 import { dbDe, userOf } from "./crm.context";
@@ -18,7 +18,7 @@ import type { CrmDb } from "./crm.db";
 import { findDuplicates, normalizeEmail, planMerge, type ContactLike } from "./crm.dedupe";
 import { emitCrm } from "./crm.events";
 import { crmActivities, crmContacts, crmDeals, crmMergeRequests, crmPipelineStages, crmSuppressions } from "./crm.schema";
-import { DELETE, EDIT, VIEW, requiresEdit, type registry } from "./operations";
+import { DELETE, EDIT, VIEW, cappedPage, pageOfRows, requiresEdit, type Page, type registry } from "./operations";
 
 const Output = z.object({}).passthrough();
 const ParamId = z.object({ id: z.string().describe("Contact id") });
@@ -80,7 +80,7 @@ export async function isSuppressed(db: CrmDb, email: string): Promise<boolean> {
 }
 
 /** Contacts that could be the same person: only by what the score can match on, so the whole base is not read. */
-async function candidatesFor(db: CrmDb, contact: Partial<ContactLike>) {
+export async function candidatesFor(db: CrmDb, contact: Partial<ContactLike>) {
   const conditions = [];
   const email = normalizeEmail(contact.email);
   if (email) conditions.push(sql`lower(${crmContacts.email}) = ${email}`);
@@ -220,12 +220,23 @@ export function intakeOperations(routes: ReturnType<typeof registry>): void {
     {
       id: "list-suppressions",
       summary: "List the CRM exclusion list",
-      description: "Emails and domains that capture and import never bring in. Requires CRM view access.",
+      description:
+        "Emails and domains that capture and import never bring in, newest first, a page at a time (`limit` 1-1000, default 1000; `offset`; `hasMore` says there are more). Requires CRM view access.",
       access: "session",
       permission: VIEW,
+      input: { query: z.object(cappedPage(1000)).passthrough() },
       output: { schema: Output },
     },
-    async (c) => c.json({ data: await dbDe(c).select().from(crmSuppressions).limit(1000) })
+    async (c, input) => {
+      const { limit, offset } = input.query as Required<Page>;
+      const rows = await dbDe(c)
+        .select()
+        .from(crmSuppressions)
+        .orderBy(desc(crmSuppressions.createdAt), asc(crmSuppressions.kind), asc(crmSuppressions.value))
+        .limit(limit + 1)
+        .offset(offset);
+      return c.json(pageOfRows(rows, limit));
+    }
   );
 
   routes.post(
@@ -234,7 +245,7 @@ export function intakeOperations(routes: ReturnType<typeof registry>): void {
       id: "add-suppression",
       summary: "Exclude an email or a domain from the CRM",
       description:
-        "From now on, capture and import skip that address or domain. Existing contacts are not touched: erasing one is `delete-contact`. Repeating an entry changes nothing. Requires CRM edit access.",
+        "From now on, capture and import skip that address or domain, and kon-newsletter (if installed) stops sending to that address. Existing contacts are not touched: erasing one is `delete-contact`. Repeating an entry changes nothing. Requires CRM edit access.",
       access: "session",
       permission: EDIT,
       input: { body: Suppression },
@@ -243,10 +254,13 @@ export function intakeOperations(routes: ReturnType<typeof registry>): void {
     async (c, input) => {
       const { kind, reason } = input.body;
       const value = normalizedSuppression(kind, input.body.value);
-      await dbDe(c)
+      const added = await dbDe(c)
         .insert(crmSuppressions)
         .values({ kind, value, reason, createdBy: userOf(c)?.id ?? null })
-        .onConflictDoNothing();
+        .onConflictDoNothing()
+        .returning();
+      // The newsletter stops writing to it too (crm.exclusions.ts).
+      if (added.length > 0) emitCrm("address.suppressed", { kind, value });
       return c.json({ kind, value }, 201);
     }
   );
@@ -271,6 +285,7 @@ export function intakeOperations(routes: ReturnType<typeof registry>): void {
         .where(and(eq(crmSuppressions.kind, kind), eq(crmSuppressions.value, value)))
         .returning();
       if (removed.length === 0) throw AppError.notFound("That entry is not listed");
+      emitCrm("address.unsuppressed", { kind, value });
       return c.json({ data: { kind, value, deleted: true } });
     }
   );
@@ -336,19 +351,27 @@ export function intakeOperations(routes: ReturnType<typeof registry>): void {
     {
       id: "list-merge-requests",
       summary: "List merges agents asked for",
-      description: "Pending first, newest first, up to 200. Requires CRM view access.",
+      description:
+        "Pending first, newest first, a page at a time (`limit` 1-200, default 200; `offset`; `hasMore` says there are more). Requires CRM view access.",
       access: "session",
       permission: VIEW,
+      input: { query: z.object(cappedPage(200)).passthrough() },
       output: { schema: Output },
     },
-    async (c) =>
-      c.json({
-        data: await dbDe(c)
-          .select()
-          .from(crmMergeRequests)
-          .orderBy(sql`${crmMergeRequests.status} = 'pending' DESC`, desc(crmMergeRequests.createdAt))
-          .limit(200),
-      })
+    async (c, input) => {
+      const { limit, offset } = input.query as Required<Page>;
+      const rows = await dbDe(c)
+        .select()
+        .from(crmMergeRequests)
+        .orderBy(
+          sql`${crmMergeRequests.status} = 'pending' DESC`,
+          desc(crmMergeRequests.createdAt),
+          asc(crmMergeRequests.id)
+        )
+        .limit(limit + 1)
+        .offset(offset);
+      return c.json(pageOfRows(rows, limit));
+    }
   );
 
   routes.post(
@@ -376,20 +399,25 @@ export function intakeOperations(routes: ReturnType<typeof registry>): void {
         .from(crmMergeRequests)
         .where(and(eq(crmMergeRequests.id, input.params.id), eq(crmMergeRequests.status, "pending")));
       if (!request) throw AppError.notFound("Request not found or already decided");
+      // Decided before merging: a pending request needs both contacts visible (migration 0016), and the merge deletes one.
+      const decide = (status: "pending" | "approved" | "rejected") =>
+        db
+          .update(crmMergeRequests)
+          .set(status === "pending" ? { status, decidedBy: null, decidedAt: null } : { status, decidedBy: user?.id ?? null, decidedAt: new Date() })
+          .where(eq(crmMergeRequests.id, request.id));
+      await decide(input.body.decision === "approve" ? "approved" : "rejected");
       if (input.body.decision === "approve") {
-        const result = await executeMerge(db, request.contactId, request.otherId, input.body.resolutions ?? {}, user?.id ?? null);
+        const result = await executeMerge(db, request.contactId, request.otherId, input.body.resolutions ?? {}, user?.id ?? null).catch(
+          async (error: unknown) => {
+            await decide("pending");
+            throw error;
+          }
+        );
         if ("conflicts" in result) {
+          await decide("pending");
           throw AppError.conflict("Some fields differ: choose a side for each", { conflicts: result.conflicts });
         }
       }
-      await db
-        .update(crmMergeRequests)
-        .set({
-          status: input.body.decision === "approve" ? "approved" : "rejected",
-          decidedBy: user?.id ?? null,
-          decidedAt: new Date(),
-        })
-        .where(eq(crmMergeRequests.id, request.id));
       return c.json({ status: input.body.decision === "approve" ? "approved" : "rejected" });
     }
   );
