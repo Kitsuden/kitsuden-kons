@@ -1,0 +1,81 @@
+{
+  "$schema": "../../schemas/kon-schema.json",
+  "id": "kon-vlkr",
+  "name": "VLKR",
+  "description": "Everything about documents and OCR in Kitsuden, through vlkr (the CPU-first reader that validates what it reads and escalates only when needed): send documents from apps and agents, review them by hand and retrain in VLKR Studio, follow results live, see analytics, and link each job to a Kitsuden record. Replaces kon-vekstudio and kon-ocr-training.",
+  "version": "2.0.0",
+  "sdk": 1,
+  "type": "kon",
+  "tier": "specialized",
+  "maturity": "experimental",
+  "icon": "ScanText",
+  "mount": {
+    "path": "/api/vlkr"
+  },
+  "tables": [
+    {
+      "name": "vlkr_documents",
+      "label": "VLKR documents",
+      "icon": "FileScan",
+      "description": "Documents sent to vlkr: job id, state, result status (ok, review, unreadable), backend and tier that read it, and an optional link to any Kitsuden record",
+      "searchableFields": [
+        "filename",
+        "jobId",
+        "documentType"
+      ],
+      "filterableFields": [
+        "state",
+        "status",
+        "backend",
+        "documentType",
+        "entityType",
+        "createdBy"
+      ]
+    }
+  ],
+  "admin": {
+    "category": "content",
+    "hasCustomView": false,
+    "defaultView": "documents",
+    "apiBase": "/api/vlkr",
+    "views": [
+      {
+        "id": "documents",
+        "type": "grid",
+        "title": "VLKR documents",
+        "icon": "ScanText",
+        "table": "vlkr_documents"
+      }
+    ]
+  },
+  "features": {
+    "proxy": {
+      "upstream": "vlkr",
+      "env": "VLKR_URL (default http://vlkr:8015), VLKR_API_KEY",
+      "paths": [
+        "v1/read",
+        "v1/jobs",
+        "v1/events",
+        "v1/corrections",
+        "v1/schemas",
+        "v1/models",
+        "v1/pools",
+        "v1/training",
+        "v1/analytics",
+        "studio"
+      ]
+    },
+    "sse": {
+      "enabled": true,
+      "path": "/api/vlkr/v1/events"
+    }
+  },
+  "compatibility": {
+    "kitsuden": ">=0.7.0"
+  },
+  "schema": {
+    "entry": null,
+    "strategy": "sql"
+  },
+  "category": "documents"
+}
