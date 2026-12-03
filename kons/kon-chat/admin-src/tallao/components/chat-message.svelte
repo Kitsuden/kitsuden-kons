@@ -96,8 +96,8 @@
   }
 
   .ta-chatmsg-author {
-    font-size: 0.75rem;
-    font-weight: 600;
+    font-size: var(--ta-text-xs, 0.75rem);
+    font-weight: var(--ta-weight-strong, 600);
     color: rgb(var(--ta-text-dim));
   }
 
@@ -108,7 +108,7 @@
   }
 
   .ta-chatmsg-footer {
-    font-size: 0.75rem;
+    font-size: var(--ta-text-xs, 0.75rem);
     color: rgb(var(--ta-text-dim));
   }
 

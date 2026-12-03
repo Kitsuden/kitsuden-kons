@@ -289,60 +289,70 @@
         "id": "accounts",
         "type": "grid",
         "title": "Accounts",
+        "singularName": "account",
         "table": "conta_accounts"
       },
       {
         "id": "journals",
         "type": "grid",
         "title": "Journals",
+        "singularName": "journal",
         "table": "conta_journals"
       },
       {
         "id": "ledger",
         "type": "grid",
         "title": "Ledger lines",
+        "singularName": "ledger line",
         "table": "conta_ledger_entries"
       },
       {
         "id": "projects",
         "type": "grid",
         "title": "Projects",
+        "singularName": "project",
         "table": "conta_projects"
       },
       {
         "id": "templates",
         "type": "grid",
         "title": "Templates",
+        "singularName": "template",
         "table": "conta_journal_templates"
       },
       {
         "id": "invoices",
         "type": "grid",
         "title": "Invoices",
+        "singularName": "invoice",
         "table": "conta_invoices"
       },
       {
         "id": "work-entries",
         "type": "grid",
         "title": "Work entries",
+        "singularName": "work entry",
         "table": "conta_work_entries"
       },
       {
         "id": "recurring-fees",
         "type": "grid",
         "title": "Recurring fees",
+        "singularName": "recurring fee",
         "table": "conta_recurring_fees"
       },
       {
         "id": "bank-lines",
         "type": "grid",
         "title": "Bank statement",
+        "singularName": "bank line",
         "table": "conta_bank_lines"
       },
       {
         "id": "audit",
         "type": "grid",
         "title": "Audit trail",
+        "singularName": "audit entry",
         "table": "conta_audit_log"
       },
       {

@@ -4,6 +4,7 @@
   Without `label` or children, pass `ariaLabel`: an unnamed checkbox makes no sense.
 -->
 <script lang="ts">
+  import { useFieldLabel } from "$lib/internal/field";
   import { cn } from "$lib/utils";
 
   let {
@@ -23,11 +24,17 @@
     children?: import("svelte").Snippet;
     [key: string]: unknown;
   } = $props();
+
+  // Inside a Field, a box with no text of its own is named by the Field's label.
+  const fieldLabel = useFieldLabel();
+  const labelledby = $derived(
+    label || children || ariaLabel || rest["aria-label"] || rest["aria-labelledby"] ? undefined : fieldLabel
+  );
 </script>
 
 <label class={cn("ta-checkbox", disabled && "ta-checkbox--off", className)}>
   <span class="ta-checkbox-box">
-    <input type="checkbox" bind:checked {disabled} aria-label={ariaLabel} {...rest} />
+    <input type="checkbox" bind:checked {disabled} aria-label={ariaLabel} aria-labelledby={labelledby} {...rest} />
     <svg class="ta-checkbox-mark" viewBox="0 0 16 16" aria-hidden="true"><path class="ta-checkbox-check" d="M3.5 8.4l3 3 6-6.6" /><path class="ta-checkbox-dash" d="M4 8h8" /></svg>
   </span>
   {#if label}<span>{label}</span>{/if}

@@ -25,7 +25,7 @@
 <script lang="ts">
   import { onDestroy, untrack } from "svelte";
 
-  import { ConfirmDialog, EmptyState, Tabs, type TabItem } from "$lib/components";
+  import { EmptyState, Tabs, type TabItem } from "$lib/components";
 
   import { createApi } from "./api";
   import Bracket from "./sections/Bracket.svelte";
@@ -36,8 +36,7 @@
   import Stations from "./sections/Stations.svelte";
   import Swiss from "./sections/Swiss.svelte";
   import TournamentPick from "./sections/TournamentPick.svelte";
-  import { Booth, provideBooth, type Ask } from "./store.svelte";
-  import { CANCEL, CLOSE } from "./ui/labels";
+  import { Booth, provideBooth } from "./store.svelte";
   import View from "./ui/View.svelte";
 
   interface ViewContext {
@@ -70,24 +69,6 @@
   // Without this the polling stays alive after closing the view.
   onDestroy(() => booth.stop());
 
-  // The confirmation: open when the booth asks; closing it without confirming answers no.
-  let askOpen = $state(false);
-  let shown = $state<Ask>({ title: "" });
-  $effect(() => {
-    const ask = booth.ask;
-    if (!ask) return;
-    untrack(() => {
-      shown = ask;
-      askOpen = true;
-    });
-  });
-  $effect(() => {
-    if (askOpen) return;
-    untrack(() => {
-      if (booth.ask) booth.answer(false);
-    });
-  });
-
   const tabs = $derived.by((): TabItem[] => {
     const list: TabItem[] = [
       { id: "checkin", label: "Check-in" },
@@ -101,14 +82,19 @@
     return list;
   });
 
+  // What the strip reports: the list, and every part of the chosen tournament.
+  const loads = $derived(booth.tid ? [booth.picker, ...Object.values(booth.loads)] : [booth.picker]);
+  const current = $derived(booth.tournaments.find((t) => t.id === booth.tid));
+  const live = $derived(/progress|live|running|underway|started/i.test(current?.status ?? ""));
+
   // Another tournament may not have the tab that was open (Swiss, Participants).
   $effect(() => {
     if (!tabs.some((t) => t.id === booth.tab)) booth.tab = "checkin";
   });
 </script>
 
-<View>
-  <TournamentPick />
+<View {loads} onRefresh={() => (booth.tid ? booth.load() : booth.boot())} live={live ? "Live tournament" : false}>
+  <TournamentPick {live} />
 
   {#if booth.tid}
     {#if booth.loads.record.error !== null}
@@ -142,17 +128,6 @@
       </Tabs>
     {/if}
   {/if}
-
-  <ConfirmDialog
-    bind:open={askOpen}
-    title={shown.title}
-    description={shown.description}
-    confirmLabel={shown.confirmLabel ?? "Confirm"}
-    cancelLabel={CANCEL}
-    closeLabel={CLOSE}
-    variant={shown.variant ?? "primary"}
-    onConfirm={() => booth.answer(true)}
-  />
 </View>
 
 <style>

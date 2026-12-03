@@ -7,7 +7,7 @@
 -->
 <script lang="ts">
   import { useLabels } from "$lib/i18n";
-  import { fade } from "$lib/motion";
+  import { rise } from "$lib/motion";
   import { cn } from "$lib/utils";
   import { toast, toasts, type Toast } from "$lib/toast.svelte";
 
@@ -83,7 +83,7 @@
     {#each toasts as t (t.id)}
       <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
       <li
-        out:fade={{ duration: "base" }}
+        out:rise={{ y: 8 }}
         class={cn("ta-toast", `ta-toast--${t.variant}`)}
         role={t.variant === "error" ? "alert" : undefined}
         onpointerenter={() => pause(t)}
@@ -154,12 +154,21 @@
     gap: 0.75rem;
     padding: 0.75rem 0.875rem;
     color: rgb(var(--ta-text));
-    background: rgb(var(--ta-surface));
-    border: 1px solid rgb(var(--ta-border));
+    background: rgb(var(--ta-float, var(--ta-surface)) / var(--ta-float-alpha, 1));
+    -webkit-backdrop-filter: blur(var(--ta-float-blur, 0px));
+    backdrop-filter: blur(var(--ta-float-blur, 0px));
+    border: 1px solid rgb(var(--ta-float-edge, var(--ta-border)) / var(--ta-float-edge-alpha, 1));
     border-left-width: 3px;
     border-radius: var(--ta-radius);
-    box-shadow: 0 12px 32px -8px rgb(0 0 0 / 0.45);
-    animation: ta-toast-enter var(--ta-duration-base, 180ms) var(--ta-ease-out, ease-out);
+    box-shadow: var(--ta-float-ring, 0 0 #0000), 0 12px 32px -8px rgb(0 0 0 / 0.45);
+    /* Enter: from @starting-style when it is added. Exit: a Svelte out transition (the node
+       leaves the DOM), while the region stays painted until it ends. */
+    transition:
+      opacity var(--ta-duration-enter, 200ms) var(--ta-ease-enter, ease-out),
+      transform var(--ta-duration-enter, 200ms) var(--ta-ease-enter, ease-out);
+  }
+  @starting-style {
+    .ta-toast { opacity: 0; transform: translateY(8px); }
   }
 
   .ta-toast--success { border-left-color: rgb(var(--ta-success)); }
@@ -174,8 +183,8 @@
   .ta-toast-action {
     padding: 0.25rem 0.5rem;
     font: inherit;
-    font-size: 0.75rem;
-    font-weight: 600;
+    font-size: var(--ta-text-xs, 0.75rem);
+    font-weight: var(--ta-weight-strong, 600);
     color: rgb(var(--ta-accent-hover));
     background: none;
     border: 1px solid rgb(var(--ta-border));
@@ -195,13 +204,18 @@
   .ta-toast-action:focus-visible,
   .ta-toast-close:focus-visible { outline: 2px solid rgb(var(--ta-accent) / 0.6); outline-offset: 2px; }
 
-  @keyframes ta-toast-enter {
-    from { opacity: 0; transform: translateY(6px); }
-    to { opacity: 1; transform: none; }
+  /* The last toast's exit: the region leaves the top layer when the list empties, so the
+     browser keeps it painted (display and overlay, allow-discrete) while the toast fades. */
+  .ta-toaster {
+    transition:
+      display var(--ta-duration-exit, 150ms) allow-discrete,
+      overlay var(--ta-duration-exit, 150ms) allow-discrete;
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .ta-toast { animation: none; }
+    @starting-style {
+      .ta-toast { transform: none; }
+    }
   }
   @media (pointer: coarse) {
     .ta-toast-action { min-height: 2.75rem; padding: 0.25rem 0.75rem; }

@@ -118,7 +118,7 @@
   }
 </script>
 
-<View>
+<View loads={[data]}>
   <Panel
     title="Classifications"
     description="Which forms of matchup the scoreboard offers. Each one changes how the result is counted, not just which games appear."
@@ -201,7 +201,7 @@
 
   .desc {
     display: block;
-    font-size: 0.8125rem;
+    font-size: var(--kon-text-sm);
     color: rgb(var(--ta-text-dim));
   }
 
@@ -221,7 +221,7 @@
   }
 
   .state {
-    font-size: 0.8125rem;
+    font-size: var(--kon-text-sm);
     white-space: nowrap;
   }
 </style>

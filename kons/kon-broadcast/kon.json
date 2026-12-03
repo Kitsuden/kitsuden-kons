@@ -83,12 +83,14 @@
         "id": "grid",
         "type": "grid",
         "title": "Sets",
+        "singularName": "set",
         "table": "broadcast_matches"
       },
       {
         "id": "roster",
         "type": "grid",
         "title": "Roster",
+        "singularName": "champion",
         "table": "broadcast_champions"
       },
       {
@@ -116,6 +118,7 @@
         "id": "games",
         "type": "grid",
         "title": "Games",
+        "singularName": "game",
         "table": "broadcast_games"
       }
     ]

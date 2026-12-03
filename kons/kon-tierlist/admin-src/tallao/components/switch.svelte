@@ -4,6 +4,8 @@
   or "off". For a setting that applies immediately; for something submitted
   with a form, use Checkbox.
   Without `label` or children, pass `ariaLabel`.
+  `variant="liquid"`: the thumb stretches like a droplet on its way across (its leading edge leaves
+  first, the trailing edge catches up), in CSS only; reduced motion moves it at once.
 -->
 <script lang="ts">
   import { cn } from "$lib/utils";
@@ -14,6 +16,7 @@
     ariaLabel,
     disabled = false,
     size = "md",
+    variant = "default",
     name,
     value = "on",
     class: className = "",
@@ -25,6 +28,8 @@
     ariaLabel?: string;
     disabled?: boolean;
     size?: "sm" | "md";
+    /** "liquid": the thumb stretches like a droplet while it moves. */
+    variant?: "default" | "liquid";
     /** Name in a form: on submits `name=value`, off submits nothing (like a checkbox). */
     name?: string;
     value?: string;
@@ -42,7 +47,7 @@
   }
 </script>
 
-<span class={cn("ta-switch", `ta-switch--${size}`, disabled && "ta-switch--off", className)}>
+<span class={cn("ta-switch", `ta-switch--${size}`, variant === "liquid" && "ta-switch--liquid", disabled && "ta-switch--off", className)}>
   {#if name && checked}<input type="hidden" {name} {value} />{/if}
   <button
     type="button"
@@ -126,6 +131,29 @@
   .ta-switch--md .ta-switch-track[aria-checked="true"] .ta-switch-thumb { transform: translate(1rem, -50%); }
   .ta-switch--sm .ta-switch-track[aria-checked="true"] .ta-switch-thumb { transform: translate(0.75rem, -50%); }
 
+  /* liquid: the thumb is drawn by its left and right edges instead of a translate. The edge that
+     leads moves first and the other follows a beat later, so the thumb stretches into a droplet
+     and gathers again. The transition is the destination state's: on leads with the right edge,
+     off with the left. */
+  .ta-switch--liquid .ta-switch-thumb {
+    width: auto;
+    left: 0.125rem;
+    transform: translateY(-50%);
+    transition:
+      left var(--ta-duration-base, 180ms) var(--ta-ease-out, ease-out),
+      right var(--ta-duration-base, 180ms) var(--ta-ease-out, ease-out) 70ms;
+  }
+  .ta-switch--liquid .ta-switch-track[aria-checked="true"] .ta-switch-thumb {
+    right: 0.125rem;
+    transition:
+      right var(--ta-duration-base, 180ms) var(--ta-ease-out, ease-out),
+      left var(--ta-duration-base, 180ms) var(--ta-ease-out, ease-out) 70ms;
+  }
+  .ta-switch--liquid.ta-switch--md .ta-switch-thumb { width: auto; right: calc(100% - 1rem); }
+  .ta-switch--liquid.ta-switch--sm .ta-switch-thumb { width: auto; right: calc(100% - 0.75rem); }
+  .ta-switch--liquid.ta-switch--md .ta-switch-track[aria-checked="true"] .ta-switch-thumb { transform: translateY(-50%); left: calc(100% - 1rem); right: 0.125rem; }
+  .ta-switch--liquid.ta-switch--sm .ta-switch-track[aria-checked="true"] .ta-switch-thumb { transform: translateY(-50%); left: calc(100% - 0.75rem); right: 0.125rem; }
+
   .ta-switch-label {
     cursor: pointer;
     user-select: none;
@@ -141,7 +169,9 @@
 
   @media (prefers-reduced-motion: reduce) {
     .ta-switch-track,
-    .ta-switch-thumb { transition: none; }
+    .ta-switch-thumb,
+    .ta-switch--liquid .ta-switch-thumb,
+    .ta-switch--liquid .ta-switch-track[aria-checked="true"] .ta-switch-thumb { transition: none; }
   }
 
   /* On touch screens: the whole label is the 44px hit area; the track keeps its size. */

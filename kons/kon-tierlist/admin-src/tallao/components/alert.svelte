@@ -62,7 +62,7 @@
     color: rgb(var(--ta-text));
   }
 
-  .ta-alert-title { font-weight: 600; }
+  .ta-alert-title { font-weight: var(--ta-weight-strong, 600); }
 
   .ta-alert--info { background: rgb(var(--ta-info) / 0.08); border-color: rgb(var(--ta-info) / 0.3); }
   .ta-alert--success { background: rgb(var(--ta-success) / 0.08); border-color: rgb(var(--ta-success) / 0.3); }

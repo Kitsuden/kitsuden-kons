@@ -6,6 +6,8 @@
   Everything from the API is text (no HTML is rendered) and links are followed only when they are http(s).
 -->
 <script lang="ts">
+  import { Icon } from "$lib/components";
+
   import type { Message } from "../types";
   import { bytes, clock, full, safeUrl } from "./format";
   import { T } from "./strings";
@@ -96,7 +98,7 @@
       {#if interactive.type === "buttons"}
         <span class="choices">{#each interactive.buttons ?? [] as b (b.id)}<span class="choice">{b.title}</span>{/each}</span>
       {:else if interactive.type === "list"}
-        <span class="choices"><span class="choice">☰ {interactive.button}</span></span>
+        <span class="choices"><span class="choice"><Icon name="menu" size={12} /> {interactive.button}</span></span>
         {#each interactive.sections ?? [] as s, i (i)}
           <span class="list-rows">{#if s.title}<strong>{s.title}: </strong>{/if}{s.rows.map((r) => r.title).join(" · ")}</span>
         {/each}
@@ -207,7 +209,7 @@
   }
 
   .who {
-    font-size: 0.6875rem;
+    font-size: var(--kon-text-xs);
     font-weight: 600;
     color: rgb(var(--ta-accent-hover));
   }
@@ -222,7 +224,7 @@
     background: rgb(var(--ta-elevated));
     color: rgb(var(--ta-text-dim));
     font: inherit;
-    font-size: 0.75rem;
+    font-size: var(--kon-text-xs);
     text-align: left;
     white-space: nowrap;
     overflow: hidden;
@@ -231,7 +233,7 @@
   }
 
   .tag {
-    font-size: 0.6875rem;
+    font-size: var(--kon-text-xs);
     color: rgb(var(--ta-text-dim));
   }
 
@@ -292,13 +294,13 @@
     padding: 0.15rem 0.55rem;
     border: 1px solid rgb(var(--ta-accent) / 0.5);
     border-radius: 999px;
-    font-size: 0.75rem;
+    font-size: var(--kon-text-xs);
     color: rgb(var(--ta-accent-hover));
   }
 
   .list-rows,
   .contact-card {
-    font-size: 0.75rem;
+    font-size: var(--kon-text-xs);
     color: rgb(var(--ta-text-dim));
   }
 
@@ -307,7 +309,7 @@
     align-items: center;
     gap: 0.3rem;
     align-self: flex-end;
-    font-size: 0.6875rem;
+    font-size: var(--kon-text-xs);
     color: rgb(var(--ta-text-dim));
   }
 
@@ -324,12 +326,12 @@
   }
 
   .error {
-    font-size: 0.75rem;
+    font-size: var(--kon-text-xs);
     color: rgb(var(--ta-danger));
   }
 
   .dim {
-    font-size: 0.8125rem;
+    font-size: var(--kon-text-sm);
     color: rgb(var(--ta-text-dim));
   }
 
@@ -341,7 +343,7 @@
     border-radius: 999px;
     background: rgb(var(--ta-surface));
     border: 1px solid rgb(var(--ta-border));
-    font-size: 0.875rem;
+    font-size: var(--kon-text-sm);
   }
 
   .actions {
@@ -372,7 +374,7 @@
     background: none;
     color: rgb(var(--ta-text-dim));
     font: inherit;
-    font-size: 0.6875rem;
+    font-size: var(--kon-text-xs);
     cursor: pointer;
   }
 
@@ -389,7 +391,7 @@
   }
 
   .emoji {
-    font-size: 1rem;
+    font-size: var(--kon-text-md);
   }
 
   .emoji-row {

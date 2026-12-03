@@ -62,7 +62,7 @@
   );
 </script>
 
-<Panel title="History">
+<Panel title="History" description="What changed in this project, who changed it and when.">
   {#snippet status()}
     {#if data.ready && rows.length}<Badge>{more ? `Latest ${rows.length}` : `${rows.length} ${rows.length === 1 ? "event" : "events"}`}</Badge>{/if}
   {/snippet}

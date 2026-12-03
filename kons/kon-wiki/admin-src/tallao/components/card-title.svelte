@@ -17,7 +17,7 @@
   .ta-card-title {
     margin: 0;
     font-size: 1rem;
-    font-weight: 600;
+    font-weight: var(--ta-weight-strong, 600);
     color: rgb(var(--ta-text));
   }
 </style>

@@ -107,9 +107,9 @@
   .ta-gauge-track { stroke: rgb(var(--ta-elevated)); }
   .ta-gauge-arc { stroke: var(--ta-gauge-color); animation: ta-gauge-in 0.6s ease-out; }
   .ta-gauge-tick { stroke: rgb(var(--ta-text)); stroke-width: 3; stroke-linecap: round; }
-  .ta-gauge-value { fill: rgb(var(--ta-text)); font-size: 34px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .ta-gauge-value { fill: rgb(var(--ta-text)); font-size: 34px; font-weight: var(--ta-weight-bold, 700); font-variant-numeric: tabular-nums; }
 
-  .ta-gauge-ends { display: flex; justify-content: space-between; padding: 0.25rem 0.125rem 0; font-size: 0.6875rem; color: rgb(var(--ta-text-dim)); font-variant-numeric: tabular-nums; }
+  .ta-gauge-ends { display: flex; justify-content: space-between; padding: 0.25rem 0.125rem 0; font-size: var(--ta-text-xs, 0.75rem); color: rgb(var(--ta-text-dim)); font-variant-numeric: tabular-nums; }
   .ta-gauge-label { margin-top: 0.25rem; display: flex; flex-wrap: wrap; justify-content: center; gap: 0 0.3em; text-align: center; font-size: 0.8125rem; color: rgb(var(--ta-text-dim)); }
   .ta-gauge-target { white-space: nowrap; }
 

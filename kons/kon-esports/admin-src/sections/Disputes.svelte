@@ -26,7 +26,7 @@
   const slot = (d: Dispute) => d.bracketMatchId || d.matchId;
 </script>
 
-<Panel title="Mismatched reports">
+<Panel title="Mismatched reports" description="Results the two sides reported differently: both versions with their evidence, and the TO's ruling.">
   {#snippet status()}
     {#if booth.loads.disputes.ready}
       <Badge variant={booth.disputes.length ? "warning" : "default"}>{booth.disputes.length} unresolved</Badge>
@@ -108,8 +108,6 @@
     flex-wrap: wrap;
     gap: 0.25rem 0.75rem;
     margin: 0;
-    font-size: 0.875rem;
-    font-weight: 600;
   }
 
   .id {
@@ -118,7 +116,7 @@
 
   .conflict {
     font-weight: 400;
-    font-size: 0.8125rem;
+    font-size: var(--kon-text-sm);
     color: rgb(var(--ta-text-dim));
   }
 

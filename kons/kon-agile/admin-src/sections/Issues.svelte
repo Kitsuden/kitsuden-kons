@@ -35,7 +35,7 @@
 
   const columns: DataColumn<Issue>[] = [
     { key: "key", header: "Key", sortable: true, hideable: false },
-    { key: "name", header: "Issue", sortable: true },
+    { key: "name", header: "Issue", filter: "text", sortable: true },
     { key: "stateName", header: "State", sortable: true, value: (i) => i.stateName ?? "—" },
     { key: "assigneeId", header: "Assignee", sortable: true, value: (i) => ws.memberLabel(i.assigneeId) },
     { key: "priority", header: "Priority", sortable: true, value: (i) => words(i.priority) },
@@ -92,7 +92,7 @@
   }
 </script>
 
-<Panel title="Issues">
+<Panel title="Issues" description="Every issue of the project, for oversight: the daily board lives in the app on top.">
   {#snippet status()}
     {#if data.ready}<Badge>{issues.length >= LIMIT ? `First ${LIMIT}` : `${issues.length} ${issues.length === 1 ? "issue" : "issues"}`}</Badge>{/if}
   {/snippet}
@@ -120,6 +120,8 @@
     loading={data.loading}
     error={data.error}
     onRetry={data.load}
+    densityToggle
+    columnChooser
   >
     {#snippet cell(i, col)}
       {#if col.key === "key"}
@@ -188,7 +190,5 @@
 
   code {
     white-space: nowrap;
-    font-family: var(--ta-font-mono);
-    font-size: 0.8125rem;
   }
 </style>

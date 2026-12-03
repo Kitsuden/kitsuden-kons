@@ -108,7 +108,7 @@
     aria-labelledby={title ? `${id}-title` : undefined}
     aria-label={title ? undefined : ariaLabel}
     class={cn("ta-popover", className)}
-    out:scaleIn={{ duration: "fast", from: 0.98 }}
+    out:scaleIn={{ from: 0.98 }}
   >
     {#if title}<p class="ta-popover-title" id={`${id}-title`}>{title}</p>{/if}
     {@render children?.()}
@@ -126,27 +126,45 @@
     padding: 0.75rem 1rem;
     overflow: visible;
     color: rgb(var(--ta-text));
-    background: rgb(var(--ta-surface));
-    border: 1px solid rgb(var(--ta-border));
+    background: rgb(var(--ta-float, var(--ta-surface)) / var(--ta-float-alpha, 1));
+    -webkit-backdrop-filter: blur(var(--ta-float-blur, 0px));
+    backdrop-filter: blur(var(--ta-float-blur, 0px));
+    border: 1px solid rgb(var(--ta-float-edge, var(--ta-border)) / var(--ta-float-edge-alpha, 1));
     border-radius: var(--ta-radius-lg);
-    box-shadow: 0 12px 32px -8px rgb(0 0 0 / 0.45);
+    box-shadow: var(--ta-float-ring, 0 0 #0000), 0 12px 32px -8px rgb(0 0 0 / 0.45);
     font: inherit;
     outline: none;
-    animation: ta-popover-enter var(--ta-duration-fast, 120ms) var(--ta-ease-out, ease-out);
   }
 
   .ta-popover-title {
     margin: 0 0 0.5rem;
     font-size: 0.875rem;
-    font-weight: 600;
+    font-weight: var(--ta-weight-strong, 600);
   }
 
-  @keyframes ta-popover-enter {
-    from { opacity: 0; transform: translateY(-2px) scale(0.98); }
-    to { opacity: 1; transform: none; }
+  /* Enter and exit. It fades in from @starting-style when it opens; when it closes, the browser
+     keeps it painted in the top layer (display and overlay, allow-discrete) while it fades out.
+     Reduced motion: no movement, and the duration tokens drop to nothing. */
+  .ta-popover {
+    transition:
+      opacity var(--ta-duration-enter, 200ms) var(--ta-ease-enter, ease-out),
+      transform var(--ta-duration-enter, 200ms) var(--ta-ease-enter, ease-out),
+      display var(--ta-duration-exit, 150ms) allow-discrete,
+      overlay var(--ta-duration-exit, 150ms) allow-discrete;
   }
-
+  .ta-popover:not(:popover-open) {
+    opacity: 0;
+    transform: translateY(-2px) scale(0.98);
+    transition-duration: var(--ta-duration-exit, 150ms);
+    transition-timing-function: var(--ta-ease-exit, ease-in);
+  }
+  @starting-style {
+    .ta-popover:popover-open { opacity: 0; transform: translateY(-2px) scale(0.98); }
+  }
   @media (prefers-reduced-motion: reduce) {
-    .ta-popover { animation: none; }
+    .ta-popover:not(:popover-open) { transform: none; }
+    @starting-style {
+      .ta-popover:popover-open { transform: none; }
+    }
   }
 </style>
