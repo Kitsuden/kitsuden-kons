@@ -549,6 +549,26 @@ export function dcOperations(ctx: KonContext, options: DcEngineOptions = {}): An
     return id;
   }
 
+  /**
+   * The core's agents for the builder. The core throws a plain Error for an unknown or switched-off
+   * agent: that is the caller's mistake (404 / 409), not a 500.
+   */
+  function builderRunner(agentId: string): AiRunner {
+    const core = ctx.agents as unknown as AiRunner;
+    return {
+      run: async (request) => {
+        try {
+          return await core.run(request);
+        } catch (err) {
+          const message = err instanceof Error ? err.message : "";
+          if (message.startsWith("Agent not found")) throw AppError.notFound(`No agent "${agentId}"`);
+          if (message.startsWith("Agent is inactive")) throw AppError.conflict(`The agent "${agentId}" is switched off`);
+          throw err;
+        }
+      },
+    };
+  }
+
   async function guildOr404(guildId: string) {
     const [row] = await db.select().from(dcGuilds).where(eq(dcGuilds.id, guildId)).limit(1);
     if (!row) throw AppError.notFound("Server not found: it registers itself when the bot joins, or with PUT /guilds/:guildId");
@@ -1048,20 +1068,7 @@ export function dcOperations(ctx: KonContext, options: DcEngineOptions = {}): An
       errors: ["KITSUDEN_E_CONFLICT", "KITSUDEN_E_NOT_FOUND"],
       handle: async ({ body }) => {
         const agentId = builderAgent(body.agentId);
-        const core = ctx.agents as unknown as AiRunner;
-        // The core throws a plain Error for an unknown or switched-off agent: that is the caller's mistake, not a 500.
-        const agents: AiRunner = {
-          run: async (request) => {
-            try {
-              return await core.run(request);
-            } catch (err) {
-              const message = err instanceof Error ? err.message : "";
-              if (message.startsWith("Agent not found")) throw AppError.notFound(`No agent "${agentId}"`);
-              if (message.startsWith("Agent is inactive")) throw AppError.conflict(`The agent "${agentId}" is switched off`);
-              throw err;
-            }
-          },
-        };
+        const agents = builderRunner(agentId);
         const guide = blueprintGuide();
         const base = body.base ? JSON.stringify(body.base, null, 2) : null;
         const ask = base
@@ -1125,7 +1132,7 @@ export function dcOperations(ctx: KonContext, options: DcEngineOptions = {}): An
       handle: async ({ params, body }) => {
         const agentId = builderAgent(body.agentId);
         await guildOr404(params.guildId);
-        const agents = ctx.agents as unknown as AiRunner;
+        const agents = builderRunner(agentId);
         const modules = await engine.availableModules();
         const rows = await db.select().from(dcGuildModules).where(eq(dcGuildModules.guildId, params.guildId));
         // The channels and roles help the model use real ids; without a bot token it asks instead.

@@ -140,6 +140,9 @@ const agents = {
   run: async (o: { agentId: string; message: string; allowedTools?: string[] }) => {
     calls.push({ fn: "agents.run", args: [o] });
     await new Promise((r) => setTimeout(r, agentDelayMs));
+    // What the core throws (a plain Error) for an agent it does not have or that is switched off.
+    if (o.agentId === "ghost") throw new Error(`Agent not found: ${o.agentId}`);
+    if (o.agentId === "asleep") throw new Error(`Agent is inactive: ${o.agentId}`);
     // "Describe your bot": a first answer that breaks the format, then a fixed one.
     if (o.message.startsWith("Write a kon-dc blueprint")) {
       const bad = { commands: [{ name: "Daily Coins", description: "Coins", steps: [{ do: "wallet_add", amount: 100 }, { do: "reply", content: "+100" }] }] };
@@ -2478,6 +2481,14 @@ describe("kon-dc: the server assistant", () => {
       expect((await (await request("staff", "GET", "/status")).json()).configured.builderAgent).toBe(true);
     } finally {
       settings.builderAgentId = null;
+    }
+  });
+
+  it("an unknown agent is a 404 and a switched-off one a 409, not a 500, on both routes", async () => {
+    const G9 = "111111111111111199";
+    for (const [agentId, status] of [["ghost", 404], ["asleep", 409]] as const) {
+      expect((await request("staff", "POST", `/guilds/${G9}/assistant`, { prompt: "Greet new members", agentId })).status).toBe(status);
+      expect((await request("staff", "POST", "/blueprints/generate", { prompt: "A daily coins command", agentId })).status).toBe(status);
     }
   });
 });
