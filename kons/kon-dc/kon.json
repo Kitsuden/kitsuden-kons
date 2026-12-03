@@ -178,24 +178,6 @@
         "title": "Discord bot",
         "element": "dc-bot-admin",
         "src": "admin/bot.js"
-      },
-      {
-        "id": "grid-dc-guilds",
-        "type": "grid",
-        "title": "Servers",
-        "table": "dc_guilds"
-      },
-      {
-        "id": "grid-dc-blueprints",
-        "type": "grid",
-        "title": "Blueprints",
-        "table": "dc_blueprints"
-      },
-      {
-        "id": "grid-dc-modules",
-        "type": "grid",
-        "title": "Modules per server",
-        "table": "dc_guild_modules"
       }
     ]
   },

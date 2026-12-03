@@ -6,7 +6,7 @@
 <script lang="ts">
   import { untrack } from "svelte";
 
-  import { Badge, Button, ConfirmDialog, DataTable, Dialog, type DataColumn } from "$lib/components";
+  import { Badge, Button, ConfirmDialog, DataTable, Dialog, EmptyState, type DataColumn } from "$lib/components";
 
   import { useApi, when } from "../../context";
   import type { ScheduleRow } from "../../types";
@@ -71,6 +71,14 @@
     onRetry={load.load}
     emptyText="Nothing scheduled."
   >
+    {#snippet empty()}
+      <EmptyState
+        size="sm"
+        level={null}
+        title="Nothing scheduled"
+        description="Timed work of this server's modules (reminders, recurring messages) is listed here once a module sets one."
+      />
+    {/snippet}
     {#snippet cell(r, col)}
       {#if col.key === "key"}
         <code>{r.key}</code>
@@ -119,14 +127,12 @@
 <style>
   .quiet {
     margin: 0;
-    font-size: 0.8125rem;
+    font-size: var(--kon-text-sm);
     color: rgb(var(--ta-text-dim));
   }
 
   h3 {
     margin: 1rem 0 0.375rem;
-    font-size: 0.875rem;
-    font-weight: 600;
   }
 
   pre {
@@ -135,7 +141,7 @@
     overflow: auto;
     max-height: 16rem;
     border-radius: var(--ta-radius);
-    background: rgb(var(--ta-muted));
-    font-size: 0.75rem;
+    background: rgb(var(--ta-text) / 0.06);
+    font-size: var(--kon-text-xs);
   }
 </style>
