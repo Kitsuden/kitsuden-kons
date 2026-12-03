@@ -705,7 +705,8 @@ export function chatOperations(ctx: KonContext): AnyOperation[] {
     {
       id: "get-chat-widget",
       summary: "Embeddable chat widget (JavaScript)",
-      description: "A self-contained script: `<script src=\".../api/chat/public/widget.js\" data-bot=\"<slug>\"></script>` adds a chat button to the page. It streams answers and lets the visitor rate them. Public.",
+      // No `<script>` tag in the text: the contract rules (Spectral) refuse one in a description.
+      description: "A self-contained script that adds a chat button to a page: load this URL in a script element with `data-bot` set to the bot's slug. It streams answers and lets the visitor rate them. Public.",
       access: "public",
       output: { type: "application/javascript" },
       mcp: { exclude: "JavaScript asset for web pages, not data" },
