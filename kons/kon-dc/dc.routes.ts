@@ -24,6 +24,7 @@
  *   GET    /api/dc/guilds/:guildId/panels               live panels in a server
  *   POST   /api/dc/guilds/:guildId/panels               post one
  *   POST   /api/dc/guilds/:guildId/panels/refresh       redraw them now
+ *   DELETE /api/dc/guilds/:guildId/panels/:messageId    take one down (deletes its message)
  *   GET    /api/dc/overview                             totals and the last 30 days (dc.manage.ts)
  *   GET    /api/dc/guilds/:guildId/economy              a currency's ranking
  *   PUT    /api/dc/guilds/:guildId/economy/:userId      give, take or set a balance
@@ -1514,6 +1515,25 @@ export function dcOperations(ctx: KonContext, options: DcEngineOptions = {}): An
       handle: async ({ params, body }) => {
         await guildOr404(params.guildId);
         return { messageId: await engine.postPanel(params.guildId, body.moduleId, body.panelId, body.channelId) };
+      },
+    }),
+
+    defineOperation({
+      id: "delete-panel",
+      method: "DELETE",
+      route: "/guilds/:guildId/panels/:messageId",
+      summary: "Take a live panel down",
+      description:
+        "Deletes the panel's message in Discord and stops keeping it up to date. A message already deleted in Discord, or in a channel the bot lost, is only forgotten.",
+      access: "session",
+      permission: team("update"),
+      input: { params: GuildParam.extend({ messageId: Snowflake.describe("The panel's message id") }) },
+      output: { status: 204 },
+      errors: ["KITSUDEN_E_NOT_FOUND", "KITSUDEN_E_BAD_REQUEST"],
+      handle: async ({ params }) => {
+        await guildOr404(params.guildId);
+        await engine.removePanel(params.guildId, params.messageId);
+        return null;
       },
     }),
 

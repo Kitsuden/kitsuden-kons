@@ -998,5 +998,6 @@
   "POST /api/dc/templates/:templateId/install": "staff",
   "GET /api/dc/guilds/:guildId/panels": "staff",
   "POST /api/dc/guilds/:guildId/panels": "staff",
-  "POST /api/dc/guilds/:guildId/panels/refresh": "staff"
+  "POST /api/dc/guilds/:guildId/panels/refresh": "staff",
+  "DELETE /api/dc/guilds/:guildId/panels/:messageId": "staff"
 }

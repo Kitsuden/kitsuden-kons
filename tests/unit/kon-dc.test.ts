@@ -857,6 +857,15 @@ describe("kon-dc: the builder", () => {
     expect((await request("staff", "DELETE", `/blueprints/${row.id}`)).status).toBe(204);
   });
 
+  it("a panel comes down: its message is deleted and it is no longer redrawn", async () => {
+    calls.length = 0;
+    expect((await request("a", "DELETE", `/guilds/${GUILD}/panels/${panelMessage}`)).status).toBe(403);
+    expect((await request("staff", "DELETE", `/guilds/${GUILD}/panels/${panelMessage}`)).status).toBe(204);
+    expect(calls.find((c) => c.fn === "deleteMessage")!.args).toEqual([CHANNEL, panelMessage]);
+    expect((await (await request("staff", "GET", `/guilds/${GUILD}/panels`)).json()).docs).toEqual([]);
+    expect((await request("staff", "DELETE", `/guilds/${GUILD}/panels/${panelMessage}`)).status).toBe(404);
+  });
+
   it("status says what is configured, never a value", async () => {
     const s = await (await request("staff", "GET", "/status")).json();
     expect(s.configured).toEqual({ publicKey: true, applicationId: true, botToken: true, kitsudenApi: false, builderAgent: false });

@@ -2089,6 +2089,30 @@ export function createDcEngine(ctx: KonContext, options: DcEngineOptions = {}) {
     }
   }
 
+  /**
+   * Takes a panel down: deletes its message in Discord and forgets it. A message already gone, or
+   * in a channel the bot lost, is only forgotten.
+   */
+  async function removePanel(guildId: string, messageId: string): Promise<void> {
+    const [row] = await db()
+      .select({ channelId: dcPanels.channelId })
+      .from(dcPanels)
+      .where(and(eq(dcPanels.guildId, guildId), eq(dcPanels.messageId, messageId)))
+      .limit(1);
+    if (!row) throw AppError.notFound("Panel not found");
+    const s = settingsForGuild(settings(), guildId);
+    if (s.botToken) {
+      try {
+        await background(() => restFor(s).deleteMessage(row.channelId, messageId));
+      } catch (err) {
+        if (!(err instanceof DiscordApiError && (err.status === 404 || err.status === 403))) {
+          throw AppError.badRequest("Discord refused to delete the panel", { reason: publicReason(err) ?? messageOf(err) });
+        }
+      }
+    }
+    await db().delete(dcPanels).where(and(eq(dcPanels.guildId, guildId), eq(dcPanels.messageId, messageId)));
+  }
+
   async function refreshPanels(guildId: string, moduleId?: string): Promise<number> {
     cache.delete(guildId);
     const rows = await db()
@@ -2154,6 +2178,7 @@ export function createDcEngine(ctx: KonContext, options: DcEngineOptions = {}) {
     ingest,
     interaction,
     postPanel,
+    removePanel,
     refreshPanels,
     forgetPanelsOf,
     subscribe,

@@ -327,6 +327,7 @@ import*. Rebuild with `pnpm build:admin kon-dc`; check with `pnpm check:admin`.
 | `GET /api/dc/guilds/:guildId/panels` | admin, editor, or an agent with this kon's scope |
 | `POST /api/dc/guilds/:guildId/panels` | admin, editor, or an agent with this kon's scope |
 | `POST /api/dc/guilds/:guildId/panels/refresh` | admin, editor, or an agent with this kon's scope |
+| `DELETE /api/dc/guilds/:guildId/panels/:messageId` | admin, editor, or an agent with this kon's scope |
 | `GET /api/dc/blueprints` | admin, editor, or an agent with this kon's scope |
 | `POST /api/dc/blueprints` | admin, editor, or an agent with this kon's scope |
 | `POST /api/dc/blueprints/validate` | admin, editor, or an agent with this kon's scope |
