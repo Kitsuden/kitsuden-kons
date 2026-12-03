@@ -1,9 +1,9 @@
 <p align="center">
-  <img src="assets/social-preview.png" width="100%" alt="kitsuden-kons: 34 optional modules for Kitsuden with the 3D neon KON emblem and orbiting colored KON modules.">
+  <img src="assets/social-preview.png" width="100%" alt="kitsuden-kons: 33 optional modules for Kitsuden with the 3D neon KON emblem and orbiting colored KON modules.">
 </p>
 
 <p align="center">
-  <img src="assets/readme/hero.svg" width="100%" alt="kitsuden-kons: 34 optional modules for Kitsuden, the backend for AI agents. The kons, by category: core (blog, members), business (academy-lms, agile, booking, conta, crm, directory, dms, ecommerce, koe, listings, odoo, payments), content and community (analytics, comments, newsletter, wiki, chat, dc), gaming (autobattler, broadcast, cardsim, character-builder, collection, esports, formulas, games, maps, streamers, tierlist), documents and OCR (ingest, ocr-training, vekstudio).">
+  <img src="assets/readme/hero.svg" width="100%" alt="kitsuden-kons: 33 optional modules for Kitsuden, the backend for AI agents. The kons, by category: core (blog, members, site), business (academy-lms, agile, booking, conta, crm, directory, dms, ecommerce, koe, listings, odoo, payments), content and community (comments, newsletter, wiki, chat, dc), gaming (autobattler, broadcast, cardsim, character-builder, collection, esports, formulas, games, maps, streamers, tierlist), documents and OCR (ingest, vlkr).">
 </p>
 
 <p align="center">
@@ -128,9 +128,8 @@ use a kon has had, not how many features it has:
 
 | Kon | Maturity | Version | SDK | Mounted at | What it does |
 | --- | --- | --- | --- | --- | --- |
-| `kon-ingest` | experimental | 0.2.1 | 1 | `/api/ingest` | Extracts text from documents (text, markdown, HTML; PDF with the optional 'unpdf'; images through an OCR… |
-| `kon-ocr-training` | experimental | 1.1.2 | 1 | `/api/ocr-training` | OCR model operation (template proposals, /train, vocabulary against vekocr) and vision LLM governance: knobs… |
-| `kon-vekstudio` | experimental | 1.1.0 | 1 | `/api/ocr` | Bridge to the vekocr OCR stack: enqueues documents in konusagi (Go/Python gateway + RabbitMQ + worker)… |
+| `kon-ingest` | experimental | 0.2.2 | 1 | `/api/ingest` | Extracts text from documents (text, markdown, HTML; PDF with the optional 'unpdf'; images and scans through… |
+| `kon-vlkr` | experimental | 2.0.0 | 1 | `/api/vlkr` | Everything about documents and OCR in Kitsuden, through vlkr (the CPU-first reader that validates what it… |
 <!-- KONS:END -->
 
 Every kon declares the kon SDK version it is written for (`"sdk": 1` in its `kon.json`). Kitsuden

@@ -6,7 +6,7 @@ OCR) are an optional dependency or a sidecar, never inside the API.
 
 | Maturity | Category | Version | Mounted at | Requires |
 | --- | --- | --- | --- | --- |
-| experimental | documents | 0.2.1 | `/api/ingest` | — (pgvector in the database; the core's embeddings provider for search) |
+| experimental | documents | 0.2.2 | `/api/ingest` | — (pgvector in the database; the core's embeddings provider for search) |
 
 ## Install
 
@@ -19,8 +19,9 @@ so pass `--enable` or switch it on in the admin panel (**Kons**).
 
 - The first migration runs `CREATE EXTENSION IF NOT EXISTS vector`: the database needs pgvector available.
 - Search needs the core's embeddings provider; without one, `GET /api/ingest/chunks/search` answers 503.
-- PDF: `pnpm add unpdf` (optional peer dependency). Without it, PDF documents end `failed`.
-- Images: run an OCR sidecar and set `OCR_SIDECAR_URL`. Without it, image documents end `failed`.
+- PDF: `pnpm add unpdf` (optional peer dependency), or a vlkr server. With neither, PDF documents end `failed`.
+- Images and scanned PDFs: point `VLKR_URL` at the vlkr server (the same one kon-vlkr uses), or run
+  any OCR sidecar and set `OCR_SIDECAR_URL`. With neither, image documents end `failed`.
 
 ## What it adds
 
@@ -48,8 +49,8 @@ How a document is processed:
 | --- | --- |
 | `text/plain`, `text/markdown`, `text/csv`, `application/json` | as is |
 | `text/html` | tags, scripts and styles removed, entities decoded |
-| `application/pdf` (send `contentBase64`) | optional peer `unpdf` |
-| `image/*` (send `contentBase64`) | `POST` of the bytes to `OCR_SIDECAR_URL`, which answers `{ "text": "..." }` (120 s timeout) |
+| `application/pdf` (send `contentBase64`) | optional peer `unpdf`; a scan (no text layer) or no `unpdf` goes to vlkr when `VLKR_URL` is set |
+| `image/*` (send `contentBase64`) | `POST` of the bytes to `OCR_SIDECAR_URL` if set, else to vlkr's `/ocr?format=text`; both answer `{ "text": "..." }` (120 s timeout) |
 
 ```http
 POST /api/ingest/documents/ingest
@@ -109,7 +110,9 @@ that does not exist.
 
 | Env var | Read by | Purpose |
 | --- | --- | --- |
-| `OCR_SIDECAR_URL` | `extract.ts` | URL that receives image bytes (`POST`, `content-type` of the image) and answers `{ "text": "..." }`. |
+| `VLKR_URL` | `extract.ts` | The vlkr server. Images and scanned PDFs are read by its `/ocr?format=text`. |
+| `VLKR_API_KEY` | `extract.ts` | One of the vlkr server's keys, sent as `x-api-key` to vlkr only. |
+| `OCR_SIDECAR_URL` | `extract.ts` | Another OCR server for images, used instead of vlkr: receives the bytes (`POST`, `content-type` of the image) and answers `{ "text": "..." }`. |
 
 The embedding size is 1536 (the `chunk` model's `semantics.dimensions`). With a local embeddings model of
 another size, change it in `ingest.model.ts` and in `job.ts`, and generate a migration with

@@ -27,12 +27,13 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 
 import { bindKonQueue } from "../../.kitsuden/apps/api/src/lib/queue-kon-access";
 import { createTestKonContext } from "../../.kitsuden/apps/api/src/lib/test-kon-context";
+import { runAsKon } from "../../.kitsuden/apps/api/src/lib/queue-kon-access";
 import { configureQueue, type QueueJob } from "../../.kitsuden/packages/engine/src/queue";
 import { configureEmbeddings } from "../../.kitsuden/packages/engine/src/semantics";
 import { rlsHost } from "../../.kitsuden/tests/unit/helpers/rls-host";
 import { kon, INGEST_QUEUE } from "../../kons/kon-ingest";
 import { CannotExtract, chunk, extractText, textFromHtml } from "../../kons/kon-ingest/extract";
-import { processDocument } from "../../kons/kon-ingest/job";
+import { processDocument as runJob } from "../../kons/kon-ingest/job";
 
 import { ACTORS, AGENT_FUNCTIONS, APP_ROLE, dropToAppRole, requestAs, testAuth } from "./helpers/safe-kons-bench";
 
@@ -80,17 +81,55 @@ describe("extractText", () => {
     expect(err.message).toContain("pnpm add unpdf");
   });
 
-  describe("images through the OCR sidecar", () => {
-    const before = process.env.OCR_SIDECAR_URL;
+  describe("images through the OCR sidecar or vlkr", () => {
+    const saved = { OCR_SIDECAR_URL: process.env.OCR_SIDECAR_URL, VLKR_URL: process.env.VLKR_URL, VLKR_API_KEY: process.env.VLKR_API_KEY };
+    beforeEach(() => {
+      delete process.env.VLKR_URL;
+      delete process.env.VLKR_API_KEY;
+    });
     afterEach(() => {
       vi.unstubAllGlobals();
-      if (before === undefined) delete process.env.OCR_SIDECAR_URL;
-      else process.env.OCR_SIDECAR_URL = before;
+      for (const [k, v] of Object.entries(saved)) {
+        if (v === undefined) delete process.env[k];
+        else process.env[k] = v;
+      }
     });
 
-    it("without OCR_SIDECAR_URL an image cannot be read, and that is final", async () => {
+    it("without OCR_SIDECAR_URL or VLKR_URL an image cannot be read, and that is final", async () => {
       delete process.env.OCR_SIDECAR_URL;
-      await expect(extractText("image/png", "iVBORw0KGgo=")).rejects.toBeInstanceOf(CannotExtract);
+      const err = await extractText("image/png", "iVBORw0KGgo=").catch((e) => e);
+      expect(err).toBeInstanceOf(CannotExtract);
+      expect(err.message).toContain("VLKR_URL");
+    });
+
+    it("without a sidecar, an image goes to vlkr's /ocr with the server key", async () => {
+      delete process.env.OCR_SIDECAR_URL;
+      process.env.VLKR_URL = "http://vlkr.test:8015/";
+      process.env.VLKR_API_KEY = "server-key";
+      const calls: Array<{ url: string; init: RequestInit }> = [];
+      vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+        calls.push({ url, init });
+        return new Response(JSON.stringify({ text: "CEDULA 8-123-456", status: "ok" }), { status: 200 });
+      });
+      expect(await extractText("image/jpeg", Buffer.from("jpg").toString("base64"))).toBe("CEDULA 8-123-456");
+      expect(calls[0]!.url).toBe("http://vlkr.test:8015/ocr?format=text");
+      const headers = calls[0]!.init.headers as Record<string, string>;
+      expect(headers["content-type"]).toBe("image/jpeg");
+      expect(headers["x-api-key"]).toBe("server-key");
+    });
+
+    it("a sidecar wins over vlkr, and never receives vlkr's key", async () => {
+      process.env.OCR_SIDECAR_URL = "http://ocr.test/read";
+      process.env.VLKR_URL = "http://vlkr.test:8015";
+      process.env.VLKR_API_KEY = "server-key";
+      const calls: Array<{ url: string; init: RequestInit }> = [];
+      vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+        calls.push({ url, init });
+        return new Response(JSON.stringify({ text: "x" }), { status: 200 });
+      });
+      await extractText("image/png", "AA==");
+      expect(calls[0]!.url).toBe("http://ocr.test/read");
+      expect((calls[0]!.init.headers as Record<string, string>)["x-api-key"]).toBeUndefined();
     });
 
     it("sends the decoded bytes with their type and takes { text } back", async () => {
@@ -178,6 +217,14 @@ let request: ReturnType<typeof requestAs>;
 let ctx: ReturnType<typeof createTestKonContext>;
 const json = (res: Response): Promise<any> => res.json();
 const dispatched: Array<{ queue: string; name: string; payload: any; options: any }> = [];
+
+/**
+ * The job as the queue worker runs it: inside kon-ingest's scope, so the core's queue guard
+ * checks its dispatch to `kitsuden-embeddings` against the grant kon-ingest has.
+ */
+function processDocument(j: QueueJob, c: typeof ctx): Promise<void> {
+  return runAsKon("kon-ingest", () => runJob(j, c));
+}
 
 function job(documentId: string): QueueJob {
   return { id: "job-1", queue: INGEST_QUEUE, name: "document", payload: { documentId }, attempt: 1, maxAttempts: 3, actor: null, requestId: null };
