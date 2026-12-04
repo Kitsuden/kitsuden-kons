@@ -4,7 +4,15 @@
  * Discord timestamps (`<t:{at}:R>`) stay as they are.
  */
 
-export const TEXTS: ReadonlyArray<readonly [string, string, string]> = [
+import { TEXTS_MODERATION } from "./dc.i18n.moderation";
+import { TEXTS_FILTERS } from "./dc.i18n.filters";
+import { TEXTS_INFO } from "./dc.i18n.info";
+import { TEXTS_COMMUNITY } from "./dc.i18n.community";
+import { TEXTS_REWARDS } from "./dc.i18n.rewards";
+import { TEXTS_EVENTS } from "./dc.i18n.events";
+import { TEXTS_QUESTS } from "./dc.i18n.quests";
+
+const BASE: ReadonlyArray<readonly [string, string, string]> = [
   // ── The engine ──
   ["This kind of interaction is not supported.", "Este tipo de interacción no está soportado.", "Este tipo de interação não é suportado."],
   ["This bot works inside servers only.", "Este bot solo funciona dentro de servidores.", "Este bot só funciona dentro de servidores."],
@@ -664,4 +672,16 @@ export const TEXTS: ReadonlyArray<readonly [string, string, string]> = [
     "A pesquisa na web ainda não está configurada neste bot (o operador precisa de um serviço de pesquisa).",
   ],
   ["The search service did not answer. Try again in a moment.", "El servicio de búsqueda no respondió. Inténtalo en un momento.", "O serviço de pesquisa não respondeu. Tente de novo em instantes."],
+];
+
+/** Each block of modules keeps its texts in its own file (dc.i18n.<block>.ts). */
+export const TEXTS: ReadonlyArray<readonly [string, string, string]> = [
+  ...BASE,
+  ...TEXTS_MODERATION,
+  ...TEXTS_FILTERS,
+  ...TEXTS_INFO,
+  ...TEXTS_COMMUNITY,
+  ...TEXTS_REWARDS,
+  ...TEXTS_EVENTS,
+  ...TEXTS_QUESTS,
 ];

@@ -57,6 +57,7 @@ import {
   publicReason,
   registeredModule,
   registeredModules,
+  StepError,
   type DcEvent,
   type DcModule,
   type Economy,
@@ -91,6 +92,7 @@ import {
   type SlashCommandPayload,
 } from "./dc.rest";
 import { attachDcHost, eventVerdict, premiumFromExtensions, settingsForGuild } from "./dc.extensions";
+import { WATCHTOWER_NS, checkPermissions as permissionCheck, commandsHash, createHealth, type PermissionReport } from "./dc.health";
 import * as schema from "./dc.schema";
 import {
   dcBlueprints,
@@ -265,6 +267,7 @@ const InteractionShape = z.looseObject({
           messages: z
             .record(z.string(), z.looseObject({ id: z.string(), content: z.string().optional(), author: UserShape.optional() }))
             .optional(),
+          attachments: z.record(z.string(), z.looseObject({ url: z.string().optional() })).optional(),
         })
         .optional(),
       options: z.array(OptionShape).optional(),
@@ -285,7 +288,7 @@ export const EMOJI_MAX_BYTES = 256 * 1024;
  * An emoji's image from Discord's CDN, as a data URI. The host is fixed and the id is digits only:
  * nothing a person types becomes part of the URL but the id.
  */
-async function discordEmojiImage(emojiId: string, animated: boolean, fetchBytes: ImageFetcher = cdnBytes): Promise<string> {
+export async function discordEmojiImage(emojiId: string, animated: boolean, fetchBytes: ImageFetcher = cdnBytes): Promise<string> {
   if (!/^\d{15,20}$/.test(emojiId)) throw AppError.badRequest("Not an emoji id");
   const ext = animated ? "gif" : "png";
   const bytes = await fetchBytes(`https://cdn.discordapp.com/emojis/${emojiId}.${ext}?size=128`);
@@ -316,6 +319,36 @@ export function roleChanges(changes: unknown): { added: string[]; removed: strin
   return { added: ids("$add"), removed: ids("$remove") };
 }
 
+/** An audit entry's changes: plain values only (text cut to 300, ids, numbers, booleans), at most 20. */
+export function auditChanges(changes: unknown): Array<{ key: string; old: unknown; new: unknown }> {
+  if (!Array.isArray(changes)) return [];
+  const plain = (v: unknown): unknown => {
+    if (v === undefined || v === null) return null;
+    if (typeof v === "string") return v.slice(0, 300);
+    if (typeof v === "number" || typeof v === "boolean") return v;
+    // Role lists ($add/$remove) and overwrites: ids and names only.
+    if (Array.isArray(v)) {
+      return v.slice(0, 25).map((x) => {
+        const o = (x ?? {}) as { id?: unknown; name?: unknown; type?: unknown; allow?: unknown; deny?: unknown };
+        return { id: str(o.id), name: str(o.name)?.slice(0, 100) ?? null, ...(o.allow !== undefined ? { allow: String(o.allow), deny: String(o.deny ?? "0"), type: Number(o.type ?? 0) } : {}) };
+      });
+    }
+    return null;
+  };
+  return changes
+    .slice(0, 20)
+    .map((c) => (c ?? {}) as { key?: unknown; old_value?: unknown; new_value?: unknown })
+    .filter((c) => typeof c.key === "string" && c.key.length <= 64)
+    .map((c) => ({ key: c.key as string, old: plain(c.old_value), new: plain(c.new_value) }));
+}
+
+function auditOptions(options: unknown): { count?: number; channelId?: string | null } | undefined {
+  if (!options || typeof options !== "object") return undefined;
+  const o = options as { count?: unknown; channel_id?: unknown };
+  const count = Number(o.count);
+  return { ...(Number.isFinite(count) ? { count } : {}), channelId: str(o.channel_id) };
+}
+
 function userRef(u: z.infer<typeof UserShape> | undefined) {
   return u ? { id: u.id, name: u.global_name || u.username || u.id, avatar: u.avatar ?? null } : null;
 }
@@ -325,7 +358,7 @@ const str = (v: unknown) => (typeof v === "string" ? v : null);
 /** The gateway payload reduced to what modules use. Unknown shapes give `null`, never a throw. */
 export function normalizeEvent(e: GatewayEventEnvelope): DcEvent | null {
   const d = e.d;
-  const guildId = str(d.guild_id) ?? (e.t === "GUILD_CREATE" ? str(d.id) : null);
+  const guildId = str(d.guild_id) ?? (e.t === "GUILD_CREATE" || e.t === "GUILD_UPDATE" ? str(d.id) : null);
   if (!guildId) return null;
   const parsedUser = (v: unknown) => {
     const r = UserShape.safeParse(v);
@@ -348,6 +381,7 @@ export function normalizeEvent(e: GatewayEventEnvelope): DcEvent | null {
         content: null,
         emoji: null,
         memberRoles: rolesOf(d),
+        member: { nick: str(d.nick), premiumSince: str(d.premium_since), pending: d.pending === true },
         account: u
           ? {
               // A snowflake carries its creation time: ms since 2015-01-01.
@@ -360,12 +394,36 @@ export function normalizeEvent(e: GatewayEventEnvelope): DcEvent | null {
           : undefined,
       };
     }
+    case "GUILD_MEMBER_UPDATE": {
+      const u = parsedUser(d.user);
+      return {
+        type: e.t,
+        guildId,
+        channelId: null,
+        user: userRef(u),
+        isBot: !!u?.bot,
+        content: null,
+        emoji: null,
+        memberRoles: rolesOf(d),
+        member: { nick: str(d.nick), premiumSince: str(d.premium_since), pending: d.pending === true },
+      };
+    }
     case "GUILD_MEMBER_REMOVE":
-    case "GUILD_MEMBER_UPDATE":
     case "GUILD_BAN_ADD": {
       const u = parsedUser(d.user);
       return { type: e.t, guildId, channelId: null, user: userRef(u), isBot: !!u?.bot, content: null, emoji: null, memberRoles: rolesOf(d) };
     }
+    case "GUILD_UPDATE":
+      return {
+        type: e.t,
+        guildId,
+        channelId: null,
+        user: null,
+        isBot: false,
+        content: null,
+        emoji: null,
+        guild: { name: str(d.name), vanityCode: str(d.vanity_url_code), boostTier: Number(d.premium_tier ?? 0) || 0 },
+      };
     case "GUILD_AUDIT_LOG_ENTRY_CREATE": {
       const executor = str(d.user_id);
       const action = Number(d.action_type);
@@ -378,7 +436,14 @@ export function normalizeEvent(e: GatewayEventEnvelope): DcEvent | null {
         isBot: false,
         content: null,
         emoji: null,
-        audit: { action, targetId: str(d.target_id), ...(action === AUDIT_MEMBER_ROLE_UPDATE ? { roles: roleChanges(d.changes) } : {}) },
+        audit: {
+          action,
+          targetId: str(d.target_id),
+          ...(action === AUDIT_MEMBER_ROLE_UPDATE ? { roles: roleChanges(d.changes) } : {}),
+          changes: auditChanges(d.changes),
+          options: auditOptions(d.options),
+          reason: str(d.reason)?.slice(0, 512) ?? null,
+        },
       };
     }
     case "MESSAGE_CREATE":
@@ -394,6 +459,13 @@ export function normalizeEvent(e: GatewayEventEnvelope): DcEvent | null {
         content: str(d.content),
         emoji: null,
         memberRoles: rolesOf(d.member),
+        attachments: Array.isArray(d.attachments)
+          ? d.attachments.slice(0, 10).map((a) => {
+              const f = (a ?? {}) as { filename?: unknown; content_type?: unknown };
+              return { name: (str(f.filename) ?? "").slice(0, 200), contentType: str(f.content_type) };
+            })
+          : [],
+        stickers: Array.isArray(d.sticker_items) ? d.sticker_items.length : 0,
         mentions: Array.isArray(d.mentions)
           ? d.mentions
               .map((m) => str((m as { id?: unknown } | null)?.id))
@@ -525,7 +597,7 @@ export function nextRun(spec: Schedule, after: Date): Date {
 }
 
 /** A command's options, flattened from a subcommand when there is one; and the option being typed. */
-function readOptions(nodes: OptionNode[] | undefined) {
+function readOptions(nodes: OptionNode[] | undefined, attachments?: Record<string, { url?: string }>) {
   let subcommand: string | null = null;
   let list = nodes ?? [];
   // Type 1 is a subcommand (blueprints have no subcommand groups).
@@ -538,6 +610,12 @@ function readOptions(nodes: OptionNode[] | undefined) {
   let focused: { name: string; value: string } | null = null;
   for (const o of list) {
     if (o.value === undefined) continue;
+    // An attachment option (type 11) carries an id; modules get the file's Discord CDN address.
+    if (o.type === 11) {
+      const url = attachments?.[String(o.value)]?.url;
+      if (typeof url === "string" && url.length <= 1000 && url.startsWith("https://cdn.discordapp.com/")) options[o.name] = url;
+      continue;
+    }
     options[o.name] = o.value;
     if (o.focused) focused = { name: o.name, value: String(o.value) };
   }
@@ -568,6 +646,12 @@ export function createDcEngine(ctx: KonContext, options: DcEngineOptions = {}) {
   };
 
   const stats = { interactions: 0, gatewayEvents: 0, konEvents: 0, dropped: 0, lastGatewayBatchAt: null as string | null };
+
+  /** Watchtower (dc.health.ts): problems with their cause, and run counts for the health %. */
+  const health = createHealth({ db, run: (fn) => background(() => asSystem(fn)), here: (fn) => asSystem(fn), now: clock, logger: ctx.logger });
+  /** AI modules count apart: Watchtower has a tile for "the AI agent answers". */
+  const areaOf = (moduleId: string, fallback: "commands" | "events" | "schedule" | "panels" | "modules") =>
+    /^ai(-|$)/.test(moduleId) || moduleId === "characters" ? ("ai" as const) : fallback;
 
   // ── Modules ────────────────────────────────────────────────────────────────
 
@@ -1305,19 +1389,32 @@ export function createDcEngine(ctx: KonContext, options: DcEngineOptions = {}) {
       memberRoles: [],
       memberPermissions: null,
     };
+    const area = areaOf(row.moduleId, "schedule");
+    const source = `schedule:${row.moduleId}:${row.key.replace(/^cron:/, "").slice(0, 60)}`;
     try {
       await active.module.onSchedule(row.key.replace(/^cron:/, ""), p, active.config, runtimeFor(active, where));
+      health.outcome(row.guildId, area, true);
+      health.clear(row.guildId, area, source);
     } catch (err) {
       ctx.logger.warn("Discord schedule failed", { moduleId: row.moduleId, key: row.key, message: messageOf(err) });
+      health.outcome(row.guildId, area, false);
+      health.report(row.guildId, { area, source, error: err, detail: { moduleId: row.moduleId } });
     }
   }
 
   let ticking = false;
+  let prunedAt = 0;
   /** Runs what is due (and re-reads recurring schedules when modules changed). Gives how many it queued. */
   async function tick(): Promise<number> {
     if (ticking) return 0;
     ticking = true;
     try {
+      // Watchtower's run counts, gathered in memory, are written here; its old rows go once an hour.
+      await health.flush().catch((err) => ctx.logger.warn("Discord: Watchtower counts not written", { message: messageOf(err) }));
+      if (Date.now() - prunedAt > 3_600_000) {
+        prunedAt = Date.now();
+        await health.prune().catch((err) => ctx.logger.warn("Discord: Watchtower prune failed", { message: messageOf(err) }));
+      }
       return await background(() =>
         asSystem(async () => {
           const now = clock();
@@ -1388,15 +1485,27 @@ export function createDcEngine(ctx: KonContext, options: DcEngineOptions = {}) {
       if (!drawn.has(row.panelId)) drawn.set(row.panelId, await active.module.renderPanel(row.panelId, active.config, runtime));
       const payload = drawn.get(row.panelId);
       if (!payload) continue;
+      const source = `panel:${moduleId}:${row.panelId}:${row.channelId}`;
       try {
         await runtime.rest.editMessage(row.channelId, row.messageId, payload);
         await db().update(dcPanels).set({ refreshedAt: new Date() }).where(eq(dcPanels.messageId, row.messageId));
+        health.outcome(guildId, "panels", true);
+        health.clear(guildId, "panels", source);
       } catch (err) {
-        // Deleted in Discord, or the bot lost the channel: forget the panel.
+        health.outcome(guildId, "panels", false);
+        // Deleted in Discord, or the bot lost the channel: forget the panel, and say why it went.
         if (err instanceof DiscordApiError && (err.status === 404 || err.status === 403)) {
           await db().delete(dcPanels).where(eq(dcPanels.messageId, row.messageId));
+          health.report(guildId, {
+            area: "panels",
+            source,
+            error: err,
+            message: err.status === 404 ? "A live panel's message was deleted in Discord: the bot stopped updating it" : "The bot lost access to a live panel's channel: it stopped updating it",
+            detail: { moduleId, panelId: row.panelId, channelId: row.channelId },
+          });
         } else {
           ctx.logger.warn("Discord panel redraw failed", { moduleId, panelId: row.panelId, message: messageOf(err) });
+          health.report(guildId, { area: "panels", source, error: err, detail: { moduleId, panelId: row.panelId, channelId: row.channelId } });
         }
       }
     }
@@ -1459,6 +1568,7 @@ export function createDcEngine(ctx: KonContext, options: DcEngineOptions = {}) {
               await a.module.onItemUsed!(item, userId, a.config, runtimeFor(a, { ...where, user }));
             } catch (err) {
               ctx.logger.warn("Discord module failed on an item use", { moduleId: a.module.id, item, message: messageOf(err) });
+              health.report(where.guildId, { area: areaOf(a.module.id, "events"), source: `module:${a.module.id}:item_used`, error: err, detail: { moduleId: a.module.id, item } });
             }
           });
         }
@@ -1476,6 +1586,11 @@ export function createDcEngine(ctx: KonContext, options: DcEngineOptions = {}) {
         known: where.user ? { id: where.user.id, name: where.user.name, avatar: where.user.avatar ?? null } : null,
       }),
       emit,
+      problems: {
+        report: (p) => health.report(where.guildId, p),
+        clear: (area, source) => health.clear(where.guildId, area, source),
+        outcome: (area, ok) => health.outcome(where.guildId, area, ok),
+      },
       agents: ctx.agents,
       logger: ctx.logger,
     };
@@ -1513,10 +1628,14 @@ export function createDcEngine(ctx: KonContext, options: DcEngineOptions = {}) {
     return true;
   }
 
-  /** Resolves when the queue and the pending panel redraws are done. For tests and graceful shutdown. */
+  /** Resolves when the queue, the pending panel redraws and Watchtower's writes are done. For tests and graceful shutdown. */
   async function idle(): Promise<void> {
     for (;;) {
-      if (running === 0 && queue.length === 0 && pendingRedraws.size === 0) return;
+      if (running === 0 && queue.length === 0 && pendingRedraws.size === 0) {
+        await health.settled();
+        if (running === 0 && queue.length === 0 && pendingRedraws.size === 0) return;
+        continue;
+      }
       if (running === 0 && queue.length === 0) {
         await new Promise((r) => setTimeout(r, Math.max(10, panelDebounceMs / 4)));
         continue;
@@ -1592,10 +1711,16 @@ export function createDcEngine(ctx: KonContext, options: DcEngineOptions = {}) {
           continue;
         }
         if (listens && a.module.onKonEvent) {
+          const area = areaOf(a.module.id, "events");
+          const source = `module:${a.module.id}:${name}`.slice(0, 120);
           try {
             await a.module.onKonEvent(name, data, a.config, runtimeFor(a, { guildId, channelId: null, messageId: null, user: null, memberRoles: [], memberPermissions: null }));
+            health.outcome(guildId, area, true);
+            health.clear(guildId, area, source);
           } catch (err) {
             ctx.logger.warn("Discord module failed on a kon event", { moduleId: a.module.id, event: name, message: messageOf(err) });
+            health.outcome(guildId, area, false);
+            health.report(guildId, { area, source, error: err, detail: { moduleId: a.module.id, event: name } });
           }
         }
         for (const panelId of panels) redrawSoon(guildId, a.module.id, panelId);
@@ -1608,13 +1733,18 @@ export function createDcEngine(ctx: KonContext, options: DcEngineOptions = {}) {
 
   // ── Gateway ────────────────────────────────────────────────────────────────
 
-  async function gatewayConfig(): Promise<GatewayConfig> {
+  /**
+   * What the worker identifies with and forwards: for every server, or (`guildId`) for one, which is
+   * what a branded bot's session asks, so it never asks Discord for an intent its own application
+   * was not given for modules of other servers.
+   */
+  async function gatewayConfig(guildId?: string): Promise<GatewayConfig> {
     const rows = await asSystem(() =>
       db()
         .select({ moduleId: dcGuildModules.moduleId, config: dcGuildModules.config })
         .from(dcGuildModules)
         .innerJoin(dcGuilds, eq(dcGuilds.id, dcGuildModules.guildId))
-        .where(and(eq(dcGuildModules.enabled, true), isNull(dcGuilds.leftAt)))
+        .where(and(eq(dcGuildModules.enabled, true), ...(guildId ? [eq(dcGuildModules.guildId, guildId)] : [isNull(dcGuilds.leftAt)])))
     );
     let intents: number = INTENTS.GUILDS;
     const events = new Set<GatewayEventName>(["GUILD_CREATE", "GUILD_UPDATE", "GUILD_DELETE"]);
@@ -1690,6 +1820,8 @@ export function createDcEngine(ctx: KonContext, options: DcEngineOptions = {}) {
   async function runEvent(event: DcEvent, rest: DiscordRest) {
     for (const a of await activeModules(event.guildId)) {
       if (!a.module.onEvent || !a.module.events.includes(event.type)) continue;
+      const area = areaOf(a.module.id, "events");
+      const source = `module:${a.module.id}:${event.type}`;
       try {
         const rt = runtimeFor(
           a,
@@ -1704,10 +1836,28 @@ export function createDcEngine(ctx: KonContext, options: DcEngineOptions = {}) {
           rest
         );
         await a.module.onEvent(event, a.config, rt);
+        health.outcome(event.guildId, area, true);
+        health.clear(event.guildId, area, source);
       } catch (err) {
         ctx.logger.warn("Discord module failed on an event", { moduleId: a.module.id, event: event.type, message: messageOf(err) });
+        health.outcome(event.guildId, area, false);
+        health.report(event.guildId, { area, source, error: err, detail: { moduleId: a.module.id, event: event.type, ...(event.channelId ? { eventChannelId: event.channelId } : {}) } });
       }
     }
+  }
+
+  /**
+   * A server's events count only from that server's bot: its own (branded) bot when it has one, else
+   * the installation's. A server with both bots in it gets each event twice, once per session; a
+   * branded bot invited to another server sees that server too. Events without `bot` (older workers)
+   * and without a server pass.
+   */
+  function fromItsBot(e: GatewayEventEnvelope): boolean {
+    if (!e.bot) return true;
+    const guildId = e.t === "GUILD_CREATE" || e.t === "GUILD_UPDATE" || e.t === "GUILD_DELETE" ? str(e.d.id) : str(e.d.guild_id);
+    if (!guildId) return true;
+    const want = settingsForGuild(settings(), guildId).applicationId || null;
+    return !want || e.bot === want;
   }
 
   async function ingest(batch: GatewayEventBatch): Promise<GatewayIngestResult> {
@@ -1716,6 +1866,11 @@ export function createDcEngine(ctx: KonContext, options: DcEngineOptions = {}) {
     stats.lastGatewayBatchAt = new Date().toISOString();
     for (const e of batch.events) {
       stats.gatewayEvents++;
+      // Another bot's copy: received and set aside (not "dropped", which tells the worker to slow down).
+      if (!fromItsBot(e)) {
+        accepted++;
+        continue;
+      }
       if (e.t === "GUILD_CREATE" || e.t === "GUILD_UPDATE") {
         const id = str(e.d.id);
         const name = (str(e.d.name) ?? "Unknown server").slice(0, 100);
@@ -1732,6 +1887,8 @@ export function createDcEngine(ctx: KonContext, options: DcEngineOptions = {}) {
         accepted++;
         // The modules that listen to it (the invite tracker seeds its copy on each connection).
         if (e.t === "GUILD_CREATE") schedule(() => dispatchEvent({ ...e, d: { id } }));
+        // The vanity and boost watches read the server as it is now; nothing else of it is passed on.
+        else schedule(() => dispatchEvent({ ...e, d: { id, name, vanity_url_code: e.d.vanity_url_code ?? null, premium_tier: e.d.premium_tier ?? 0 } }));
       } else if (e.t === "GUILD_DELETE") {
         const id = str(e.d.id);
         // `unavailable: true` is an outage, not a removal.
@@ -1790,8 +1947,18 @@ export function createDcEngine(ctx: KonContext, options: DcEngineOptions = {}) {
     canUpdate: boolean,
     logMeta: Record<string, unknown>,
     budgetMs = directAnswerMs,
-    lang: Lang = "en"
+    lang: Lang = "en",
+    watch?: { guildId: string; moduleId: string; source: string }
   ) {
+    const area = watch ? areaOf(watch.moduleId, "commands") : "commands";
+    const went = (ok: boolean, err?: unknown) => {
+      if (!watch) return;
+      // A refusal the member caused (a price they cannot pay) is the blueprint working, not failing.
+      const fine = ok || err instanceof StepError;
+      health.outcome(watch.guildId, area, fine);
+      if (fine) health.clear(watch.guildId, area, watch.source);
+      else health.report(watch.guildId, { area, source: watch.source, error: err, detail: { moduleId: watch.moduleId } });
+    };
     const running = background(work);
     const outcome = await Promise.race([
       running.then(
@@ -1802,9 +1969,13 @@ export function createDcEngine(ctx: KonContext, options: DcEngineOptions = {}) {
     ]);
 
     // Files cannot ride in the JSON answer: a reply with a card is deferred and sent as an edit.
-    if (outcome.state === "done" && !outcome.reply?.files?.length) return responseOf(outcome.reply, plan, canUpdate);
+    if (outcome.state === "done" && !outcome.reply?.files?.length) {
+      went(true);
+      return responseOf(outcome.reply, plan, canUpdate);
+    }
     if (outcome.state === "failed") {
       ctx.logger.warn("Discord interaction failed", { ...logMeta, message: messageOf(outcome.error) });
+      went(false, outcome.error);
       return say(failure(outcome.error, lang));
     }
     // A component that does not answer with a new message keeps its message: "thinking…" would
@@ -1823,8 +1994,10 @@ export function createDcEngine(ctx: KonContext, options: DcEngineOptions = {}) {
         const { flags: _flags, allowed_mentions: _m, ...body } = r.data as Record<string, unknown>;
         await rest.editOriginal(token, body as MessagePayload);
       })
+      .then(() => went(true))
       .catch(async (err) => {
         ctx.logger.warn("Discord deferred interaction failed", { ...logMeta, message: messageOf(err) });
+        went(false, err);
         if (!token) return;
         // Never overwrite a panel with an error: the member gets it apart, privately.
         if (asUpdate) await rest.followup(token, failure(err, lang), true).catch(() => undefined);
@@ -1898,7 +2071,7 @@ export function createDcEngine(ctx: KonContext, options: DcEngineOptions = {}) {
     const type = i.data?.type ?? 1;
     const { table } = commandTable(await asSystem(() => activeModules(where.guildId)));
     const entry = table.get(`${type}:${name}`);
-    const { subcommand, options, focused } = readOptions(i.data?.options);
+    const { subcommand, options, focused } = readOptions(i.data?.options, i.data?.resolved?.attachments);
     const target = targetOf(i);
 
     if (i.type === I_AUTOCOMPLETE) {
@@ -1935,7 +2108,8 @@ export function createDcEngine(ctx: KonContext, options: DcEngineOptions = {}) {
       false,
       { moduleId: module.id, command: name },
       Math.min(directAnswerMs, 2500 - (Date.now() - started)),
-      langOf(where.locale)
+      langOf(where.locale),
+      { guildId: where.guildId, moduleId: module.id, source: `command:/${subcommand ? `${name} ${subcommand}` : name}` }
     );
   }
 
@@ -1964,7 +2138,9 @@ export function createDcEngine(ctx: KonContext, options: DcEngineOptions = {}) {
         rest,
         true,
         { moduleId: module.id, component: id.localId },
-        Math.min(directAnswerMs, 2500 - (Date.now() - started))
+        Math.min(directAnswerMs, 2500 - (Date.now() - started)),
+        undefined,
+        { guildId: where.guildId, moduleId: module.id, source: `component:${module.id}:${id.localId}` }
       );
     }
 
@@ -1977,10 +2153,17 @@ export function createDcEngine(ctx: KonContext, options: DcEngineOptions = {}) {
     if (plan.deny) return say(plan.deny);
     emit(DC_EVENTS.modalSubmitted, { guildId: where.guildId, moduleId: module.id, modalId: id.localId, userId: where.user?.id ?? null });
     // A modal opened from a component may update that component's message.
-    return answer(() => module.onModal!({ id: id.localId, fields }, config, rt), plan, i.token, rest, !!i.message, {
-      moduleId: module.id,
-      modal: id.localId,
-    });
+    return answer(
+      () => module.onModal!({ id: id.localId, fields }, config, rt),
+      plan,
+      i.token,
+      rest,
+      !!i.message,
+      { moduleId: module.id, modal: id.localId },
+      directAnswerMs,
+      undefined,
+      { guildId: where.guildId, moduleId: module.id, source: `modal:${module.id}:${id.localId}` }
+    );
   }
 
   // ── Commands ───────────────────────────────────────────────────────────────
@@ -2004,9 +2187,54 @@ export function createDcEngine(ctx: KonContext, options: DcEngineOptions = {}) {
     try {
       await background(() => restFor(s).syncGuildCommands(guildId, commands));
     } catch (err) {
+      health.report(guildId, { area: "sync", source: "commands", error: err });
       throw AppError.badRequest("Discord refused the command list", { reason: messageOf(err) });
     }
+    health.clear(guildId, "sync", "commands");
+    // What Discord has now, so Watchtower can tell when the modules declare something else.
+    await asSystem(() => kvFor(guildId, WATCHTOWER_NS).set("commands", commandsHash(commands))).catch((err) =>
+      ctx.logger.warn("Discord: the synced command list was not remembered", { message: messageOf(err) })
+    );
     return commands;
+  }
+
+  // ── Watchtower: the bot's permissions ──────────────────────────────────────
+
+  /**
+   * Reads the server's channels, roles and the bot's roles from Discord, works out what the bot lacks
+   * in each channel and role the modules use, keeps the report and replaces the server's permission
+   * problems with what it found.
+   */
+  async function checkPermissions(guildId: string): Promise<PermissionReport> {
+    const s = settingsForGuild(settings(), guildId);
+    if (!s.botToken || !s.applicationId) throw AppError.conflict("Set DISCORD_APPLICATION_ID and DISCORD_BOT_TOKEN in the API to check the bot's permissions");
+    const rest = restFor(s);
+    const botUserId = s.applicationId;
+    let channels: Awaited<ReturnType<DiscordRest["listChannels"]>>;
+    let roles: Awaited<ReturnType<DiscordRest["listRoles"]>>;
+    let me: Awaited<ReturnType<DiscordRest["getMember"]>>;
+    try {
+      [channels, roles, me] = await background(() => Promise.all([rest.listChannels(guildId), rest.listRoles(guildId), rest.getMember(guildId, botUserId)]));
+    } catch (err) {
+      health.report(guildId, { area: "permissions", source: "check", error: err, message: `The permission check could not read the server: ${messageOf(err)}` });
+      throw AppError.badRequest("Discord refused the server's channels or roles", { reason: publicReason(err) ?? messageOf(err) });
+    }
+    const active = await asSystem(() => activeModules(guildId));
+    const panels = await asSystem(() => db().select({ channelId: dcPanels.channelId, moduleId: dcPanels.moduleId }).from(dcPanels).where(eq(dcPanels.guildId, guildId)));
+    const { report, problems } = permissionCheck({
+      guildId,
+      botUserId,
+      botRoles: me.roles ?? [],
+      roles: roles.map((r) => ({ id: r.id, name: r.name, permissions: r.permissions, position: r.position, managed: r.managed })),
+      channels: channels.map((c) => ({ id: c.id, name: c.name, type: c.type, overwrites: c.overwrites ?? [] })),
+      modules: active.map((a) => ({ id: a.module.id, config: a.config })),
+      panels,
+      now: clock(),
+    });
+    await health.replace(guildId, "permissions", problems);
+    // In the caller's scope: awaited from inside a request, a write on another connection would wait for this one.
+    await asSystem(() => kvFor(guildId, WATCHTOWER_NS).set("permissions", JSON.stringify(report)));
+    return report;
   }
 
   // ── A server's channels and roles, for pickers in a panel ─────────────────
@@ -2152,8 +2380,10 @@ export function createDcEngine(ctx: KonContext, options: DcEngineOptions = {}) {
       asSystem(async () => {
         try {
           await module.onConfigure!(enabled, config, runtimeFor(active, { guildId, channelId: null, messageId: null, user: null, memberRoles: [], memberPermissions: null }));
+          health.clear(guildId, "modules", `module:${moduleId}`);
         } catch (err) {
           ctx.logger.warn("Discord module could not set itself up in the server", { guildId, moduleId, message: messageOf(err) });
+          health.report(guildId, { area: "modules", source: `module:${moduleId}`, error: err, message: `${moduleId} could not set itself up in Discord: ${messageOf(err)}`, detail: { moduleId } });
         }
       })
     );
@@ -2174,6 +2404,9 @@ export function createDcEngine(ctx: KonContext, options: DcEngineOptions = {}) {
     forget,
     commandsFor,
     syncCommands,
+    checkPermissions,
+    /** Watchtower's recorder (dc.health.ts). */
+    health,
     gatewayConfig,
     ingest,
     interaction,
@@ -2240,6 +2473,19 @@ export function createDcEngine(ctx: KonContext, options: DcEngineOptions = {}) {
     },
     async moduleIds() {
       return (await asSystem(() => availableModules())).map((m) => m.id);
+    },
+    async setMemberRole(guildId, userId, roleId, on, source) {
+      const rest = restOf(guildId);
+      try {
+        if (on) await rest.addRole(guildId, userId, roleId);
+        else await rest.removeRole(guildId, userId, roleId);
+      } catch (err) {
+        // A member who left cannot lose a role: that is not a problem of the server.
+        if (!on && err instanceof DiscordApiError && err.status === 404) return;
+        health.report(guildId, { area: "modules", source: source.slice(0, 120), error: err, detail: { roleId, userId } });
+        throw err;
+      }
+      health.clear(guildId, "modules", source.slice(0, 120));
     },
   });
   options.onEngine?.(engine);

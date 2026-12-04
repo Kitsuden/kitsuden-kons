@@ -129,6 +129,9 @@ const gatewayWorker: KonWorker = {
         apiBase: s.apiBase,
         config: () => engine.gatewayConfig(),
         ingest: (batch) => engine.ingest(batch),
+        // Watchtower's "connection" tile: shards, latency, reconnects, every 30 s.
+        report: (state) => engine.health.reportGateway(state),
+        workerId: `api-${w.workerId}`.slice(0, 80),
         logger: ctx.logger,
         ...shardSettings(),
       },

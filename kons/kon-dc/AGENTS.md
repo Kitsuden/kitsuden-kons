@@ -67,9 +67,12 @@ holds no WebSocket.
   server owner wrote still goes through `dc.http.ts`.
 - Built-in modules by family: `dc.rewards.ts` (economy, leveling with the MEE6 import, giveaways,
   role menus, reminders, scheduled messages, suggestions, polls), `dc.community.ts` (invite tracker,
-  sticky roles, temporary roles, voice roles), `dc.profile.ts`, `dc.items.ts`, `dc.stats.ts`,
-  `dc.voice.ts` (temporary rooms), `dc.feeds.ts`, `dc.moderation.ts` (moderation, automod, logs,
-  tickets with transcripts), `dc.security.ts`, `dc.webhooks.ts` (characters, sticky, AI characters),
+  sticky roles, temporary roles, voice roles, boosts, ranks, role tools), `dc.profile.ts`,
+  `dc.items.ts`, `dc.stats.ts`, `dc.voice.ts` (temporary rooms), `dc.feeds.ts`, `dc.moderation.ts`
+  (moderation, automod, logs, tickets with transcripts), `dc.security.ts` (with the dangerous-permission
+  and vanity watches), `dc.filters.ts` (text filters, channel rules, nicknames), `dc.info.ts` (info,
+  snipe, reports, channel tools), `dc.events.ts` (events with sign-ups and ICS), `dc.quests.ts`
+  (fishing, daily quests, mail), `dc.webhooks.ts` (characters, sticky, AI characters),
   `dc.counters.ts` (statistics channels), `dc.search.ts` (`/search`, `/youtube`), `dc.extras.ts`
   (reaction roles, auto purge, birthdays), `dc.starboard.ts`, `dc.tags.ts` (tags, the embed builder),
   `dc.utilities.ts` (autoresponder, AFK, highlights, and `matchesTrigger`: trigger matching with
@@ -130,7 +133,8 @@ holds no WebSocket.
 - Discord calls for a server use `restOf(guildId)` in the engine, never `restFor(settings())`: a
   branded bot answers with its own token.
 - Built-in modules never write a sentence for a member without `rt.t(...)`, and a new key goes in
-  `dc.i18n.texts.ts` with the same `{placeholders}` (a test checks them).
+  `dc.i18n.texts.ts` or the file of its family (`dc.i18n.<family>.ts`, merged there) with the same
+  `{placeholders}` (a test checks them and duplicate keys).
 - The member page shows a server only while its `member-page` module is on, and only what that
   module allows; buying checks with Discord that the member is in the server. Its session cookie is
   signed with DISCORD_MEMBER_SECRET and carries only the Discord id, name and avatar.

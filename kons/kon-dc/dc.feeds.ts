@@ -248,14 +248,63 @@ export function feedUrl(f: Pick<Feed, "kind" | "source">, bridge?: string | null
 
 const SEEN_KEEP = 60;
 
-async function pollFeed(f: Feed, rt: ModuleRuntime, fetchText: TextFetcher) {
+/** A feed the installation cannot read (no bridge, no app keys): not the owner's to fix. */
+class NotConfigured extends Error {}
+
+/**
+ * What Watchtower shows for a feed (`status:<id>` in this module's kv, read by dc.health.ts), and
+ * the problem it opens or closes. `posted` = it said something in its channel this time.
+ */
+async function recordFeed(f: Feed, rt: ModuleRuntime, result: { ok: true; posted: boolean } | { ok: false; error: unknown }) {
+  const key = `status:${f.id}`;
+  const raw = await rt.kv.get(key);
+  let before: { lastOkAt?: string | null; lastPostAt?: string | null; failures?: number } | undefined;
+  try {
+    before = typeof raw === "string" ? (JSON.parse(raw) as typeof before) : undefined;
+  } catch {
+    before = undefined;
+  }
+  const now = rt.now().toISOString();
+  const source = `feed:${f.id}`;
+  rt.problems.outcome("feeds", result.ok);
+  if (result.ok) {
+    await rt.kv.set(key, JSON.stringify({ state: "ok", lastCheckAt: now, lastOkAt: now, lastPostAt: result.posted ? now : (before?.lastPostAt ?? null), failures: 0, error: null, cause: null }));
+    rt.problems.clear("feeds", source);
+    return;
+  }
+  const notConfigured = result.error instanceof NotConfigured;
+  const message = messageOf(result.error);
+  const cause = notConfigured ? "not-configured" : null;
+  await rt.kv.set(
+    key,
+    JSON.stringify({
+      state: notConfigured ? "not-configured" : "failing",
+      lastCheckAt: now,
+      lastOkAt: before?.lastOkAt ?? null,
+      lastPostAt: before?.lastPostAt ?? null,
+      failures: (before?.failures ?? 0) + 1,
+      error: message.slice(0, 300),
+      cause,
+    })
+  );
+  rt.problems.report({
+    area: "feeds",
+    source,
+    error: result.error,
+    ...(cause ? { cause } : {}),
+    message: `Feed "${f.id}" (${f.kind} ${f.source}): ${message}`.slice(0, 500),
+    detail: { feedId: f.id, kind: f.kind, feedChannelId: f.channelId },
+  });
+}
+
+async function pollFeed(f: Feed, rt: ModuleRuntime, fetchText: TextFetcher): Promise<boolean> {
   const bridged = !!BRIDGED[f.kind];
   if (bridged && !rt.web.bridge) {
     rt.logger.warn("Feeds: TikTok, X and Instagram feeds need DISCORD_FEEDS_BRIDGE_URL (an RSSHub instance) in the API", { feed: f.id });
-    return;
+    throw new NotConfigured("TikTok, X and Instagram feeds need DISCORD_FEEDS_BRIDGE_URL (an RSSHub instance) in the API");
   }
   const url = feedUrl(f, rt.web.bridge?.base);
-  if (!url) return;
+  if (!url) return false;
   const res = await (bridged ? rt.web.bridge!.fetchText : fetchText)(url);
   if (res.status !== 200) throw new Error(`answered ${res.status}`);
   const entries = parseFeed(res.text);
@@ -265,9 +314,11 @@ async function pollFeed(f: Feed, rt: ModuleRuntime, fetchText: TextFetcher) {
   const fresh = entries.filter((e) => !seen.has(e.id));
   const remember = [...fresh.map((e) => e.id), ...seen].slice(0, SEEN_KEEP);
   await rt.kv.set(`seen:${f.id}`, JSON.stringify(remember));
-  if (first) return;
+  if (first) return false;
   // Oldest first, at most 3: a feed that was down for a day does not post 30 messages.
-  for (const e of fresh.slice(0, 3).reverse()) await post(f, e, rt);
+  const posting = fresh.slice(0, 3).reverse();
+  for (const e of posting) await post(f, e, rt);
+  return posting.length > 0;
 }
 
 async function post(f: Feed, e: FeedEntry, rt: ModuleRuntime) {
@@ -286,34 +337,55 @@ async function pollLive(kind: keyof typeof LIVE_SITE, feeds: Feed[], rt: ModuleR
   const site = LIVE_SITE[kind];
   if (!client) {
     rt.logger.warn(`Feeds: ${kind} feeds need ${site.keys} in the API`);
+    for (const f of feeds) await recordFeed(f, rt, { ok: false, error: new NotConfigured(`${kind} feeds need ${site.keys} in the API`) });
     return;
   }
   const login = (f: Feed) => (presetSource(f.kind, f.source) ?? f.source).toLowerCase();
-  const live = new Map((await client(feeds.map(login))).map((s) => [s.login, s]));
-  for (const f of feeds) {
-    const s = live.get(login(f));
-    const last = await rt.kv.get(`live:${f.id}`);
-    if (!s) {
-      if (last) await rt.kv.set(`live:${f.id}`, "");
-      continue;
-    }
-    if (last === s.startedAt) continue;
-    await rt.kv.set(`live:${f.id}`, s.startedAt);
-    const link = `${site.url}${s.login}`;
-    await rt.rest.sendMessage(f.channelId, {
-      content: clip(render(f.message ?? DEFAULT_MESSAGE[kind], { ...baseVars(rt), stream: s })),
-      embeds: [
-        {
-          title: clip(s.title || s.name, 256),
-          url: link,
-          color: site.color,
-          ...(s.thumbnail.startsWith("https://") ? { image: { url: s.thumbnail } } : {}),
-          ...(s.game ? { footer: { text: s.game } } : {}),
-        },
-      ],
-    });
-    rt.emit("dc:feed:new", { guildId: rt.guildId, feedId: f.id, kind, link, title: s.title });
+  let live: Map<string, LiveStream>;
+  try {
+    live = new Map((await client(feeds.map(login))).map((s) => [s.login, s]));
+  } catch (err) {
+    // The site failed: every feed of that kind failed this time.
+    for (const f of feeds) await recordFeed(f, rt, { ok: false, error: err });
+    throw err;
   }
+  for (const f of feeds) {
+    try {
+      await postIfLive(f, live.get(login(f)), site, kind, rt);
+    } catch (err) {
+      await recordFeed(f, rt, { ok: false, error: err });
+    }
+  }
+}
+
+/** One live feed: posts when a new stream started; records its state either way. */
+async function postIfLive(f: Feed, s: LiveStream | undefined, site: (typeof LIVE_SITE)[keyof typeof LIVE_SITE], kind: keyof typeof LIVE_SITE, rt: ModuleRuntime) {
+  const last = await rt.kv.get(`live:${f.id}`);
+  if (!s) {
+    if (last) await rt.kv.set(`live:${f.id}`, "");
+    await recordFeed(f, rt, { ok: true, posted: false });
+    return;
+  }
+  if (last === s.startedAt) {
+    await recordFeed(f, rt, { ok: true, posted: false });
+    return;
+  }
+  await rt.kv.set(`live:${f.id}`, s.startedAt);
+  const link = `${site.url}${s.login}`;
+  await rt.rest.sendMessage(f.channelId, {
+    content: clip(render(f.message ?? DEFAULT_MESSAGE[kind], { ...baseVars(rt), stream: s })),
+    embeds: [
+      {
+        title: clip(s.title || s.name, 256),
+        url: link,
+        color: site.color,
+        ...(s.thumbnail.startsWith("https://") ? { image: { url: s.thumbnail } } : {}),
+        ...(s.game ? { footer: { text: s.game } } : {}),
+      },
+    ],
+  });
+  rt.emit("dc:feed:new", { guildId: rt.guildId, feedId: f.id, kind, link, title: s.title });
+  await recordFeed(f, rt, { ok: true, posted: true });
 }
 
 export const feedsModule = defineDcModule({
@@ -328,9 +400,10 @@ export const feedsModule = defineDcModule({
     if (key !== "poll") return;
     for (const f of config.feeds.filter((x) => !LIVE.includes(x.kind))) {
       try {
-        await pollFeed(f, rt, rt.fetchText);
+        await recordFeed(f, rt, { ok: true, posted: await pollFeed(f, rt, rt.fetchText) });
       } catch (err) {
         rt.logger.warn("Feeds: a feed failed", { feed: f.id, kind: f.kind, message: messageOf(err) });
+        await recordFeed(f, rt, { ok: false, error: err }).catch(() => undefined);
       }
     }
     for (const [kind, client] of [

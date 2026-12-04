@@ -18,6 +18,9 @@
 #   · Schemathesis against the SDK operations of these kons (contract testing)
 #   · Kitsuden's contract rules (Spectral) on the same operations
 #
+# and, in its own job, the kon-dc gateway worker (Go): gofmt, vet, build and its
+# tests with the race detector.
+#
 # KITSUDEN_REF picks the Kitsuden version to test against (default: main).
 #
 # The default is a branch that moves: a commit in Kitsuden can break a kon with
@@ -194,3 +197,44 @@ jobs:
           # upload-artifact leaves hidden files out unless told: it uploaded nothing.
           include-hidden-files: true
           retention-days: 14
+
+  # The kon-dc gateway worker is Go, not a kon: it needs neither Kitsuden nor Postgres.
+  # Its tests speak to a fake Discord gateway and a fake kon; the contract between it and
+  # kon-dc is checked from the other side by tests/unit/kon-dc-contract.test.ts.
+  gateway:
+    name: kon-dc gateway (Go)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: kons/kon-dc/gateway
+    steps:
+      - name: Checkout kitsuden-kons
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # The Go the image builds with (kons/kon-dc/gateway/Dockerfile).
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: "1.25"
+          cache-dependency-path: kons/kon-dc/gateway/go.sum
+
+      - name: Modules match go.sum
+        run: go mod verify
+
+      - name: gofmt
+        run: |
+          unformatted=$(gofmt -l .)
+          if [ -n "$unformatted" ]; then
+            echo "::error::gofmt would change these files:"
+            echo "$unformatted"
+            exit 1
+          fi
+
+      - name: go vet
+        run: go vet ./...
+
+      - name: Build (as the image does)
+        run: CGO_ENABLED=0 go build -trimpath -o /dev/null .
+
+      - name: Tests (race detector)
+        run: go test -race -count=1 ./...

@@ -166,6 +166,28 @@
       "filterableFields": [
         "plan"
       ]
+    },
+    {
+      "name": "dc_problems",
+      "label": "Problems (Watchtower)",
+      "icon": "Network",
+      "readonly": true,
+      "filterableFields": [
+        "area",
+        "cause"
+      ]
+    },
+    {
+      "name": "dc_health",
+      "label": "Health per hour",
+      "icon": "Network",
+      "readonly": true
+    },
+    {
+      "name": "dc_gateway_workers",
+      "label": "Gateway workers",
+      "icon": "Network",
+      "readonly": true
     }
   ],
   "admin": {

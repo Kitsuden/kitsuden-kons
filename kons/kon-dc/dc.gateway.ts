@@ -33,6 +33,8 @@ import {
   type GatewayEventEnvelope,
   type GatewayEventName,
   type GatewayIngestResult,
+  type GatewayShardState,
+  type GatewayStateReport,
 } from "./dc.contract";
 
 // Gateway opcodes (https://discord.com/developers/docs/topics/opcodes-and-status-codes).
@@ -95,6 +97,12 @@ export interface GatewayOptions {
   batchMax?: number;
   batchIntervalMs?: number;
   bufferSize?: number;
+  /** Where the connection's state goes every `reportEveryMs` (Watchtower): the engine's health recorder. */
+  report?: (state: GatewayStateReport) => Promise<void>;
+  /** Default 30 s. */
+  reportEveryMs?: number;
+  /** This process, in the report (default `api-<pid>`). */
+  workerId?: string;
   /** Tests inject these. Discord's own rules are the defaults: 5 s between IDENTIFYs, 1 s first reconnect. */
   identifyIntervalMs?: number;
   reconnectMs?: number;
@@ -158,6 +166,8 @@ export class Forwarder {
   forwarded = 0;
   dropped = 0;
   filtered = 0;
+  /** When the engine last accepted a batch (RFC 3339). */
+  lastOkAt: string | null = null;
   private buf: GatewayEventEnvelope[] = [];
   private events = new Set<string>();
   private wake: (() => void) | null = null;
@@ -209,6 +219,7 @@ export class Forwarder {
         try {
           const res = await this.ingest({ contract: GATEWAY_CONTRACT_VERSION, events: batch });
           backoff = 0;
+          this.lastOkAt = new Date().toISOString();
           this.forwarded += res.accepted;
           this.dropped += res.dropped;
           if (res.dropped > 0) this.logger.warn("Discord gateway: the engine's queue is full; it dropped events", { dropped: res.dropped });
@@ -247,9 +258,27 @@ export class Shard {
   reconnects = 0;
   problem: string | null = null;
   fatal = false;
+  /** The last heartbeat's round trip to Discord. */
+  latencyMs: number | null = null;
+  /** Servers in the last READY. */
+  guilds: number | null = null;
+
+  /** As a state report says it (Watchtower). */
+  state(): GatewayShardState {
+    return {
+      id: this.id,
+      status: this.fatal ? "stopped" : this.ready ? "ready" : this.problem ? "blocked" : "connecting",
+      latencyMs: this.latencyMs,
+      reconnects: this.reconnects,
+      guilds: this.guilds,
+      problem: this.problem ? this.problem.slice(0, 300) : null,
+    };
+  }
 
   private intents: number;
   private sessionId = "";
+  /** The bot's application id, from READY: stamped on every event (kept across resumes). */
+  private application: string | null = null;
   private resumeUrl = "";
   private seq = -1;
   private reidentify: (() => void) | null = null;
@@ -349,8 +378,12 @@ export class Shard {
       let acked = true;
       let settled = false;
       let helloSeen = false;
+      let beatSentAt = 0;
       const send = (op: number, d: unknown) => ws.send(JSON.stringify({ op, d }));
-      const sendHeartbeat = () => send(OP.heartbeat, this.seq >= 0 ? this.seq : null);
+      const sendHeartbeat = () => {
+        beatSentAt = Date.now();
+        send(OP.heartbeat, this.seq >= 0 ? this.seq : null);
+      };
 
       const finish = (err?: Error) => {
         if (settled) return;
@@ -442,6 +475,7 @@ export class Shard {
             break;
           case OP.heartbeatAck:
             acked = true;
+            if (beatSentAt) this.latencyMs = Math.max(0, Date.now() - beatSentAt);
             break;
           case OP.reconnect:
             ws.close(CLOSE_RESUMABLE, "reconnect requested");
@@ -480,6 +514,9 @@ export class Shard {
       this.resumeUrl = typeof d.resume_gateway_url === "string" ? d.resume_gateway_url : "";
       this.ready = true;
       this.problem = null;
+      this.guilds = Array.isArray(d.guilds) ? d.guilds.length : null;
+      const app = d.application as { id?: unknown } | undefined;
+      if (typeof app?.id === "string" && /^\d{15,20}$/.test(app.id)) this.application = app.id;
       const user = d.user as { username?: string } | undefined;
       this.o.logger.info("Discord gateway ready", {
         shard: this.id,
@@ -501,6 +538,8 @@ export class Shard {
       shard: [this.id, this.count],
       receivedAt: new Date().toISOString(),
       d: trimPayload(p.t, d),
+      // Which bot read it: the kon keeps a server's events only from that server's bot.
+      ...(this.application ? { bot: this.application } : {}),
     });
   }
 }
@@ -514,6 +553,11 @@ export function trimPayload(t: string, d: Record<string, unknown>): Record<strin
   const out: Record<string, unknown> = { id: d.id, name: d.name };
   if (d.unavailable !== undefined) out.unavailable = d.unavailable;
   if (d.preferred_locale !== undefined) out.preferred_locale = d.preferred_locale;
+  // The vanity and boost watches read these from GUILD_UPDATE.
+  if (t === "GUILD_UPDATE") {
+    out.vanity_url_code = d.vanity_url_code ?? null;
+    out.premium_tier = d.premium_tier ?? 0;
+  }
   return out;
 }
 
@@ -571,9 +615,21 @@ export async function runGateway(o: GatewayOptions, signal: AbortSignal, state: 
       return new WS(url);
     });
 
+  const workerId = (o.workerId ?? `api-${typeof process !== "undefined" ? process.pid : 0}`).slice(0, 80);
+  const send = async (r: Omit<GatewayStateReport, "contract" | "workerId" | "kind" | "version">) => {
+    if (!o.report) return;
+    try {
+      await o.report({ contract: GATEWAY_CONTRACT_VERSION, workerId, kind: "api", version: "kon-dc", ...r });
+    } catch (err) {
+      o.logger.warn("Discord gateway: could not report its state", { message: messageOf(err) });
+    }
+  };
+
   const idle = async (problem: string) => {
     state.problem = problem;
     o.logger.error(`Discord gateway stopped: ${problem}`);
+    // Watchtower shows why: one stopped shard with the reason.
+    await send({ shardCount: 1, shards: [{ id: 0, status: "stopped", latencyMs: null, reconnects: 0, guilds: null, problem: problem.slice(0, 300) }], forwarded: 0, dropped: 0, pending: 0, lastBatchOkAt: null });
     await sleep(2 ** 31 - 1, signal);
   };
 
@@ -628,9 +684,26 @@ export async function runGateway(o: GatewayOptions, signal: AbortSignal, state: 
     }
   };
 
+  // Every 30 s (and right away) the connection's state goes to Watchtower.
+  const reporter = async () => {
+    if (!o.report) return;
+    const every = Math.max(o.reportEveryMs ?? 30_000, 50);
+    while (!signal.aborted) {
+      await send({
+        shardCount: count,
+        shards: shards.map((s) => s.state()),
+        forwarded: forwarder.forwarded,
+        dropped: forwarder.dropped,
+        pending: forwarder.pending,
+        lastBatchOkAt: forwarder.lastOkAt,
+      });
+      await sleep(every, signal);
+    }
+  };
+
   // The forwarder and the poller run until the signal aborts, so this waits for the stop even when
   // every shard closed for good (their `problem` says why).
-  await Promise.all([forwarder.run(signal), poll(), ...shards.map((s) => s.run(signal))]);
+  await Promise.all([forwarder.run(signal), poll(), reporter(), ...shards.map((s) => s.run(signal))]);
 }
 
 /** `DISCORD_GATEWAY=worker` turns the worker on; anything else leaves the gateway to `gateway/` (Go) or to nobody. */

@@ -34,6 +34,15 @@
  *   GET    /api/dc/guilds/:guildId/schedules            work queued for later
  *   DELETE /api/dc/guilds/:guildId/schedules/:id        cancel one
  *
+ *   Watchtower (dc.health.ts)
+ *   GET    /api/dc/gateway/state                        the live gateway connection
+ *   GET    /api/dc/guilds/:guildId/problems             the error log, each with its cause
+ *   POST   /api/dc/guilds/:guildId/problems/:id/resolve mark one fixed
+ *   GET    /api/dc/guilds/:guildId/permissions          the last permission check
+ *   POST   /api/dc/guilds/:guildId/permissions/check    check again now
+ *   GET    /api/dc/guilds/:guildId/feeds                each feed's state
+ *   GET    /api/dc/guilds/:guildId/watchtower           all of it, for KTG Bot's page
+ *
  *   Public, no data
  *   GET    /api/dc/blueprints/schema                    the blueprint format as JSON Schema
  *   GET    /api/dc/contract                             the gateway wire format as JSON Schema
@@ -42,6 +51,7 @@
  *   POST   /api/dc/interactions                         slash commands (signed by Discord)
  *   GET    /api/dc/gateway/config                       intents and events for the worker
  *   POST   /api/dc/gateway/events                       events from the worker
+ *   POST   /api/dc/gateway/state                        the worker's connection, every 30 s
  *
  * Rules for handlers (they run inside the request's RLS transaction): queries in series; calls to
  * Discord or a model go outside it (the engine's `background`); `asSystem` only after the route has
@@ -89,6 +99,10 @@ import "./dc.games";
 import "./dc.pets";
 import "./dc.housing";
 import "./dc.achievements";
+import "./dc.filters";
+import "./dc.info";
+import "./dc.events";
+import "./dc.quests";
 import "./dc.counting";
 import { RESOURCE, registerDcPolicy } from "./dc.policy";
 import { discordSettings, verifyInteraction } from "./dc.rest";
@@ -97,6 +111,7 @@ import { blueprintGuide, extractJson, stepCatalog } from "./dc.catalog";
 import { AssistantAnswer, AssistantChange, AssistantQuestion, AssistantTurn, assistantGuide, assistantMessage, checkChanges } from "./dc.assistant";
 import { brandedKeyOwnsInteraction, extensionTemplates, publicKeysOf, reportStaffAction, runAi, type AiRunner, type StaffAction } from "./dc.extensions";
 import { purchaseItem } from "./dc.items";
+import { healthOperations } from "./dc.health";
 import { manageOperations } from "./dc.manage";
 import {
   PAGE_CSP,
@@ -942,6 +957,10 @@ export function dcOperations(ctx: KonContext, options: DcEngineOptions = {}): An
       emit: (event, data) => engine.emit(event, data),
     }),
 
+    // ── Watchtower: the gateway, problems with their cause, permissions, feeds (dc.health.ts) ──
+
+    ...healthOperations({ db, team, now: () => options.now?.() ?? new Date(), guildOr404, engine, asSystem }),
+
     // ── The member page (public; a server is shown while its "member-page" module is on) ──
 
     ...memberOperations(),
@@ -1685,12 +1704,13 @@ export function dcOperations(ctx: KonContext, options: DcEngineOptions = {}): An
       route: "/gateway/config",
       summary: "Gateway worker configuration",
       description:
-        "The intents to identify with and the event types to forward: the union of what the modules switched on in any server need. The worker polls it and re-identifies when `revision` changes. For the worker's key (`kon:dc:gateway-config`) or an admin.",
+        "The intents to identify with and the event types to forward: the union of what the modules switched on in any server need, or with `guild` in one server (a branded bot's session). The worker polls it and re-identifies when `revision` changes. For the worker's key (`kon:dc:gateway-config`) or an admin.",
       access: "session",
       permission: { roles: ["admin"] },
+      input: { query: z.object({ guild: Snowflake.optional() }) },
       output: { schema: GatewayConfig },
       mcp: { exclude: "For the gateway worker process, not for agents" },
-      handle: async () => engine.gatewayConfig(),
+      handle: async ({ query }) => engine.gatewayConfig(query.guild),
     }),
 
     defineOperation({

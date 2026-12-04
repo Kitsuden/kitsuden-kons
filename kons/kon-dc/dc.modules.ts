@@ -267,8 +267,29 @@ export interface ModuleRuntime {
   now(): Date;
   /** Emits on the core's bus (after the request commits). */
   emit(event: string, data: unknown): void;
+  /**
+   * What the owner sees in Watchtower (dc.health.ts): `report` a problem with its source (a feed, a
+   * channel) and the error, `clear` it when the same source works again, `outcome` for the health %.
+   */
+  problems: ModuleProblems;
   agents: KonContext["agents"];
   logger: KonContext["logger"];
+}
+
+export interface ModuleProblems {
+  report(p: {
+    area: "connection" | "commands" | "events" | "permissions" | "feeds" | "schedule" | "ai" | "sync" | "panels" | "modules";
+    /** What failed, stable across runs: `feed:<id>`, `channel:<id>`, `command:/rank`. */
+    source: string;
+    error?: unknown;
+    /** A cause code; without it, read from the error (missing-permissions, unknown-channel…). */
+    cause?: string;
+    message?: string;
+    hint?: string;
+    detail?: Record<string, unknown>;
+  }): void;
+  clear(area: string, source: string): void;
+  outcome(area: string, ok: boolean): void;
 }
 
 export type Scalar = string | number | boolean;
@@ -358,7 +379,24 @@ export interface DcEvent {
   /** MESSAGE_CREATE: ids of the members the message pings (Discord sends them without Message Content). */
   mentions?: string[];
   /** GUILD_AUDIT_LOG_ENTRY_CREATE: what a moderator, a bot or an integration did (the user is who did it). */
-  audit?: { action: number; targetId: string | null; roles?: { added: string[]; removed: string[] } };
+  audit?: {
+    action: number;
+    targetId: string | null;
+    roles?: { added: string[]; removed: string[] };
+    /** What changed, as Discord lists it: a key with its old and new value (text, numbers, ids; at most 20). */
+    changes?: Array<{ key: string; old: unknown; new: unknown }>;
+    /** Extra facts some actions carry: how many messages a bulk delete took, in which channel. */
+    options?: { count?: number; channelId?: string | null };
+    reason?: string | null;
+  };
+  /** MESSAGE_CREATE / MESSAGE_UPDATE: the files on the message (names and types, never their bytes). */
+  attachments?: Array<{ name: string; contentType: string | null }>;
+  /** MESSAGE_CREATE: stickers on the message. */
+  stickers?: number;
+  /** GUILD_MEMBER_ADD / GUILD_MEMBER_UPDATE: the member's nickname and since when they boost (ISO). */
+  member?: { nick: string | null; premiumSince: string | null; pending?: boolean };
+  /** GUILD_UPDATE: the server's name, its vanity code and boost tier as Discord sends them now. */
+  guild?: { name: string | null; vanityCode: string | null; boostTier: number };
   /** GUILD_MEMBER_ADD: the account's age and flags, for join gates. */
   account?: { createdAt: number; hasAvatar: boolean; bot: boolean; verifiedBot: boolean; username: string };
   /** VOICE_STATE_UPDATE: the channel left (null: was not in voice), the one joined (null: left voice). */
@@ -2001,7 +2039,7 @@ export async function askAgent(
 export const welcomeModule = defineDcModule({
   id: "welcome",
   name: "Welcome",
-  description: "Greets who joins (in a channel and, if you like, by DM) and says goodbye to who leaves.",
+  description: "Greets who joins (in a channel and, if you like, by DM and with an image card) and says goodbye to who leaves.",
   config: z
     .object({
       channelId: Snowflake.meta({ title: "Channel id", description: "Where the welcome message goes" }),
@@ -2014,6 +2052,10 @@ export const welcomeModule = defineDcModule({
       dmMessage: z.string().min(1).max(2000).optional().meta({ title: "DM to the newcomer", description: "Rules, links, a first step; empty = none" }),
       leaveChannelId: Snowflake.optional().meta({ title: "Goodbye channel id", description: "Empty = no goodbye message" }),
       leaveMessage: z.string().min(1).max(2000).default("{{user.name}} left the server.").meta({ title: "Goodbye message" }),
+      card: z
+        .boolean()
+        .default(false)
+        .meta({ title: "Image card", description: "Attach a card with the member's avatar, name and member number (text only when the bot draws no images)" }),
     })
     .strict(),
   intents: INTENTS.GUILD_MEMBERS,
@@ -2025,7 +2067,9 @@ export const welcomeModule = defineDcModule({
       return;
     }
     if (event.type !== "GUILD_MEMBER_ADD") return;
-    await rt.rest.sendMessage(config.channelId, clip(render(config.message, baseVars(rt))));
+    const text = clip(render(config.message, baseVars(rt)));
+    const card = config.card && rt.user ? await welcomeCard(rt, rt.user) : null;
+    await rt.rest.sendMessage(config.channelId, card ? { content: text, files: [card] } : text);
     if (config.dmMessage && rt.user) {
       try {
         await rt.rest.sendMessage(await rt.rest.openDm(rt.user.id), clip(render(config.dmMessage, baseVars(rt))));
@@ -2036,18 +2080,88 @@ export const welcomeModule = defineDcModule({
   },
 });
 
+/**
+ * The welcome card: the generic stat card with the member's avatar, their name as the big value and
+ * their member number (Discord's approximate count) under it. Null when the bot draws no images or
+ * drawing failed: the welcome goes out as text.
+ */
+async function welcomeCard(rt: ModuleRuntime, user: DiscordUserRef): Promise<DiscordFile | null> {
+  try {
+    const members = await rt.rest
+      .guildCounts(rt.guildId)
+      .then((c) => c.members)
+      .catch(() => 0);
+    return await rt.cards.stat(
+      {
+        title: rt.t("Welcome to the server!"),
+        value: user.name,
+        subtitle: members > 0 ? rt.t("Member #{n}", { n: new Intl.NumberFormat("en-US").format(members) }) : undefined,
+        user: { id: user.id, name: user.name, avatar: user.avatar ?? null },
+      },
+      "welcome"
+    );
+  } catch (err) {
+    rt.logger.warn("Welcome: the card was not drawn", { message: messageOf(err) });
+    return null;
+  }
+}
+
 export const autoroleModule = defineDcModule({
   id: "autorole",
   name: "Auto role",
-  description: "Gives roles to everyone who joins. The bot's own role must be above them.",
+  description: "Gives roles to everyone who joins, now or after a delay. The bot's own role must be above them.",
   config: z
-    .object({ roleIds: z.array(Snowflake).min(1).max(5).meta({ title: "Role ids", description: "Up to 5; paste or type each id" }) })
+    .object({
+      roleIds: z.array(Snowflake).min(1).max(5).meta({ title: "Role ids", description: "Up to 5; paste or type each id" }),
+      delayMinutes: z
+        .number()
+        .int()
+        .min(0)
+        .max(10_080)
+        .default(0)
+        .meta({ title: "Delay (minutes)", description: "0 = as they join; otherwise given N minutes later, if they are still here (up to 7 days)" }),
+      waitForScreening: z
+        .boolean()
+        .default(false)
+        .meta({ title: "Wait for the server's rules screening", description: "With Membership Screening on, the roles come once the member accepts the rules" }),
+    })
     .strict(),
   intents: INTENTS.GUILD_MEMBERS,
-  events: ["GUILD_MEMBER_ADD"],
+  // GUILD_MEMBER_UPDATE only matters with `waitForScreening`: the update that clears `pending`.
+  events: ["GUILD_MEMBER_ADD", "GUILD_MEMBER_UPDATE"],
   async onEvent(event, config, rt) {
-    if (event.type !== "GUILD_MEMBER_ADD" || !rt.user || event.isBot) return;
+    if (!rt.user || event.isBot) return;
+    const key = `pending:${rt.user.id}`;
+    if (event.type === "GUILD_MEMBER_UPDATE") {
+      if (!config.waitForScreening || event.member?.pending !== false) return;
+      // Claimed once: of two updates at once, only one gives the roles.
+      const claimed = rt.kv.swap ? await rt.kv.swap(key, true, false) : (await rt.kv.get(key)) === true && (await rt.kv.set(key, false), true);
+      if (!claimed) return;
+    } else if (event.type === "GUILD_MEMBER_ADD") {
+      if (config.waitForScreening && event.member?.pending === true) {
+        await rt.kv.set(key, true);
+        return;
+      }
+    } else return;
+    if (config.delayMinutes > 0) {
+      // A schedule, not a timer: a restart forgets nothing. A rejoin moves it.
+      await rt.schedule.at(new Date(rt.now().getTime() + config.delayMinutes * 60_000), { userId: rt.user.id }, `grant-${rt.user.id}`);
+      return;
+    }
     for (const roleId of config.roleIds) await rt.rest.addRole(rt.guildId, rt.user.id, roleId);
+  },
+  async onSchedule(key, payload, config, rt) {
+    const userId = typeof payload.userId === "string" && /^\d{15,20}$/.test(payload.userId) ? payload.userId : null;
+    if (!key.startsWith("grant-") || !userId) return;
+    for (const roleId of config.roleIds) {
+      try {
+        await rt.rest.addRole(rt.guildId, userId, roleId);
+      } catch (err) {
+        // 404: the member left before the delay ran out; nothing more to give.
+        if ((err as { status?: unknown }).status === 404) return;
+        rt.logger.warn("Auto role: Discord refused a delayed role", { roleId, message: messageOf(err) });
+      }
+    }
   },
 });
 

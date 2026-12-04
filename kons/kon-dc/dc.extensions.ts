@@ -75,6 +75,12 @@ export interface DcHost {
   setModule(guildId: string, moduleId: string, enabled: boolean, config?: Record<string, unknown>): Promise<{ ok: true } | { error: string }>;
   syncCommands(guildId: string): Promise<number>;
   moduleIds(): Promise<string[]>;
+  /**
+   * Gives (`on`) or takes a role from a member, with the server's own bot when it has one. `source`
+   * names the caller in Watchtower: a refusal from Discord is recorded as a problem of the server
+   * (area "modules") and the error is thrown; the next success of the same source closes it.
+   */
+  setMemberRole?(guildId: string, userId: string, roleId: string, on: boolean, source: string): Promise<void>;
 }
 
 export interface DcExtension {
@@ -191,6 +197,15 @@ export function settingsForGuild(base: DiscordSettings, guildId: string | null |
     if (bot) return { ...base, ...Object.fromEntries(Object.entries(bot).filter(([, v]) => v)) };
   }
   return base;
+}
+
+/** The application id of a server's own (branded) bot, or null when it answers through the installation's. */
+export function brandedApplicationOf(guildId: string): string | null {
+  for (const ext of registry.map.values()) {
+    const bot = ext.botFor?.(guildId);
+    if (bot?.applicationId) return bot.applicationId;
+  }
+  return null;
 }
 
 /** Every public key an interaction may be signed with: the installation's, then the extensions'. */

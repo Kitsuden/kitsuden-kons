@@ -313,7 +313,7 @@ describe("kon-dc: who may do what", () => {
 
   it("the two schemas are public and hold no data", async () => {
     const contract = await (await request("anon", "GET", "/contract")).json();
-    expect(Object.keys(contract)).toEqual(["gateway-config", "gateway-event-batch", "gateway-ingest-result"]);
+    expect(Object.keys(contract)).toEqual(["gateway-config", "gateway-event-batch", "gateway-ingest-result", "gateway-state-report"]);
     const bp = await (await request("anon", "GET", "/blueprints/schema")).json();
     expect(bp.type).toBe("object");
   });
@@ -525,7 +525,7 @@ describe("kon-dc: blueprints", () => {
     const r = await request("staff", "POST", `/guilds/${GUILD}/commands/sync`);
     expect(r.status).toBe(200);
     const names = (await r.json()).synced.map((c: { name: string }) => c.name).sort();
-    expect(names).toEqual(["ask", "cookie", "levels", "levels-import", "rank", "xp"]);
+    expect(names).toEqual(["ask", "cookie", "levels", "levels-import", "rank", "rank-style", "xp", "xp-reset"]);
     expect(calls.find((c) => c.fn === "syncGuildCommands")!.args[0]).toBe(GUILD);
   });
 

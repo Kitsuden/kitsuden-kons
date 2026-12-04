@@ -263,6 +263,8 @@ export const PERMISSIONS = {
   manage_messages: 1n << 13n,
   manage_nicknames: 1n << 27n,
   manage_roles: 1n << 28n,
+  /** Emojis, stickers and soundboard sounds (Discord's "Manage Expressions"). */
+  manage_expressions: 1n << 30n,
   manage_events: 1n << 33n,
   manage_threads: 1n << 34n,
   kick_members: 1n << 1n,
@@ -1229,6 +1231,11 @@ export const GatewayEventEnvelope = z
     shard: z.tuple([z.number().int().min(0), z.number().int().min(1)]).describe("[shard id, shard count]"),
     receivedAt: z.string().describe("RFC 3339, when the worker read it"),
     d: z.record(z.string(), z.unknown()),
+    bot: z
+      .string()
+      .regex(/^\d{15,20}$/)
+      .optional()
+      .describe("The application id of the bot whose session read it (from its READY). Absent from older workers. The kon keeps a server's events only from that server's bot: its own (branded) bot when it has one, else the installation's"),
   })
   .strict();
 export type GatewayEventEnvelope = z.output<typeof GatewayEventEnvelope>;
@@ -1250,6 +1257,54 @@ export const GatewayIngestResult = z
   .strict();
 export type GatewayIngestResult = z.output<typeof GatewayIngestResult>;
 
+/** One shard as its worker sees it now. */
+export const GatewayShardState = z
+  .object({
+    id: z.number().int().min(0),
+    status: z
+      .enum(["ready", "connecting", "blocked", "stopped"])
+      .describe("ready: connected and identified · connecting: (re)connecting · blocked: Discord refused the intents, waiting for a config change · stopped: closed for good (a bad token)"),
+    latencyMs: z.number().int().min(0).nullable().describe("Last heartbeat round trip to Discord; null before the first ACK"),
+    reconnects: z.number().int().min(0).describe("Since the worker started"),
+    guilds: z.number().int().min(0).nullable().describe("Servers in its READY; null before it"),
+    problem: z.string().max(300).nullable().describe("Why it is blocked or stopped"),
+  })
+  .strict();
+export type GatewayShardState = z.output<typeof GatewayShardState>;
+
+/** A branded bot's session (kon-dc-ee): one server, one shard, its own application and token. */
+export const GatewayBrandedSession = z
+  .object({
+    guildId: z.string().regex(/^\d{15,20}$/).describe("The one server the bot serves"),
+    applicationId: z.string().regex(/^\d{15,20}$/),
+    shard: GatewayShardState,
+    forwarded: z.number().int().min(0).describe("Events this session handed to the worker's buffer"),
+  })
+  .strict();
+export type GatewayBrandedSession = z.output<typeof GatewayBrandedSession>;
+
+/** `POST /api/dc/gateway/state`: the worker says how its connection is, every 30 s. */
+export const GatewayStateReport = z
+  .object({
+    contract: z.literal(GATEWAY_CONTRACT_VERSION),
+    workerId: z.string().min(1).max(80).describe("One per worker process (host and pid): several workers may each hold some shards"),
+    kind: z.enum(["go", "api"]).describe("go: the gateway/ worker · api: DISCORD_GATEWAY=worker inside the API image"),
+    version: z.string().max(40),
+    shardCount: z.number().int().min(1),
+    shards: z.array(GatewayShardState).max(1024),
+    forwarded: z.number().int().min(0),
+    dropped: z.number().int().min(0),
+    pending: z.number().int().min(0).describe("Events waiting in the worker's buffer"),
+    lastBatchOkAt: z.string().nullable().describe("RFC 3339, the last batch the kon accepted; null before the first"),
+    branded: z
+      .array(GatewayBrandedSession)
+      .max(1000)
+      .optional()
+      .describe("The sessions this worker holds for servers' own (branded) bots, one shard each. Absent from workers without them"),
+  })
+  .strict();
+export type GatewayStateReport = z.output<typeof GatewayStateReport>;
+
 /**
  * The gateway contract as JSON Schema (draft 2020-12), keyed by the file name it is committed under in
  * `gateway/contract/`. The input side of each schema: what goes over the wire.
@@ -1260,6 +1315,7 @@ export function gatewayContractJsonSchemas(): Record<string, unknown> {
     "gateway-config": z.toJSONSchema(GatewayConfig, opts),
     "gateway-event-batch": z.toJSONSchema(GatewayEventBatch, opts),
     "gateway-ingest-result": z.toJSONSchema(GatewayIngestResult, opts),
+    "gateway-state-report": z.toJSONSchema(GatewayStateReport, opts),
   };
 }
 

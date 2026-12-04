@@ -258,6 +258,58 @@ describe("kon-dc extensions", () => {
     await request("staff", "PUT", `/guilds/${GUILD}/modules/welcome`, { enabled: false, config: { channelId: CHANNEL } });
   });
 
+  it("a server with its own bot keeps events only from that bot; its session's config names only its modules", async () => {
+    expect((await request("staff", "PUT", `/guilds/${GUILD}/modules/welcome`, { enabled: true, config: { channelId: CHANNEL } })).status).toBe(200);
+    use({
+      name: "branded",
+      botFor: (guildId) => (guildId === GUILD ? { botToken: "branded-token", applicationId: BRAND_APP, publicKey: hexKey(brandedKeys.publicKey) } : null),
+    });
+    engine.forget(GUILD);
+    const join = (id: string, bot?: string, guildId = GUILD) =>
+      request(WORKER, "POST", "/gateway/events", {
+        contract: 1,
+        events: [{ t: "GUILD_MEMBER_ADD", s: 9, shard: [0, 1], receivedAt: new Date().toISOString(), d: { guild_id: guildId, user: { id, username: "x" }, roles: [] }, ...(bot ? { bot } : {}) }],
+      });
+    const welcomed = async () => {
+      await engine.idle();
+      return calls.filter((c) => c.fn === "sendMessage").length;
+    };
+    // The installation's bot is in the server too: its copy is received (202) and set aside.
+    const r = await join("600000000000000001", settings.applicationId!);
+    expect(r.status).toBe(202);
+    expect(await r.json()).toEqual({ accepted: 1, dropped: 0 });
+    expect(await welcomed()).toBe(0);
+    // The server's own bot's copy runs the modules, with its token.
+    expect((await join("600000000000000002", BRAND_APP)).status).toBe(202);
+    expect(await welcomed()).toBe(1);
+    expect(calls.find((c) => c.fn === "sendMessage")!.token).toBe("branded-token");
+    // An older worker that names no bot still gets through.
+    calls.length = 0;
+    await join("600000000000000003");
+    expect(await welcomed()).toBe(1);
+    // The branded bot invited to another server: that server answers through the installation's bot.
+    calls.length = 0;
+    const other = "141414141414141414";
+    expect((await request("staff", "PUT", `/guilds/${other}`, { name: "Other server" })).status).toBe(200);
+    expect((await request("staff", "PUT", `/guilds/${other}/modules/welcome`, { enabled: true, config: { channelId: CHANNEL } })).status).toBe(200);
+    await join("600000000000000004", BRAND_APP, other);
+    expect(await welcomed()).toBe(0);
+    await join("600000000000000005", settings.applicationId!, other);
+    expect(await welcomed()).toBe(1);
+    // A branded session asks for its server's modules only.
+    expect((await request("staff", "PUT", `/guilds/${other}/modules/reaction-roles`, { enabled: true, config: { rules: [{ messageId: "151515151515151515", emoji: "⭐", roleId: "161616161616161616" }] } })).status).toBe(200);
+    const all = await (await request(WORKER, "GET", "/gateway/config")).json();
+    const mine = await (await request(WORKER, "GET", `/gateway/config?guild=${GUILD}`)).json();
+    expect(all.events).toContain("MESSAGE_REACTION_ADD");
+    expect(mine.events).not.toContain("MESSAGE_REACTION_ADD");
+    expect(mine.events).toContain("GUILD_MEMBER_ADD");
+    expect(mine.intents & 1024).toBe(0);
+    expect(all.intents & 1024).toBe(1024);
+    await request("staff", "PUT", `/guilds/${other}/modules/reaction-roles`, { enabled: false, config: { rules: [{ messageId: "151515151515151515", emoji: "⭐", roleId: "161616161616161616" }] } });
+    await request("staff", "PUT", `/guilds/${other}/modules/welcome`, { enabled: false, config: { channelId: CHANNEL } });
+    await request("staff", "PUT", `/guilds/${GUILD}/modules/welcome`, { enabled: false, config: { channelId: CHANNEL } });
+  });
+
   it("the team's changes are reported with who made them; reads and Discord's calls are not", async () => {
     const seen: Array<{ kind: string; guildId: string | null; actor: string }> = [];
     use({ name: "audit", onStaffAction: (a) => void seen.push({ kind: a.kind, guildId: a.guildId, actor: a.actor.kind }) });

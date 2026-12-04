@@ -4,15 +4,19 @@
  *
  *   economy             coins: /balance /daily (streaks) /work /pay /shop (a select to buy) /buy
  *                       /inventory /leaderboard, and /economy give|take for the staff
- *   leveling            XP for chatting, level-up messages, role rewards per level, coins per level,
- *                       XP multipliers by role, channels and roles that give none; /rank /levels;
- *                       /levels-import from MEE6, and an XP reset when a member leaves
+ *   leveling            XP for chatting, reacting and voice, level-up messages, role rewards per level,
+ *                       coins per level, XP multipliers by role and by channel, channels that give
+ *                       none; /rank (with members' own card colours) and /levels (all time, this week,
+ *                       this month, and a winners post); /levels-import from MEE6; /xp and
+ *                       /xp-reset; an XP reset when a member leaves
  *   giveaways           /giveaway start|end|reroll: an Enter button with a live count, a timer, fair
- *                       random winners, an optional role requirement and coins for the winners
+ *                       random winners, entry requirements (a role, account age, messages, roles
+ *                       that may not enter) and coins for the winners
  *   role-menus          panels of buttons or a select that give and take roles (toggle or one-of)
  *   reminders           /remind: a DM (or a message here) after a while
  *   scheduled-messages  messages posted every N minutes or at a time of day
- *   suggestions         /suggest: a card with 👍 👎 and a thread to discuss it
+ *   suggestions         /suggest: a card with 👍 👎 and a thread to discuss it; /suggestion
+ *                       approve|deny|consider|implemented for the staff
  *   polls               /poll: Discord's own poll
  *
  * Coins and XP live in the server's shared economy (`rt.economy`): the currency `coins` the
@@ -386,12 +390,95 @@ const LevelingConfig = z
     voiceAlone: z.boolean().default(false).meta({ title: "Voice XP when alone in the channel" }),
     globalXp: z.boolean().default(true).meta({ title: "Also give global XP", description: "The profile's global level, the same in every server" }),
     resetOnLeave: z.boolean().default(false).meta({ title: "Reset a member's XP when they leave", description: "Needs the Server Members intent" }),
+    channelMultipliers: z
+      .array(
+        z
+          .object({
+            channelId: Snowflake.meta({ title: "Channel id" }),
+            multiplier: z.number().min(0).max(10).meta({ title: "Multiplier", description: "2 = double XP; 0 = none" }),
+          })
+          .strict()
+      )
+      .max(25)
+      .default([])
+      .meta({ title: "Channel XP multipliers", description: "Times the member's role multiplier, at most ×10 together" }),
+    reactionXp: z.number().int().min(0).max(1000).default(0).meta({ title: "XP per reaction", description: "0 = none; asks for the reactions intent when on" }),
+    reactionCooldownSeconds: z.number().int().min(0).max(3600).default(60).meta({ title: "Reaction cooldown (seconds)", description: "Between two reactions of a member that give XP" }),
+    reactionXpTo: z
+      .enum(["reactor", "author"])
+      .default("reactor")
+      .meta({ title: "Who gets reaction XP", description: "reactor: who reacted; author: who wrote the message (never for reacting to yourself)" }),
+    periodWinnersChannelId: Snowflake.optional().meta({
+      title: "Weekly and monthly winners channel id",
+      description: "Posts the week's top XP each Monday and the month's on the 1st (UTC); empty = never",
+    }),
+    memberStyles: z.boolean().default(true).meta({ title: "Members choose their rank card colours", description: "/rank-style; off: the server's card colours for everyone" }),
     ...cardSettings,
   })
   .strict();
 type LevelingConfig = z.output<typeof LevelingConfig>;
 
 const XP = "xp";
+
+// ── Weekly and monthly XP ───────────────────────────────────────────────────────────────────────
+// Every grant also goes into a currency for its ISO week and one for its month, so a period's
+// leaderboard is `economy.top` of that currency. Currency names allow only [a-z0-9_-] (the wallet
+// table checks it), hence `xp-w-2026-49` and `xp-m-2026-12`. The module has no time zone, so UTC.
+
+/** ISO 8601 week of a date (UTC) as `2026-49`: weeks start on Monday, week 1 holds the first Thursday. */
+export function isoWeekOf(d: Date): string {
+  const t = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
+  t.setUTCDate(t.getUTCDate() + 4 - (t.getUTCDay() || 7));
+  const year = t.getUTCFullYear();
+  const week = Math.ceil(((t.getTime() - Date.UTC(year, 0, 1)) / 86_400_000 + 1) / 7);
+  return `${year}-${String(week).padStart(2, "0")}`;
+}
+
+/** The currency that counts XP earned in the week or month `d` falls in. */
+export function periodCurrency(period: "week" | "month", d: Date): string {
+  return period === "week" ? `xp-w-${isoWeekOf(d)}` : `xp-m-${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
+}
+
+/**
+ * The multiplier of one grant. Role multipliers keep their rule (the highest of the member's applies);
+ * the channel's then MULTIPLIES it, capped at ×10 together: a booster (×2) in an event channel (×3)
+ * gets ×6, and a 0 on either side gives no XP.
+ */
+export function xpMultiplier(config: Pick<LevelingConfig, "multipliers" | "channelMultipliers">, roles: string[], channelId: string | null): number {
+  const boost = config.multipliers.filter((m) => roles.includes(m.roleId)).map((m) => m.multiplier);
+  const role = boost.length ? Math.max(...boost) : 1;
+  const channel = (channelId ? config.channelMultipliers.find((c) => c.channelId === channelId)?.multiplier : undefined) ?? 1;
+  return Math.min(10, role * channel);
+}
+
+/** `#abc123` or `abc123` → `#abc123`; anything else null. A fixed pattern, never one built from input. */
+const HEX_COLOUR = /^#?([0-9a-fA-F]{6})$/;
+export const hexColour = (v: unknown) => {
+  const m = typeof v === "string" ? HEX_COLOUR.exec(v.trim()) : null;
+  return m ? `#${m[1].toLowerCase()}` : null;
+};
+
+interface MemberStyle {
+  accent?: string;
+  background?: string;
+}
+
+async function memberStyle(rt: ModuleRuntime, userId: string): Promise<MemberStyle> {
+  const raw = await rt.kv.get(`style:${userId}`);
+  if (typeof raw !== "string") return {};
+  try {
+    const s = JSON.parse(raw) as MemberStyle;
+    return { ...(hexColour(s.accent) ? { accent: hexColour(s.accent)! } : {}), ...(hexColour(s.background) ? { background: hexColour(s.background)! } : {}) };
+  } catch {
+    return {};
+  }
+}
+
+/** Members whose XP a reset takes back per scheduled run (pages of `economy.top`, which gives ≤ 100). */
+const RESET_PAGE = 100;
+const RESET_PAGES_PER_RUN = 5;
+/** A reset confirm button works this long. */
+const RESET_CONFIRM_SECONDS = 300;
 
 // ── Levels from other bots ──────────────────────────────────────────────────────────────────────
 
@@ -484,6 +571,12 @@ async function grantLevelRewards(level: number, previous: number, config: Leveli
 async function addXp(amount: number, config: LevelingConfig, rt: ModuleRuntime, userId: string, announceIn: string | null) {
   const xp = await rt.economy.add(userId, XP, amount);
   if (config.globalXp && amount > 0) await rt.economy.add(userId, XP, amount, true);
+  // The week's and the month's tallies (a staff take comes off them too; they stop at 0).
+  if (amount !== 0) {
+    const now = rt.now();
+    await rt.economy.add(userId, periodCurrency("week", now), amount);
+    await rt.economy.add(userId, periodCurrency("month", now), amount);
+  }
   const level = levelOf(xp);
   const before = levelOf(xp - amount);
   if (level > before) {
@@ -508,11 +601,23 @@ export const levelingModule = defineDcModule({
   description: "XP for chatting, level-up messages, role rewards per level, coins per level and multipliers; /rank and /levels. Never reads message text.",
   config: LevelingConfig,
   intents: INTENTS.GUILD_MESSAGES | INTENTS.GUILD_VOICE_STATES,
-  intentsFor: (config) => INTENTS.GUILD_MESSAGES | INTENTS.GUILD_VOICE_STATES | (config.resetOnLeave ? INTENTS.GUILD_MEMBERS : 0),
-  events: ["MESSAGE_CREATE", "VOICE_STATE_UPDATE", "GUILD_MEMBER_REMOVE"],
-  // Voice XP also arrives while members stay in voice, not only when they leave.
-  schedules: (config) => (config.voiceXpPerMinute > 0 ? [{ key: "voice", schedule: { everyMinutes: 10, timezone: "UTC" } }] : []),
-  async onSchedule(key, _payload, config, rt) {
+  intentsFor: (config) =>
+    INTENTS.GUILD_MESSAGES |
+    INTENTS.GUILD_VOICE_STATES |
+    (config.resetOnLeave ? INTENTS.GUILD_MEMBERS : 0) |
+    (config.reactionXp > 0 ? INTENTS.GUILD_MESSAGE_REACTIONS : 0),
+  // MESSAGE_REACTION_ADD is listed always (a module's events do not depend on its settings), but the
+  // reactions intent is asked only with reaction XP on, and with it off the event is ignored.
+  events: ["MESSAGE_CREATE", "VOICE_STATE_UPDATE", "GUILD_MEMBER_REMOVE", "MESSAGE_REACTION_ADD"],
+  schedules: (config) => [
+    // Voice XP also arrives while members stay in voice, not only when they leave.
+    ...(config.voiceXpPerMinute > 0 ? [{ key: "voice", schedule: { everyMinutes: 10, timezone: "UTC" } }] : []),
+    // Daily; it posts on Mondays (the week) and on the 1st (the month).
+    ...(config.periodWinnersChannelId ? [{ key: "winners", schedule: { at: "00:05", timezone: "UTC" } }] : []),
+  ],
+  async onSchedule(key, payload, config, rt) {
+    if (key === "winners") return postPeriodWinners(config, rt);
+    if (key === "reset-all") return resetAllXp(payload, rt);
     if (key !== "voice" || config.voiceXpPerMinute <= 0) return;
     const sessions = await rt.voice.sessions();
     const perChannel = new Map<string, number>();
@@ -521,15 +626,50 @@ export const levelingModule = defineDcModule({
       const minutes = await rt.voice.claimMinutes(s.userId);
       if (!minutes || s.muted || (!config.voiceAlone && (perChannel.get(s.channelId) ?? 0) < 2)) continue;
       if (config.ignoredChannelIds.includes(s.channelId)) continue;
-      await addXp(minutes * config.voiceXpPerMinute, config, rt, s.userId, null);
+      // Voice has no roles to read: only the channel's multiplier applies, as before none did.
+      const multiplier = xpMultiplier({ multipliers: [], channelMultipliers: config.channelMultipliers }, [], s.channelId);
+      const amount = Math.round(minutes * config.voiceXpPerMinute * multiplier);
+      if (amount > 0) await addXp(amount, config, rt, s.userId, null);
     }
   },
-  commands: () => [
+  commands: (config) => [
+    // `/rank [member]` keeps its shape: colours are their own command, so turning member styles on or
+    // off never changes the command members already use.
     { name: "rank", description: "Your level and XP in this server", type: 1, options: [{ name: "member", description: "Someone else", type: 6 }] },
-    { name: "levels", description: "The server's top levels", type: 1 },
+    ...(config.memberStyles
+      ? [
+          {
+            name: "rank-style",
+            description: "Your rank card's colours",
+            type: 1 as const,
+            options: [
+              { name: "color", description: "Accent colour, #rrggbb", type: 3, max_length: 7, min_length: 6 },
+              { name: "background", description: "Background colour, #rrggbb", type: 3, max_length: 7, min_length: 6 },
+              { name: "reset", description: "Back to the server's colours", type: 5 },
+            ],
+          },
+        ]
+      : []),
+    {
+      name: "levels",
+      description: "The server's top levels",
+      type: 1,
+      options: [
+        {
+          name: "period",
+          description: "All time (default), this week or this month",
+          type: 3,
+          choices: [
+            { name: "All time", value: "all" },
+            { name: "This week", value: "week" },
+            { name: "This month", value: "month" },
+          ],
+        },
+      ],
+    },
     {
       name: "xp",
-      description: "Staff: give XP",
+      description: "Staff: give or take a member's XP",
       type: 1,
       default_member_permissions: MANAGE_GUILD,
       options: [
@@ -537,6 +677,7 @@ export const levelingModule = defineDcModule({
         { name: "amount", description: "How much (negative takes)", type: 4, required: true },
       ],
     },
+    { name: "xp-reset", description: "Staff: take everyone's XP back to 0 (asks to confirm)", type: 1, default_member_permissions: MANAGE_GUILD },
     {
       name: "levels-import",
       description: "Staff: bring members' XP from another bot",
@@ -549,8 +690,37 @@ export const levelingModule = defineDcModule({
       ],
     },
   ],
-  plan: (target) => ({ reply: true, ephemeral: !(target.kind === "command" && target.name === "levels") }),
+  // The reset's confirm and cancel buttons replace the private prompt they are on.
+  plan: (target) => (target.kind === "component" ? { update: true } : { reply: true, ephemeral: !(target.kind === "command" && target.name === "levels") }),
   async onEvent(event, config, rt) {
+    if (event.type === "MESSAGE_REACTION_ADD") {
+      if (config.reactionXp <= 0 || !rt.user || event.isBot || !event.channelId) return;
+      if (config.ignoredChannelIds.includes(event.channelId)) return;
+      const reactor = rt.user.id;
+      let to = reactor;
+      let roles = event.memberRoles ?? [];
+      if (config.reactionXpTo === "author") {
+        if (!event.messageId) return;
+        let message: Awaited<ReturnType<typeof rt.rest.getMessage>>;
+        try {
+          message = await rt.rest.getMessage(event.channelId, event.messageId);
+        } catch (err) {
+          rt.logger.info("Levels: the reacted message could not be read", { message: messageOf(err) });
+          return;
+        }
+        // Reacting to yourself, or to a bot, gives nothing.
+        if (!message.authorId || message.authorBot || message.authorId === reactor) return;
+        to = message.authorId;
+        roles = (await rt.rest.getMember(rt.guildId, to).catch(() => null))?.roles ?? [];
+      }
+      const multiplier = xpMultiplier(config, roles, event.channelId);
+      if (multiplier === 0) return;
+      // The cooldown is the reactor's in both modes: one member cannot farm XP for another.
+      if (!(await cooled(rt, `react:${reactor}`, config.reactionCooldownSeconds))) return;
+      const amount = Math.round(config.reactionXp * multiplier);
+      if (amount > 0) await addXp(amount, config, rt, to, event.channelId);
+      return;
+    }
     if (event.type === "GUILD_MEMBER_REMOVE") {
       if (!config.resetOnLeave || !rt.user || event.isBot) return;
       const { balance } = await rt.economy.get(rt.user.id, XP);
@@ -565,13 +735,14 @@ export const levelingModule = defineDcModule({
       const minutes = await rt.voice.claimMinutes(rt.user.id);
       const company = (await rt.voice.members(v.from)).length;
       if (!minutes || was?.muted || (!config.voiceAlone && company < 2) || config.ignoredChannelIds.includes(v.from)) return;
-      await addXp(minutes * config.voiceXpPerMinute, config, rt, rt.user.id, null);
+      const multiplier = xpMultiplier({ multipliers: [], channelMultipliers: config.channelMultipliers }, [], v.from);
+      const amount = Math.round(minutes * config.voiceXpPerMinute * multiplier);
+      if (amount > 0) await addXp(amount, config, rt, rt.user.id, null);
       return;
     }
     if (event.type !== "MESSAGE_CREATE" || !rt.user || event.isBot) return;
     if (event.channelId && config.ignoredChannelIds.includes(event.channelId)) return;
-    const boost = config.multipliers.filter((m) => event.memberRoles?.includes(m.roleId)).map((m) => m.multiplier);
-    const multiplier = boost.length ? Math.max(...boost) : 1;
+    const multiplier = xpMultiplier(config, event.memberRoles ?? [], event.channelId);
     if (multiplier === 0) return;
     if (!(await cooled(rt, `last:${rt.user.id}`, config.cooldownSeconds))) return;
     const max = Math.max(config.xpPerMessage, config.xpPerMessageMax ?? config.xpPerMessage);
@@ -580,6 +751,22 @@ export const levelingModule = defineDcModule({
   },
   async onCommand(invocation, config, rt) {
     if (!rt.user) return null;
+    // `/rank style` and `/xp reset-all` are read too: a short-lived shape some test servers synced.
+    if (invocation.name === "rank-style" || (invocation.name === "rank" && invocation.subcommand === "style")) {
+      if (!config.memberStyles) return ME(rt.t("Rank card colours are set by the server here."));
+      const key = `style:${rt.user.id}`;
+      if (invocation.options.reset === true) {
+        await rt.kv.set(key, "{}");
+        return ME(rt.t("Your rank card is back to the server's colours."));
+      }
+      const accent = invocation.options.color === undefined ? undefined : hexColour(invocation.options.color);
+      const background = invocation.options.background === undefined ? undefined : hexColour(invocation.options.background);
+      if (accent === null || background === null) return ME(rt.t("Write a colour as #rrggbb, e.g. #ff8800."));
+      if (!accent && !background) return ME(rt.t("Give a colour, a background, or reset."));
+      const next = { ...(await memberStyle(rt, rt.user.id)), ...(accent ? { accent } : {}), ...(background ? { background } : {}) };
+      await rt.kv.set(key, JSON.stringify(next));
+      return ME(rt.t("Your rank card now uses {colours}.", { colours: [next.accent, next.background].filter(Boolean).join(" · ") }));
+    }
     if (invocation.name === "rank") {
       const who = idOf(invocation.options.member) ?? rt.user.id;
       const { balance: xp, rank } = await rt.economy.get(who, XP);
@@ -587,7 +774,10 @@ export const levelingModule = defineDcModule({
       const from = xpFor(level);
       const to = xpFor(level + 1);
       const bar = "▰".repeat(Math.round(((xp - from) / (to - from)) * 10)).padEnd(10, "▱");
-      const card = await rt.cards.rank({ user: who, level, current: xp - from, needed: to - from, totalXp: xp, rank, theme: themeOf(config) });
+      // The member's own colours, where the server lets members choose, over the server's.
+      const style = config.memberStyles ? await memberStyle(rt, who) : {};
+      const theme = { ...themeOf(config), ...style };
+      const card = await rt.cards.rank({ user: who, level, current: xp - from, needed: to - from, totalXp: xp, rank, theme });
       if (card) return { content: rt.t("Level {level} · {xp} XP", { level, xp: number(xp) }), files: [card], ephemeral: true };
       return {
         content: rt.t("Level {level} · {xp} XP", { level, xp: number(xp) }),
@@ -595,11 +785,20 @@ export const levelingModule = defineDcModule({
           {
             title: rt.t("Level {level}", { level }),
             description: `${rt.t("<@{who}> · #{rank} in the server", { who, rank })}\n${bar} ${rt.t("{have} / {need} XP to level {next}", { have: number(xp - from), need: number(to - from), next: level + 1 })}`,
-            color: BLURPLE,
+            color: style.accent ? parseInt(style.accent.slice(1), 16) : BLURPLE,
           },
         ],
         ephemeral: true,
       };
+    }
+    if (invocation.name === "levels" && (invocation.options.period === "week" || invocation.options.period === "month")) {
+      const period = invocation.options.period;
+      const rows = await rt.economy.top(periodCurrency(period, rt.now()), 10);
+      const title = period === "week" ? rt.t("Levels this week") : rt.t("Levels this month");
+      const card = await rt.cards.leaderboard({ title, unit: "XP", rows: rows.map((r) => ({ user: r.userId, value: r.balance })), theme: themeOf(config) });
+      if (card) return { files: [card] };
+      const lines = rows.map((r, n) => `**${n + 1}.** <@${r.userId}> — ${rt.t("{xp} XP earned", { xp: number(r.balance) })}`);
+      return { embeds: [{ title: `🏆 ${title}`, description: lines.join("\n") || rt.t("Nobody yet."), color: BLURPLE }] };
     }
     if (invocation.name === "levels") {
       const rows = await rt.economy.top(XP, 10);
@@ -631,8 +830,25 @@ export const levelingModule = defineDcModule({
       rt.emit("dc:levels:imported", { guildId: rt.guildId, source: "mee6", members: rows.length, changed });
       return ME(rt.t("Imported from MEE6: {members} members read, {changed} changed.", { members: rows.length, changed }));
     }
-    if (invocation.name === "xp") {
+    if (invocation.name === "xp" || invocation.name === "xp-reset") {
       if (!hasPermissions(rt.memberPermissions, ["manage_guild"])) return ME(rt.t("Only the staff (Manage Server) can do that."));
+      if (invocation.name === "xp-reset" || invocation.subcommand === "reset-all") {
+        const asked = Math.floor(rt.now().getTime() / 1000);
+        return {
+          content: rt.t("This takes **every member's XP** in this server back to 0 (this week's and this month's too). Level roles stay. It cannot be undone."),
+          components: [
+            {
+              type: 1,
+              components: [
+                { type: 2, style: 4, label: rt.t("Reset all XP"), custom_id: customId("leveling", `reset-yes-${asked}`) },
+                { type: 2, style: 2, label: rt.t("Cancel"), custom_id: customId("leveling", "reset-no") },
+              ],
+            },
+          ],
+          ephemeral: true,
+        };
+      }
+      // `/xp member amount` (and `/xp give`, the short-lived subcommand shape).
       const who = idOf(invocation.options.member);
       const amount = Math.trunc(Number(invocation.options.amount));
       if (!who || !amount) return ME(rt.t("Pick a member and an amount."));
@@ -641,7 +857,79 @@ export const levelingModule = defineDcModule({
     }
     return null;
   },
+  async onComponent(use, _config, rt) {
+    if (!rt.user) return null;
+    if (use.id === "reset-no") return { content: rt.t("Nothing was reset."), components: [], update: true };
+    const asked = /^reset-yes-(\d{1,12})$/.exec(use.id)?.[1];
+    if (!asked) return null;
+    // Checked again on the click: the prompt is private, but a button is only a request.
+    if (!hasPermissions(rt.memberPermissions, ["manage_guild"])) return { content: rt.t("Only the staff (Manage Server) can do that."), components: [], update: true };
+    const now = rt.now();
+    if (Math.floor(now.getTime() / 1000) - Number(asked) > RESET_CONFIRM_SECONDS) {
+      return { content: rt.t("This confirmation expired: run /xp-reset again."), components: [], update: true };
+    }
+    if (!(await cooled(rt, "reset-all", 60))) return { content: rt.t("A reset started a moment ago."), components: [], update: true };
+    // In batches through the scheduler: a big server's members are taken back page by page.
+    await rt.schedule.at(now, { channelId: rt.channelId, startedAt: now.getTime(), done: 0, by: rt.user.id }, "reset-all");
+    rt.logger.info("Levels: XP reset of the whole server requested", { by: rt.user.id });
+    return { content: rt.t("Resetting everyone's XP. I will say here when it is done."), components: [], update: true };
+  },
 });
+
+/** One batch of `/xp reset-all`: up to RESET_PAGES_PER_RUN pages, then the next batch is scheduled. */
+async function resetAllXp(payload: Record<string, unknown>, rt: ModuleRuntime): Promise<void> {
+  const startedAt = Number(payload.startedAt) || rt.now().getTime();
+  const at = new Date(startedAt);
+  let done = Math.max(0, Math.trunc(Number(payload.done) || 0));
+  let pages = 0;
+  for (const currency of [XP, periodCurrency("week", at), periodCurrency("month", at)]) {
+    for (;;) {
+      if (pages >= RESET_PAGES_PER_RUN) {
+        await rt.schedule.at(rt.now(), { ...payload, done }, "reset-all");
+        return;
+      }
+      // Balances at 0 leave `top`, so each page is the next members still holding some.
+      const rows = await rt.economy.top(currency, RESET_PAGE);
+      pages++;
+      for (const r of rows) await rt.economy.add(r.userId, currency, -r.balance);
+      if (currency === XP) done += rows.length;
+      if (rows.length < RESET_PAGE) break;
+    }
+  }
+  rt.emit("dc:levels:reset", { guildId: rt.guildId, moduleId: "leveling", members: done, by: typeof payload.by === "string" ? payload.by : null });
+  const channel = typeof payload.channelId === "string" ? payload.channelId : null;
+  if (channel) {
+    await rt.rest.sendMessage(channel, rt.t("XP reset: {n} members are back to 0.", { n: number(done) })).catch((err) => {
+      rt.logger.warn("Levels: the reset notice could not be posted", { message: messageOf(err) });
+    });
+  }
+}
+
+/** Posts the week's top XP on Mondays and the month's on the 1st (UTC), once per period. */
+async function postPeriodWinners(config: LevelingConfig, rt: ModuleRuntime): Promise<void> {
+  const channel = config.periodWinnersChannelId;
+  if (!channel) return;
+  const now = rt.now();
+  // What just ended: the period yesterday was in.
+  const yesterday = new Date(now.getTime() - 86_400_000);
+  const due: Array<"week" | "month"> = [];
+  if (now.getUTCDay() === 1) due.push("week");
+  if (now.getUTCDate() === 1) due.push("month");
+  const medals = ["🥇", "🥈", "🥉"];
+  for (const period of due) {
+    const currency = periodCurrency(period, yesterday);
+    if (!(await claim(rt, `winners:${currency}`, undefined, 1))) continue;
+    const rows = await rt.economy.top(currency, 3);
+    if (!rows.length) continue;
+    const title = period === "week" ? rt.t("Most XP last week") : rt.t("Most XP last month");
+    const lines = rows.map((r, n) => `${medals[n]} <@${r.userId}> — ${rt.t("{xp} XP earned", { xp: number(r.balance) })}`);
+    try {
+      await rt.rest.sendMessage(channel, { embeds: [{ title: `🏆 ${title}`, description: clip(lines.join("\n"), 4000), color: GOLD }] });
+    } catch (err) {
+      rt.logger.warn("Levels: the winners could not be posted", { channelId: channel, message: messageOf(err) });
+    }
+  }
+}
 
 async function cooled(rt: ModuleRuntime, key: string, seconds: number) {
   if (seconds <= 0) return true;
@@ -665,6 +953,13 @@ interface Giveaway {
   coins: number;
   ended: boolean;
   picked: string[];
+  /** Entry requirements, fixed when it starts (absent on giveaways from before them: none). */
+  minAccountAgeDays?: number;
+  minMessages?: number;
+  /** Messages counted over the last N days; 0 or absent = all time. */
+  messagesDays?: number;
+  /** A role that may not enter, besides the module's blacklist. */
+  blockedRoleId?: string | null;
 }
 
 const GiveawaysConfig = z
@@ -672,9 +967,57 @@ const GiveawaysConfig = z
     emoji: Emoji.default("🎉").meta({ title: "Emoji" }),
     color: z.number().int().min(0).max(0xffffff).default(0xeb459e).meta({ title: "Color", description: "As a number (0xEB459E = 15418782)" }),
     hostRoleIds: z.array(Snowflake).max(10).default([]).meta({ title: "Host role ids", description: "Who may start giveaways besides the staff (Manage Server)" }),
+    minAccountAgeDays: z
+      .number()
+      .int()
+      .min(0)
+      .max(3650)
+      .default(0)
+      .meta({ title: "Default least account age (days)", description: "For giveaways that do not set their own; 0 = any" }),
+    minMessages: z
+      .number()
+      .int()
+      .min(0)
+      .max(1_000_000)
+      .default(0)
+      .meta({ title: "Default least messages", description: "Messages in this server, for giveaways that do not set their own; 0 = any" }),
+    minMessagesDays: z
+      .number()
+      .int()
+      .min(0)
+      .max(365)
+      .default(0)
+      .meta({ title: "Count messages over the last N days", description: "0 = since the bot started counting" }),
+    blacklistRoleIds: z.array(Snowflake).max(25).default([]).meta({ title: "Roles that may never enter", description: "In every giveaway" }),
   })
   .strict();
 type GiveawaysConfig = z.output<typeof GiveawaysConfig>;
+
+/** When a Discord account was made, from its id (a snowflake carries its creation time). */
+export const accountCreatedAt = (userId: string) => (/^\d{15,20}$/.test(userId) ? Number((BigInt(userId) >> 22n) + 1420070400000n) : 0);
+
+/** Why a member may not enter, or null when they may. */
+async function entryRefusal(g: Giveaway, config: GiveawaysConfig, rt: ModuleRuntime, userId: string): Promise<string | null> {
+  if (g.roleId && !rt.memberRoles.includes(g.roleId)) return rt.t("Only members with <@&{role}> may enter.", { role: g.roleId });
+  const blocked = [...config.blacklistRoleIds, ...(g.blockedRoleId ? [g.blockedRoleId] : [])].find((r) => rt.memberRoles.includes(r));
+  if (blocked) return rt.t("Members with <@&{role}> cannot enter this giveaway.", { role: blocked });
+  const minAge = g.minAccountAgeDays ?? 0;
+  if (minAge > 0) {
+    const ageDays = Math.floor((rt.now().getTime() - accountCreatedAt(userId)) / 86_400_000);
+    if (ageDays < minAge) return rt.t("Your account must be at least {days} days old to enter; it is {age} days old.", { days: minAge, age: Math.max(0, ageDays) });
+  }
+  const minMessages = g.minMessages ?? 0;
+  if (minMessages > 0) {
+    const days = g.messagesDays ?? 0;
+    const { messages } = await rt.activity.of(userId, days > 0 ? days : null, "messages");
+    if (messages < minMessages) {
+      return days > 0
+        ? rt.t("You need {n} messages in the last {days} days to enter; you have {have}.", { n: number(minMessages), days, have: number(messages) })
+        : rt.t("You need {n} messages in this server to enter; you have {have}.", { n: number(minMessages), have: number(messages) });
+    }
+  }
+  return null;
+}
 
 const gaKey = (id: string) => `ga:${id}`;
 const gaList = (id: string) => `ga-${id}`;
@@ -704,6 +1047,15 @@ async function giveawayMessage(id: string, g: Giveaway, config: GiveawaysConfig,
         rt.t(g.winners > 1 ? "{n} winners" : "{n} winner", { n: g.winners }),
       ];
   if (g.roleId) lines.push(rt.t("Only for <@&{role}>", { role: g.roleId }));
+  if (g.blockedRoleId) lines.push(rt.t("Not for <@&{role}>", { role: g.blockedRoleId }));
+  if (g.minAccountAgeDays) lines.push(rt.t("Accounts at least {days} days old", { days: g.minAccountAgeDays }));
+  if (g.minMessages) {
+    lines.push(
+      g.messagesDays
+        ? rt.t("At least {n} messages in the last {days} days", { n: number(g.minMessages), days: g.messagesDays })
+        : rt.t("At least {n} messages in this server", { n: number(g.minMessages) })
+    );
+  }
   if (g.coins) lines.push(rt.t("Each winner also gets 🪙 {coins}", { coins: number(g.coins) }));
   lines.push(rt.t("Hosted by <@{host}> · id `{id}`", { host: g.hostId, id }));
   return {
@@ -773,6 +1125,10 @@ export const giveawaysModule = defineDcModule({
             { name: "winners", description: "How many win (default 1)", type: 4, min_value: 1, max_value: 20 },
             { name: "role", description: "Only members with this role may enter", type: 8 },
             { name: "coins", description: "Coins each winner also gets", type: 4, min_value: 1, max_value: 1_000_000_000 },
+            { name: "account_age", description: "Least account age to enter, in days", type: 4, min_value: 0, max_value: 3650 },
+            { name: "min_messages", description: "Least messages in this server to enter", type: 4, min_value: 0, max_value: 1_000_000 },
+            { name: "messages_days", description: "Count those messages over the last N days", type: 4, min_value: 0, max_value: 365 },
+            { name: "exclude_role", description: "Members with this role may not enter", type: 8 },
           ],
         },
         { name: "end", description: "End one now", type: 1, options: [{ name: "id", description: "Its id (in the card)", type: 3, required: true }] },
@@ -791,7 +1147,16 @@ export const giveawaysModule = defineDcModule({
       if (!rt.channelId) return ME(rt.t("Run it in a channel."));
       const id = randomUUID().replace(/-/g, "").slice(0, 8);
       const minutes = Math.min(43_200, Math.max(1, Math.trunc(Number(invocation.options.minutes))));
+      /** A per-giveaway number, or the module's default when the option was not given. */
+      const req = (option: string, fallback: number, max: number) => {
+        const v = invocation.options[option];
+        return v === undefined ? fallback : Math.min(max, Math.max(0, Math.trunc(Number(v)) || 0));
+      };
       const g: Giveaway = {
+        minAccountAgeDays: req("account_age", config.minAccountAgeDays, 3650),
+        minMessages: req("min_messages", config.minMessages, 1_000_000),
+        messagesDays: req("messages_days", config.minMessagesDays, 365),
+        blockedRoleId: idOf(invocation.options.exclude_role),
         prize: String(invocation.options.prize ?? "A prize").slice(0, 200),
         ends: rt.now().getTime() + minutes * 60_000,
         winners: Math.min(20, Math.max(1, Math.trunc(Number(invocation.options.winners ?? 1)))),
@@ -827,14 +1192,20 @@ export const giveawaysModule = defineDcModule({
     if (!id || !rt.user) return null;
     const g = await loadGiveaway(rt, id);
     if (!g || g.ended) return ME(rt.t("This giveaway has ended."));
-    if (g.roleId && !rt.memberRoles.includes(g.roleId)) return ME(rt.t("Only members with <@&{role}> may enter.", { role: g.roleId }));
+    const list = gaList(id);
+    // Leaving is always allowed; the requirements are checked on the way in.
+    if (await rt.lists.leave(list, rt.user.id)) {
+      if (g.messageId) await rt.rest.editMessage(g.channelId, g.messageId, await giveawayMessage(id, g, config, rt)).catch(() => undefined);
+      return ME(rt.t("You left the giveaway."));
+    }
+    const refused = await entryRefusal(g, config, rt, rt.user.id);
+    if (refused) return ME(refused);
     // A host who wins their own coins would be paying themselves.
     if (g.coins && g.hostId === rt.user.id) return ME(rt.t("You started this giveaway."));
-    const list = gaList(id);
-    const joined = await rt.lists.join(list, rt.user.id);
-    if (!joined) await rt.lists.leave(list, rt.user.id);
+    // Two clicks at once: the second finds them in already, and they stay in.
+    await rt.lists.join(list, rt.user.id);
     if (g.messageId) await rt.rest.editMessage(g.channelId, g.messageId, await giveawayMessage(id, g, config, rt)).catch(() => undefined);
-    return ME(joined ? rt.t("You are in! {emoji} Good luck.", { emoji: config.emoji }) : rt.t("You left the giveaway."));
+    return ME(rt.t("You are in! {emoji} Good luck.", { emoji: config.emoji }));
   },
 
   async onSchedule(key, payload, config, rt) {
@@ -1099,39 +1470,151 @@ export const scheduledMessagesModule = defineDcModule({
 
 // ── Suggestions and polls ───────────────────────────────────────────────────────────────────────
 
+const SuggestionsConfig = z
+  .object({
+    channelId: Snowflake.meta({ title: "Channel id", description: "Where suggestions go" }),
+    thread: z.boolean().default(true).meta({ title: "Open a thread on each" }),
+    upEmoji: Emoji.default("👍").meta({ title: "Up emoji" }),
+    downEmoji: Emoji.default("👎").meta({ title: "Down emoji" }),
+    staffRoleIds: z.array(Snowflake).max(10).default([]).meta({ title: "Staff role ids", description: "Who may give verdicts besides the staff (Manage Server)" }),
+    dmAuthor: z.boolean().default(false).meta({ title: "Tell the author by DM", description: "When a verdict is given" }),
+    approvedChannelId: Snowflake.optional().meta({ title: "Approved channel id", description: "Approved and implemented suggestions are posted here too; empty = not" }),
+    deniedChannelId: Snowflake.optional().meta({ title: "Denied channel id", description: "Denied suggestions are posted here too; empty = not" }),
+    lockThread: z.boolean().default(false).meta({ title: "Lock the thread on a verdict", description: "Approved, denied or implemented (not under consideration)" }),
+  })
+  .strict();
+type SuggestionsConfig = z.output<typeof SuggestionsConfig>;
+
+const VERDICTS = {
+  approve: { label: "Approved", color: GREEN, final: true, repost: "approvedChannelId" },
+  deny: { label: "Denied", color: 0xed4245, final: true, repost: "deniedChannelId" },
+  consider: { label: "Under consideration", color: 0xfee75c, final: false, repost: null },
+  implemented: { label: "Implemented", color: 0x3498db, final: true, repost: "approvedChannelId" },
+} as const;
+type Verdict = keyof typeof VERDICTS;
+
+/** What a verdict needs of a suggestion; kept from the moment it is posted (older ones have none). */
+interface SuggestionRecord {
+  channelId: string;
+  messageId: string;
+  authorId: string;
+  authorName: string;
+  idea: string;
+  threadId: string | null;
+  status: Verdict | null;
+}
+
+const suggestionKey = (n: number) => `s:${n}`;
+
+async function loadSuggestion(rt: ModuleRuntime, n: number): Promise<SuggestionRecord | null> {
+  const raw = await rt.kv.get(suggestionKey(n));
+  if (typeof raw !== "string") return null;
+  try {
+    return JSON.parse(raw) as SuggestionRecord;
+  } catch {
+    return null;
+  }
+}
+
+function suggestionCard(n: number, s: SuggestionRecord, rt: ModuleRuntime, verdict?: { status: Verdict; reason: string | null; by: string }): MessagePayload {
+  const v = verdict ? VERDICTS[verdict.status] : null;
+  const fields = verdict
+    ? [
+        { name: rt.t("Status"), value: rt.t(v!.label), inline: true },
+        { name: rt.t("Decided by"), value: `<@${verdict.by}>`, inline: true },
+        ...(verdict.reason ? [{ name: rt.t("Reason"), value: clip(verdict.reason, 1024) }] : []),
+      ]
+    : [];
+  return {
+    embeds: [{ title: `Suggestion #${n}`, description: s.idea, color: v ? v.color : BLURPLE, footer: { text: `by ${clip(s.authorName, 100)}` }, ...(fields.length ? { fields } : {}) }],
+  };
+}
+
 export const suggestionsModule = defineDcModule({
   id: "suggestions",
   name: "Suggestions",
-  description: "/suggest posts a card in a channel with 👍 and 👎, and a thread to discuss it.",
-  config: z
-    .object({
-      channelId: Snowflake.meta({ title: "Channel id", description: "Where suggestions go" }),
-      thread: z.boolean().default(true).meta({ title: "Open a thread on each" }),
-      upEmoji: Emoji.default("👍").meta({ title: "Up emoji" }),
-      downEmoji: Emoji.default("👎").meta({ title: "Down emoji" }),
-    })
-    .strict(),
+  description: "/suggest posts a card in a channel with 👍 and 👎, and a thread to discuss it; the staff approve, deny, consider or mark it implemented.",
+  config: SuggestionsConfig,
   intents: 0,
   events: [],
-  commands: () => [
+  commands: (config) => [
     { name: "suggest", description: "Suggest something", type: 1, options: [{ name: "idea", description: "Your idea", type: 3, required: true, max_length: 1500 }] },
+    {
+      name: "suggestion",
+      description: "Staff: a verdict on a suggestion",
+      type: 1,
+      // Staff roles must see the command too, so it is hidden only when nobody but Manage Server may use it.
+      ...(config.staffRoleIds.length ? {} : { default_member_permissions: MANAGE_GUILD }),
+      options: (Object.keys(VERDICTS) as Verdict[]).map((name) => ({
+        name,
+        description: { approve: "Approve it", deny: "Deny it", consider: "Mark it under consideration", implemented: "Mark it implemented" }[name],
+        type: 1,
+        options: [
+          { name: "id", description: "Its number, as on the card", type: 4, required: true, min_value: 1 },
+          { name: "reason", description: "Why (shown on the card)", type: 3, max_length: 1000 },
+        ],
+      })),
+    },
   ],
   plan: () => ({ reply: true, ephemeral: true }),
   async onCommand(invocation, config, rt) {
-    if (invocation.name !== "suggest" || !rt.user) return null;
+    if (!rt.user) return null;
+    if (invocation.name === "suggestion") return verdictOn(invocation.subcommand, invocation.options, config, rt);
+    if (invocation.name !== "suggest") return null;
     const n = await rt.kv.incr("seq", 1);
     const idea = String(invocation.options.idea ?? "").slice(0, 1500);
-    const sent = await rt.rest.sendMessage(config.channelId, {
-      embeds: [{ title: `Suggestion #${n}`, description: idea, color: BLURPLE, footer: { text: `by ${rt.user.name}` } }],
-    });
+    const record: SuggestionRecord = { channelId: config.channelId, messageId: "", authorId: rt.user.id, authorName: rt.user.name, idea, threadId: null, status: null };
+    const sent = await rt.rest.sendMessage(config.channelId, suggestionCard(n, record, rt));
     if (sent.id) {
+      record.messageId = sent.id;
       await rt.rest.react(config.channelId, sent.id, config.upEmoji).catch(() => undefined);
       await rt.rest.react(config.channelId, sent.id, config.downEmoji).catch(() => undefined);
-      if (config.thread) await rt.rest.createThread(config.channelId, { name: `Suggestion #${n}`, messageId: sent.id }).catch(() => undefined);
+      if (config.thread) record.threadId = (await rt.rest.createThread(config.channelId, { name: `Suggestion #${n}`, messageId: sent.id }).catch(() => null))?.id ?? null;
+      await rt.kv.set(suggestionKey(n), JSON.stringify(record));
     }
     return ME(rt.t("Posted as suggestion #{n} in <#{channel}>.", { n, channel: config.channelId }));
   },
 });
+
+async function verdictOn(sub: string | null, options: Record<string, unknown>, config: SuggestionsConfig, rt: ModuleRuntime): Promise<Reply | null> {
+  const user = rt.user!;
+  const staff = hasPermissions(rt.memberPermissions, ["manage_guild"]) || config.staffRoleIds.some((r) => rt.memberRoles.includes(r));
+  if (!staff) return ME(rt.t("Only the staff (Manage Server) and suggestion staff can do that."));
+  if (!sub || !Object.hasOwn(VERDICTS, sub)) return null;
+  const status = sub as Verdict;
+  const n = Math.trunc(Number(options.id));
+  const s = Number.isSafeInteger(n) && n > 0 ? await loadSuggestion(rt, n) : null;
+  if (!s) return ME(rt.t("I have no suggestion #{n} (suggestions posted before verdicts existed cannot get one).", { n: Number.isSafeInteger(n) ? n : 0 }));
+  const reason = typeof options.reason === "string" && options.reason.trim() ? options.reason.trim().slice(0, 1000) : null;
+  const card = suggestionCard(n, s, rt, { status, reason, by: user.id });
+  try {
+    await rt.rest.editMessage(s.channelId, s.messageId, card);
+  } catch (err) {
+    rt.logger.warn("Suggestions: the card could not be edited", { n, message: messageOf(err) });
+    return ME(rt.t("I could not edit suggestion #{n}: was its message deleted?", { n }));
+  }
+  s.status = status;
+  await rt.kv.set(suggestionKey(n), JSON.stringify(s));
+  const v = VERDICTS[status];
+  const label = rt.t(v.label);
+  const repostIn = v.repost ? config[v.repost] : undefined;
+  if (repostIn) {
+    await rt.rest.sendMessage(repostIn, card).catch((err) => rt.logger.warn("Suggestions: the verdict could not be re-posted", { channelId: repostIn, message: messageOf(err) }));
+  }
+  if (config.lockThread && v.final && s.threadId) {
+    await rt.rest.setThreadState(s.threadId, { archived: true, locked: true }).catch((err) => rt.logger.warn("Suggestions: the thread could not be locked", { message: messageOf(err) }));
+  }
+  if (config.dmAuthor && s.authorId !== user.id) {
+    const lines = [rt.t("Your suggestion #{n} is now: **{status}**.", { n, status: label }), clip(s.idea, 300), ...(reason ? [rt.t("Reason: {reason}", { reason: clip(reason, 1000) })] : [])];
+    try {
+      await rt.rest.sendMessage(await rt.rest.openDm(s.authorId), clip(lines.join("\n")));
+    } catch (err) {
+      rt.logger.info("Suggestions: verdict DM not delivered (closed DMs)", { message: messageOf(err) });
+    }
+  }
+  rt.emit("dc:suggestion:verdict", { guildId: rt.guildId, moduleId: "suggestions", suggestion: n, status, authorId: s.authorId, by: user.id });
+  return ME(rt.t("Suggestion #{n} is now: {status}.", { n, status: label }));
+}
 
 export const pollsModule = defineDcModule({
   id: "polls",

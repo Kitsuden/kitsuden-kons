@@ -2,7 +2,8 @@
  * kon-dc — reaction roles, scheduled purges and birthdays
  * ============================================================================
  *
- *   reaction-roles  react to a message to get a role, take the reaction away to lose it
+ *   reaction-roles  react to a message to get a role, take the reaction away to lose it; per binding
+ *                   a mode (verify, drop, reversed, unique, limit, temporary), as Carl-bot has
  *   auto-purge      a channel cleared on a schedule (pins kept; Discord deletes in bulk only
  *                   messages younger than 14 days)
  *   birthdays       /birthday set | remove | upcoming; on the day, a greeting in a channel and a
@@ -12,32 +13,59 @@
 import { z } from "@kitsuden/engine/zod";
 
 import { INTENTS, LocalId, Snowflake } from "./dc.contract";
-import { baseVars, clip, defineDcModule, messageOf, registerDcModule, render, type DcModule, type Reply } from "./dc.modules";
+import { baseVars, clip, defineDcModule, messageOf, registerDcModule, render, type DcModule, type ModuleRuntime, type Reply } from "./dc.modules";
 
 const ME = (text: string): Reply => ({ content: clip(text), ephemeral: true });
 
 // ── Reaction roles ──────────────────────────────────────────────────────────────────────────────
 
+/**
+ * What a reaction does, per binding (Carl-bot's modes):
+ *   normal     react gives the role, unreact takes it
+ *   verify     react gives it, unreact never takes it
+ *   drop       react takes it, unreact does nothing
+ *   reversed   react takes it, unreact gives it
+ *   unique     react gives it and takes the roles of the message's other bindings
+ *   limit      react gives it only while the member holds fewer than N roles of that message
+ *   temporary  react gives it for N minutes (a schedule, so a restart forgets nothing)
+ */
+export const REACTION_ROLE_MODES = ["normal", "verify", "drop", "reversed", "unique", "limit", "temporary"] as const;
+export type ReactionRoleMode = (typeof REACTION_ROLE_MODES)[number];
+
+const ReactionRule = z
+  .object({
+    messageId: Snowflake.meta({ title: "Message id" }),
+    emoji: z.string().min(1).max(64).meta({ title: "Emoji", description: "A unicode emoji, or name:id for a custom one" }),
+    roleId: Snowflake.meta({ title: "Role id" }),
+    mode: z
+      .enum(REACTION_ROLE_MODES)
+      .default("normal")
+      .meta({
+        title: "Mode",
+        description:
+          "normal: react gives, unreact takes · verify: never taken back · drop: react takes · reversed: react takes, unreact gives · unique: one role of this message · limit: at most N of this message · temporary: taken after N minutes",
+      }),
+    limit: z.number().int().min(1).max(25).default(1).meta({ title: "Limit: roles of this message at most", description: "For the limit mode" }),
+    minutes: z.number().int().min(1).max(43_200).default(60).meta({ title: "Temporary: minutes", description: "For the temporary mode (up to 30 days)" }),
+  })
+  .strict();
+type ReactionRule = z.output<typeof ReactionRule>;
+
+/** The rule's mode, with the old `keepOnRemove` read as verify for normal bindings. */
+export function reactionMode(rule: Pick<ReactionRule, "mode">, keepOnRemove: boolean): ReactionRoleMode {
+  return rule.mode === "normal" && keepOnRemove ? "verify" : rule.mode;
+}
+
+const tempKey = (userId: string, roleId: string) => `rr-${userId}-${roleId}`;
+
 export const reactionRolesModule = defineDcModule({
   id: "reaction-roles",
   name: "Reaction roles",
-  description: "React to a message to get a role; remove the reaction to lose it.",
+  description: "React to a message to get a role; remove the reaction to lose it. Modes per binding: verify, drop, reversed, unique, limit, temporary.",
   config: z
     .object({
-      rules: z
-        .array(
-          z
-            .object({
-              messageId: Snowflake.meta({ title: "Message id" }),
-              emoji: z.string().min(1).max(64).meta({ title: "Emoji", description: "A unicode emoji, or name:id for a custom one" }),
-              roleId: Snowflake.meta({ title: "Role id" }),
-            })
-            .strict()
-        )
-        .min(1)
-        .max(100)
-        .meta({ title: "Rules" }),
-      keepOnRemove: z.boolean().default(false).meta({ title: "Keep the role when the reaction is removed" }),
+      rules: z.array(ReactionRule).min(1).max(100).meta({ title: "Rules" }),
+      keepOnRemove: z.boolean().default(false).meta({ title: "Keep the role when the reaction is removed", description: "Normal bindings act as verify; unique, limit and temporary keep the role on unreact" }),
     })
     .strict(),
   intents: INTENTS.GUILD_MESSAGE_REACTIONS,
@@ -46,14 +74,86 @@ export const reactionRolesModule = defineDcModule({
     if (!rt.user || event.isBot || !event.messageId || !event.emoji) return;
     const rule = config.rules.find((r) => r.messageId === event.messageId && r.emoji === event.emoji);
     if (!rule) return;
-    try {
-      if (event.type === "MESSAGE_REACTION_ADD") await rt.rest.addRole(rt.guildId, rt.user.id, rule.roleId);
-      else if (event.type === "MESSAGE_REACTION_REMOVE" && !config.keepOnRemove) await rt.rest.removeRole(rt.guildId, rt.user.id, rule.roleId);
-    } catch (err) {
-      rt.logger.warn("Reaction roles: Discord refused the role (is the bot's role above it?)", { message: messageOf(err) });
+    const userId = rt.user.id;
+    const added = event.type === "MESSAGE_REACTION_ADD";
+    if (!added && event.type !== "MESSAGE_REACTION_REMOVE") return;
+    const mode = reactionMode(rule, config.keepOnRemove);
+    const give = (roleId: string) => role(rt, "add", userId, roleId);
+    const take = (roleId: string) => role(rt, "remove", userId, roleId);
+    // Discord sends the member's roles with a reaction added in a server (never with one removed).
+    const held = new Set(event.memberRoles ?? rt.memberRoles);
+    const others = [...new Set(config.rules.filter((r) => r.messageId === rule.messageId && r.roleId !== rule.roleId).map((r) => r.roleId))];
+    // Takes the member's reaction off, so the message shows what they hold (Carl-bot does the same).
+    const unreact = async (emoji: string) => {
+      if (!event.channelId || !event.messageId) return;
+      await rt.rest.removeReaction(event.channelId, event.messageId, emoji, userId).catch((err: unknown) => {
+        rt.logger.info("Reaction roles: could not remove a reaction (Manage Messages?)", { messageId: event.messageId, error: err instanceof Error ? err.message : String(err) });
+      });
+    };
+
+    switch (mode) {
+      case "verify":
+        if (added) await give(rule.roleId);
+        return;
+      case "drop":
+        if (added) await take(rule.roleId);
+        return;
+      case "reversed":
+        await (added ? take(rule.roleId) : give(rule.roleId));
+        return;
+      case "unique":
+        if (!added) {
+          if (!config.keepOnRemove) await take(rule.roleId);
+          return;
+        }
+        for (const roleId of others) if (held.has(roleId)) await take(roleId);
+        for (const other of config.rules) if (other.messageId === rule.messageId && other.emoji !== rule.emoji) await unreact(other.emoji);
+        await give(rule.roleId);
+        return;
+      case "limit":
+        if (!added) {
+          if (!config.keepOnRemove) await take(rule.roleId);
+          return;
+        }
+        if (!held.has(rule.roleId) && others.filter((r) => held.has(r)).length >= rule.limit) {
+          rt.logger.info("Reaction roles: the member already holds the most roles of this message", { messageId: rule.messageId, limit: rule.limit });
+          await unreact(rule.emoji);
+          return;
+        }
+        await give(rule.roleId);
+        return;
+      case "temporary":
+        if (!added) {
+          if (config.keepOnRemove) return;
+          await rt.schedule.cancel(tempKey(userId, rule.roleId));
+          await take(rule.roleId);
+          return;
+        }
+        if (await give(rule.roleId)) await rt.schedule.at(new Date(rt.now().getTime() + rule.minutes * 60_000), { userId, roleId: rule.roleId }, tempKey(userId, rule.roleId));
+        return;
+      default:
+        await (added ? give(rule.roleId) : take(rule.roleId));
     }
   },
+  async onSchedule(key, payload, _config, rt) {
+    const userId = typeof payload.userId === "string" ? payload.userId : null;
+    const roleId = typeof payload.roleId === "string" ? payload.roleId : null;
+    if (!key.startsWith("rr-") || !userId || !roleId) return;
+    await role(rt, "remove", userId, roleId);
+  },
 });
+
+/** Gives or takes a role; false (and a line in the log) when Discord refuses. */
+async function role(rt: ModuleRuntime, op: "add" | "remove", userId: string, roleId: string): Promise<boolean> {
+  try {
+    if (op === "add") await rt.rest.addRole(rt.guildId, userId, roleId);
+    else await rt.rest.removeRole(rt.guildId, userId, roleId);
+    return true;
+  } catch (err) {
+    rt.logger.warn("Reaction roles: Discord refused the role (is the bot's role above it?)", { op, message: messageOf(err) });
+    return false;
+  }
+}
 
 // ── Auto purge ──────────────────────────────────────────────────────────────────────────────────
 
