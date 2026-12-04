@@ -85,7 +85,10 @@ kon-cardsim, kon-wiki, kon-autobattler), so a site asks each one for a game's th
   `protection`; only a site admin does, through the core's `/api/items/<table>` (the admin panel's
   table views).
 - Hard caps: 500,000 characters per save, 1,000 indexed links per page, 1,000 revisions listed in a
-  page's history.
+  page's history, 500 typed relations per page, 100 relation types per wiki.
+- Typed relations have no history: saving them writes no revision, a revert does not change them,
+  and a page deleted from the table views leaves its relations (and the relations pointing at it)
+  in place.
 
 ## HTTP API
 
