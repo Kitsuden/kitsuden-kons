@@ -407,8 +407,11 @@ export function createHealth(d: HealthDeps) {
       guildId: null,
     };
     await d.here(() => d.db().insert(dcGatewayWorkers).values(values).onConflictDoUpdate({ target: dcGatewayWorkers.workerId, set: values }));
-    // Each branded bot's session is a row of its own, read by its server's Watchtower.
-    const branded = (r.branded ?? []).map((b) => ({
+    // Each branded bot's session is a row of its own, read by its server's Watchtower. One row per
+    // bot: two sessions of the same application in one report would give the same key twice in one
+    // INSERT … ON CONFLICT, which Postgres refuses (a 500). The last one reported wins.
+    const byApp = new Map((r.branded ?? []).map((b) => [b.applicationId, b] as const));
+    const branded = [...byApp.values()].map((b) => ({
       ...values,
       workerId: `${r.workerId.slice(0, 58)}/${b.applicationId}`,
       shardCount: 1,

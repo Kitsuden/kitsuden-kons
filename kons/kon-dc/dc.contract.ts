@@ -1283,6 +1283,9 @@ export const GatewayBrandedSession = z
   .strict();
 export type GatewayBrandedSession = z.output<typeof GatewayBrandedSession>;
 
+/** The largest Postgres `integer`: `shard_count` and `pending` are stored in one, and a larger number was a 500. */
+const PG_INT_MAX = 2_147_483_647;
+
 /** `POST /api/dc/gateway/state`: the worker says how its connection is, every 30 s. */
 export const GatewayStateReport = z
   .object({
@@ -1290,11 +1293,11 @@ export const GatewayStateReport = z
     workerId: z.string().min(1).max(80).describe("One per worker process (host and pid): several workers may each hold some shards"),
     kind: z.enum(["go", "api"]).describe("go: the gateway/ worker · api: DISCORD_GATEWAY=worker inside the API image"),
     version: z.string().max(40),
-    shardCount: z.number().int().min(1),
+    shardCount: z.number().int().min(1).max(PG_INT_MAX),
     shards: z.array(GatewayShardState).max(1024),
     forwarded: z.number().int().min(0),
     dropped: z.number().int().min(0),
-    pending: z.number().int().min(0).describe("Events waiting in the worker's buffer"),
+    pending: z.number().int().min(0).max(PG_INT_MAX).describe("Events waiting in the worker's buffer"),
     lastBatchOkAt: z.string().nullable().describe("RFC 3339, the last batch the kon accepted; null before the first"),
     branded: z
       .array(GatewayBrandedSession)

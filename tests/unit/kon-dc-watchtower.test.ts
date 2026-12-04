@@ -333,6 +333,9 @@ describe("Watchtower: the live gateway state", () => {
   it("the worker reports with its own scope; the page shows the shard, its latency and the buffer", async () => {
     expect((await request({ agent: ["kon:dc:ingest-gateway-events"] }, "POST", "/gateway/state", stateReport())).status).toBe(403);
     expect((await request(WORKER, "POST", "/gateway/state", { ...stateReport(), contract: 2 })).status).toBe(422);
+    // Numbers that do not fit their integer column are a 422, not a 500.
+    expect((await request(WORKER, "POST", "/gateway/state", stateReport({ pending: 2 ** 31 }))).status).toBe(422);
+    expect((await request(WORKER, "POST", "/gateway/state", stateReport({ shardCount: 2 ** 31 }))).status).toBe(422);
     expect((await request(WORKER, "POST", "/gateway/state", stateReport())).status).toBe(202);
 
     const g = await json(request("staff", "GET", "/gateway/state"));
@@ -390,6 +393,11 @@ describe("Watchtower: the live gateway state", () => {
       await json(request(WORKER, "POST", "/gateway/state", stateReport({ branded: [session({ status: "stopped", problem: "4004 authentication failed", latencyMs: null })] })));
       w = await watchtower();
       expect(w.problems[0]).toMatchObject({ area: "connection", cause: "bad-token" });
+      // The same bot twice in one report is one row, the last one (it used to be a 500).
+      const twice = [session({ status: "stopped", problem: "4004 authentication failed", latencyMs: null }), session({ latencyMs: 16 })];
+      expect((await request(WORKER, "POST", "/gateway/state", stateReport({ branded: twice }))).status).toBe(202);
+      w = await watchtower();
+      expect(w.categories.find((c: { id: string }) => c.id === "connection")).toMatchObject({ status: "ok", note: "ready · 16 ms" });
     } finally {
       remove();
     }
