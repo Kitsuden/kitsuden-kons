@@ -1207,5 +1207,8 @@
   "POST /api/odoo/carts": "staff",
   "GET /api/odoo/carts/:id": "staff",
   "PUT /api/odoo/carts/:id/lines": "staff",
-  "POST /api/odoo/carts/:id/checkout": "staff"
+  "POST /api/odoo/carts/:id/checkout": "staff",
+  "GET /api/office/desks": "staff",
+  "PUT /api/office/desks/:agentId": "staff",
+  "DELETE /api/office/desks/:agentId": "staff"
 }
