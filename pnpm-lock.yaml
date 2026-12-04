@@ -293,6 +293,8 @@ importers:
 
   kons/kon-listings: {}
 
+  kons/kon-lore: {}
+
   kons/kon-maps:
     dependencies:
       '@paralleldrive/cuid2':

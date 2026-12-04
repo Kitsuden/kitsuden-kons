@@ -5,6 +5,18 @@ its maturity in the table of the [README](README.md). This file records releases
 
 ## Unreleased
 
+- **kon-lore 0.1.0 (new): worldbuilding data next to kon-wiki and kon-maps.** A world holds typed
+  entities (character, place, faction, item, event), each with its own fields and an optional link
+  to a kon-wiki page and a kon-maps marker; typed relations with an inverse label ("child of" /
+  "parent of"), symmetric ones stored once per pair, and `GET .../entities/:slug/graph` for the
+  nodes and edges up to 4 hops. Between entities linked to pages of one wiki, kon-wiki 1.4's page
+  relations are read in too (`source: "wiki"`), never copied, and listed once when a lore relation
+  says the same. And a timeline on the world's own calendar (months of any length,
+  weekdays, eras on one absolute year line), with events that have a start, an optional end and
+  the entities involved, filtered by entity, era or years. Everything is public to read; admins
+  set worlds, calendars and relation types, the team writes the rest. The admin view
+  (`lore-console`) is for configuration and oversight only.
+
 - **kon-vlkr 2.0.0 (new): everything about documents and OCR, through vlkr.** It replaces
   kon-vekstudio and kon-ocr-training, which are removed. The kon forwards vlkr's contract under
   `/api/vlkr/v1` (read, jobs, SSE events, corrections, recipes, training, analytics) and VLKR Studio
