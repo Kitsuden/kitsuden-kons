@@ -5,6 +5,16 @@ its maturity in the table of the [README](README.md). This file records releases
 
 ## Unreleased
 
+- **kon-wiki 1.4.0: typed relations between pages.** A `[[link]]` says one page mentions another; a
+  relation says how: "Margit *drops* Talisman Pouch", "Pikachu *evolves into* Raichu". An admin
+  declares each wiki's relation types with an inverse label (`PUT /wikis/:wiki/relation-types/:type`),
+  so the target page reads "*dropped by* Margit". The team sets a page's outgoing relations as a list
+  (`PUT /wikis/:wiki/pages/:slug/relations`), with the same permission as editing the page.
+  `get-page` adds `relations: { out, in }`, and `GET /wikis/:wiki/relations` lists every edge for a
+  graph, filtered by `type` or `page`. Relations live next to the content, not inside it: `[[…]]` is
+  still the only syntax in the text, so the public sites render pages exactly as before. Migration
+  0005 adds `wiki_relation_types` and `wiki_relations`; nothing existing changes.
+
 - **kon-vlkr 2.0.0 (new): everything about documents and OCR, through vlkr.** It replaces
   kon-vekstudio and kon-ocr-training, which are removed. The kon forwards vlkr's contract under
   `/api/vlkr/v1` (read, jobs, SSE events, corrections, recipes, training, analytics) and VLKR Studio

@@ -28,7 +28,7 @@ import {
   type AnyOperation,
 } from "@kitsuden/engine";
 import { invalidWikiSlugReason, type KonContext, type KonDefinition } from "@kitsuden/shared";
-import { and, count, desc, eq, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, or, sql } from "drizzle-orm";
 import type { Context, Hono } from "hono";
 import { z } from "@kitsuden/engine/zod";
 
@@ -41,13 +41,23 @@ import {
   prepareRevert,
   slugify,
 } from "./wiki.engine.js";
-import { wikiLinks, wikiPages, wikiRevisions, wikis, type Wiki } from "./wiki.schema.js";
+import {
+  wikiLinks,
+  wikiPages,
+  wikiRelationTypes,
+  wikiRelations,
+  wikiRevisions,
+  wikis,
+  type Wiki,
+} from "./wiki.schema.js";
 import {
   Row,
   KON_ID,
   query,
   registry,
   onThePage,
+  onTheSpace,
+  onTheSpaceDelete,
   onTheWikis,
   text,
 } from "./operations.js";
@@ -98,6 +108,41 @@ const NewWiki = z
 /** `[[…]]` links indexed per page (backlinks and requested pages). */
 export const MAX_LINKS_PER_PAGE = 1000;
 
+/** Typed relations a page can hold. A page that needs more is a list, not a page. */
+export const MAX_RELATIONS_PER_PAGE = 500;
+/** Relation types per wiki: a vocabulary, not free text. */
+export const MAX_RELATION_TYPES_PER_WIKI = 100;
+
+const RelationTypeBody = z.object({
+  /** As read from the page that holds the relation: "drops". */
+  label: z.string().trim().min(1).max(80),
+  /** As read from the target page: "dropped by". Without it, the same as `label` (symmetric). */
+  inverseLabel: z.string().trim().min(1).max(80).optional(),
+});
+
+const PageRelations = z.object({
+  relations: z
+    .array(
+      z.object({
+        type: z.string().trim().min(1).max(120).describe("Slug of a relation type of this wiki"),
+        to: z
+          .string()
+          .trim()
+          .min(1)
+          .max(200)
+          .describe(
+            "Target page: its title or slug, normalised like [[links]]; it may not exist yet"
+          ),
+      })
+    )
+    .max(MAX_RELATIONS_PER_PAGE),
+});
+
+/** One side of a relation as a page shows it. */
+const RelationOut = z.object({ type: z.string(), label: z.string(), page: z.string() });
+/** A page's relations: `out` (this page → others) and `in` (others → this page). */
+const BothSides = z.object({ out: z.array(RelationOut), in: z.array(RelationOut) });
+
 /** Revision number from the URL, or `null` if it is not a positive integer. */
 function revisionNumber(rawValue: string | undefined): number | null {
   if (!rawValue || !/^[0-9]{1,9}$/.test(rawValue)) return null;
@@ -121,6 +166,11 @@ const RevertParam = z.object({
   wiki: pWiki,
   slug: pPage,
   number: z.string().describe("Revision number to bring back"),
+});
+
+const TypeParam = z.object({
+  wiki: pWiki,
+  type: z.string().describe("Relation type slug (e.g. drops)"),
 });
 
 /** A wiki: id, slug, title… and whatever grows. */
@@ -447,7 +497,7 @@ export function wikiOperations(ctx: KonContext): AnyOperation[] {
       id: "get-page",
       summary: "Read a wiki page",
       description:
-        "A page with the content of its current revision and its backlinks (slugs of the pages of the same wiki that link to it). Public.",
+        "A page with the content of its current revision, its backlinks (slugs of the pages of the same wiki that link to it) and its typed relations: `relations.out` (this page → others, with the type's label, e.g. drops) and `relations.in` (others → this page, with the inverse label, e.g. dropped by). Public.",
       access: "public",
       input: { params: PageParam },
       output: {
@@ -456,6 +506,7 @@ export function wikiOperations(ctx: KonContext): AnyOperation[] {
           data: PageOut,
           content: z.string(),
           backlinks: z.array(z.string()),
+          relations: BothSides,
         }),
       },
       errors: ["KITSUDEN_E_NOT_FOUND"],
@@ -484,6 +535,7 @@ export function wikiOperations(ctx: KonContext): AnyOperation[] {
         data: page,
         content: revision?.content ?? "",
         backlinks: backlinks.map((l) => l.fromSlug),
+        relations: await relationsOf(wiki.id, page.slug),
       });
     }
   );
@@ -787,6 +839,306 @@ export function wikiOperations(ctx: KonContext): AnyOperation[] {
           .sort((a, b) => b[1] - a[1])
           .map(([slug, links]) => ({ slug, links })),
       });
+    }
+  );
+
+  // ════════════════════════════════════════════════════════════════════════
+  // TYPED RELATIONS BETWEEN PAGES
+  // ════════════════════════════════════════════════════════════════════════
+  //
+  // A `[[link]]` says that one page mentions another; a relation says HOW they are related:
+  // "Margit drops Talisman Pouch". Each wiki declares its types (admin), and each page lists
+  // its outgoing relations (the team, like editing the page). They are data next to the content,
+  // not syntax inside it: the public frontend renders `[[…]]` with the core's shared parser.
+
+  /** The wiki's relation types, by slug. */
+  async function typesOf(wikiId: string) {
+    const rows = await repo(wikiRelationTypes, { db }).filter({ wikiId }).all();
+    return new Map(rows.map((t) => [t.slug, t]));
+  }
+
+  /** Both sides of a page's relations, each in its own words. */
+  async function relationsOf(wikiId: string, slug: string) {
+    const types = await typesOf(wikiId);
+    if (types.size === 0) return { out: [], in: [] };
+    const rows = await db
+      .select()
+      .from(wikiRelations)
+      .where(
+        and(
+          eq(wikiRelations.wikiId, wikiId),
+          or(eq(wikiRelations.fromSlug, slug), eq(wikiRelations.toSlug, slug))
+        )
+      )
+      .orderBy(asc(wikiRelations.type), asc(wikiRelations.fromSlug), asc(wikiRelations.toSlug));
+    type R = { type: string; fromSlug: string; toSlug: string };
+    return {
+      out: (rows as R[])
+        .filter((r) => r.fromSlug === slug)
+        .map((r) => ({ type: r.type, label: types.get(r.type)?.label ?? r.type, page: r.toSlug })),
+      in: (rows as R[])
+        .filter((r) => r.toSlug === slug)
+        .map((r) => ({
+          type: r.type,
+          label: types.get(r.type)?.inverseLabel ?? r.type,
+          page: r.fromSlug,
+        })),
+    };
+  }
+
+  app.get(
+    "/wikis/:wiki/relation-types",
+    {
+      id: "list-relation-types",
+      summary: "List the relation types of a wiki",
+      description:
+        "The relation types this wiki uses (e.g. `drops`: label \"drops\", inverse label \"dropped by\"), by slug. Relations between pages must use one of them. Public.",
+      access: "public",
+      unpaginated: "A wiki's relation-type vocabulary: at most 100 (MAX_RELATION_TYPES_PER_WIKI).",
+      input: { params: ParamWiki },
+      output: {
+        schema: z.object({
+          data: z.array(
+            z
+              .object({ slug: z.string(), label: z.string(), inverseLabel: z.string() })
+              .passthrough()
+          ),
+        }),
+      },
+      errors: ["KITSUDEN_E_NOT_FOUND"],
+    },
+    async (c) => {
+      const wiki = await wikiOfRoute(c);
+      if (!wiki) return c.json({ error: "Wiki not found" }, 404);
+      const rows = await db
+        .select()
+        .from(wikiRelationTypes)
+        .where(eq(wikiRelationTypes.wikiId, wiki.id))
+        .orderBy(asc(wikiRelationTypes.slug));
+      return c.json({ data: rows });
+    }
+  );
+
+  app.put(
+    "/wikis/:wiki/relation-types/:type",
+    {
+      id: "save-relation-type",
+      summary: "Create or rename a relation type",
+      description:
+        "Creates the relation type `type` in this wiki, or changes its labels: `label` as read from the page that holds the relation (\"drops\") and `inverseLabel` as read from the target page (\"dropped by\"; the same as `label` when absent). The slug is normalised like page slugs. `created` says whether it is new. 400 past 100 types per wiki. Admin only (or an agent with wiki-space:update).",
+      access: "session",
+      permission: onTheSpace,
+      input: { params: TypeParam, body: RelationTypeBody },
+      output: { schema: z.object({ data: Row, created: z.boolean() }) },
+      errors: ["KITSUDEN_E_NOT_FOUND"],
+    },
+    async (c, input, h) => {
+      if (!(await h.can({ id: "*" }))) {
+        return c.json({ error: "Only an administrator can manage relation types" }, 403);
+      }
+      const wiki = await wikiOfRoute(c);
+      if (!wiki) return c.json({ error: "Wiki not found" }, 404);
+
+      const slug = slugify(c.req.param("type"));
+      if (!slug) return c.json({ error: "A relation type needs a name", field: "type" }, 400);
+      const body = input.body as z.infer<typeof RelationTypeBody>;
+      const labels = { label: body.label, inverseLabel: body.inverseLabel ?? body.label };
+
+      const existing = await repo(wikiRelationTypes, { db })
+        .filter({ wikiId: wiki.id, slug })
+        .first();
+      if (existing) {
+        const [updated] = await repo(wikiRelationTypes, { db })
+          .filter({ id: existing.id })
+          .update({ ...labels, updatedAt: new Date() });
+        return c.json({ data: updated, created: false });
+      }
+
+      const [{ total }] = await db
+        .select({ total: count() })
+        .from(wikiRelationTypes)
+        .where(eq(wikiRelationTypes.wikiId, wiki.id));
+      if (Number(total) >= MAX_RELATION_TYPES_PER_WIKI) {
+        return c.json(
+          {
+            error: `A wiki has at most ${MAX_RELATION_TYPES_PER_WIKI} relation types`,
+            field: "type",
+          },
+          400
+        );
+      }
+      const created = await repo(wikiRelationTypes, { db }).create({
+        wikiId: wiki.id,
+        slug,
+        ...labels,
+      });
+      return c.json({ data: created, created: true });
+    }
+  );
+
+  app.delete(
+    "/wikis/:wiki/relation-types/:type",
+    {
+      id: "delete-relation-type",
+      summary: "Delete an unused relation type",
+      description:
+        "Deletes the relation type `type` of this wiki. 409 while any relation still uses it (`relations` says how many): remove those first, so no page loses data it did not choose to lose. Admin only.",
+      access: "session",
+      permission: onTheSpaceDelete,
+      input: { params: TypeParam },
+      output: { schema: z.object({ deleted: z.literal(true) }) },
+      errors: ["KITSUDEN_E_NOT_FOUND", "KITSUDEN_E_CONFLICT"],
+    },
+    async (c, _input, h) => {
+      if (!(await h.can({ id: "*" }))) {
+        return c.json({ error: "Only an administrator can manage relation types" }, 403);
+      }
+      const wiki = await wikiOfRoute(c);
+      if (!wiki) return c.json({ error: "Wiki not found" }, 404);
+
+      const slug = slugify(c.req.param("type"));
+      const existing = await repo(wikiRelationTypes, { db })
+        .filter({ wikiId: wiki.id, slug })
+        .first();
+      if (!existing) return c.json({ error: "Relation type not found" }, 404);
+
+      const [{ total }] = await db
+        .select({ total: count() })
+        .from(wikiRelations)
+        .where(and(eq(wikiRelations.wikiId, wiki.id), eq(wikiRelations.type, slug)));
+      if (Number(total) > 0) {
+        return c.json(
+          {
+            error: `Pages still use "${slug}": remove those relations first`,
+            relations: Number(total),
+          },
+          409
+        );
+      }
+      await repo(wikiRelationTypes, { db }).filter({ id: existing.id }).delete();
+      return c.json({ deleted: true as const });
+    }
+  );
+
+  app.put(
+    "/wikis/:wiki/pages/:slug/relations",
+    {
+      id: "save-page-relations",
+      summary: "Set the typed relations of a page",
+      description:
+        "Replaces the outgoing relations of an existing page with `relations`: `[{ type, to }]`, where `type` is a relation type of this wiki and `to` the target page (title or slug, normalised like [[links]]; it may not exist yet). Duplicates count once. Up to 500. 400 with `unknownTypes` if a type is not declared (create it with save-relation-type), or if a page points at itself. Returns both sides, as get-page shows them. Same permission as editing the page.",
+      access: "session",
+      permission: onThePage,
+      input: { params: PageParam, body: PageRelations },
+      output: { schema: z.object({ relations: BothSides }) },
+      errors: ["KITSUDEN_E_NOT_FOUND"],
+    },
+    async (c, input, h) => {
+      const wiki = await wikiOfRoute(c);
+      if (!wiki) return c.json({ error: "Wiki not found" }, 404);
+      const page = await repo(wikiPages, { db })
+        .filter({ wikiId: wiki.id, slug: slugify(c.req.param("slug")) })
+        .first();
+      if (!page) return c.json({ error: "Not found" }, 404);
+      if (!(await h.can(page))) return c.json({ error: "This page is protected" }, 403);
+
+      const types = await typesOf(wiki.id);
+      const wanted = (input.body as z.infer<typeof PageRelations>).relations.map((r) => ({
+        type: slugify(r.type),
+        toSlug: slugify(r.to),
+      }));
+
+      const unknownTypes = [...new Set(wanted.map((r) => r.type).filter((t) => !types.has(t)))];
+      if (unknownTypes.length > 0) {
+        return c.json(
+          {
+            error: "Undeclared relation types: create them first",
+            field: "relations",
+            unknownTypes,
+          },
+          400
+        );
+      }
+      if (wanted.some((r) => !r.toSlug)) {
+        return c.json({ error: "Every relation needs a target page", field: "relations" }, 400);
+      }
+      if (wanted.some((r) => r.toSlug === page.slug)) {
+        return c.json({ error: "A page cannot be related to itself", field: "relations" }, 400);
+      }
+
+      const unique = new Map(wanted.map((r) => [`${r.type}\u0000${r.toSlug}`, r]));
+      await repo(wikiRelations, { db }).filter({ wikiId: wiki.id, fromSlug: page.slug }).delete();
+      if (unique.size > 0) {
+        await repo(wikiRelations, { db }).createMany(
+          [...unique.values()].map((r) => ({ wikiId: wiki.id, fromSlug: page.slug, ...r }))
+        );
+      }
+      return c.json({ relations: await relationsOf(wiki.id, page.slug) });
+    }
+  );
+
+  app.get(
+    "/wikis/:wiki/relations",
+    {
+      id: "list-relations",
+      summary: "List the typed relations of a wiki",
+      description:
+        "Every relation of the wiki as an edge `{ from, type, to }` (page slugs), to draw a graph or answer \"what drops X\". Filter by `type`, and/or by `page` (relations where that page is on either side). Pages of `limit` (1-1000, 500 by default) from `offset`; `hasMore` says whether more follow. Public.",
+      access: "public",
+      input: {
+        params: ParamWiki,
+        query: query({
+          type: text("Only relations of this type (its slug)"),
+          page: text("Only relations where this page (its slug) is on either side"),
+          limit: z.coerce
+            .number()
+            .int()
+            .min(1)
+            .max(1000)
+            .default(500)
+            .describe("Edges per page (1-1000)"),
+          offset: z.coerce.number().int().min(0).default(0).describe("Edges to skip"),
+        }),
+      },
+      output: {
+        schema: z.object({
+          data: z.array(z.object({ from: z.string(), type: z.string(), to: z.string() })),
+          hasMore: z.boolean(),
+        }),
+      },
+      errors: ["KITSUDEN_E_NOT_FOUND"],
+    },
+    async (c, input) => {
+      const wiki = await wikiOfRoute(c);
+      if (!wiki) return c.json({ error: "Wiki not found" }, 404);
+      const { limit, offset } = input.query as { limit: number; offset: number };
+      const type = c.req.query("type");
+      const page = c.req.query("page");
+
+      const rows = await db
+        .select({
+          from: wikiRelations.fromSlug,
+          type: wikiRelations.type,
+          to: wikiRelations.toSlug,
+        })
+        .from(wikiRelations)
+        .where(
+          and(
+            eq(wikiRelations.wikiId, wiki.id),
+            type ? eq(wikiRelations.type, slugify(type)) : undefined,
+            page
+              ? or(
+                  eq(wikiRelations.fromSlug, slugify(page)),
+                  eq(wikiRelations.toSlug, slugify(page))
+                )
+              : undefined
+          )
+        )
+        .orderBy(asc(wikiRelations.type), asc(wikiRelations.fromSlug), asc(wikiRelations.toSlug))
+        .limit(limit + 1)
+        .offset(offset);
+
+      return c.json({ data: rows.slice(0, limit), hasMore: rows.length > limit });
     }
   );
 

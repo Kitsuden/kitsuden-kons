@@ -105,6 +105,56 @@ export const wikiLinks = pgTable(
   ]
 );
 
+/**
+ * The relation types a wiki uses: `drops` ("drops" / "dropped by"), `evolves-into`…
+ *
+ * Declared once per wiki so that "drops", "Drops" and "drop" do not end up as three types, and so
+ * each side of a relation can be read in its own words: the inverse label is what the TARGET page
+ * shows ("dropped by Margit").
+ */
+export const wikiRelationTypes = pgTable(
+  "wiki_relation_types",
+  {
+    id: text("id").primaryKey().$defaultFn(createId),
+    wikiId: text("wiki_id").notNull(),
+    /** Identity of the type inside its wiki, with the same rule as page slugs. */
+    slug: text("slug").notNull(),
+    /** As read from the page that holds the relation: "drops". */
+    label: text("label").notNull(),
+    /** As read from the target page: "dropped by". The same as `label` for symmetric types. */
+    inverseLabel: text("inverse_label").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [uniqueIndex("wiki_relation_types_wiki_slug_idx").on(t.wikiId, t.slug)]
+);
+
+/**
+ * Typed relations between pages: `from_slug` —`type`→ `to_slug`, inside one wiki.
+ *
+ * Replaced whole for a page on every save of its relations, like `wiki_links`. The target may not
+ * exist yet: that is valid, as with links.
+ */
+export const wikiRelations = pgTable(
+  "wiki_relations",
+  {
+    id: text("id").primaryKey().$defaultFn(createId),
+    wikiId: text("wiki_id").notNull(),
+    fromSlug: text("from_slug").notNull(),
+    /** Slug of a type in `wiki_relation_types` of the same wiki. */
+    type: text("type").notNull(),
+    toSlug: text("to_slug").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [
+    uniqueIndex("wiki_relations_unique_idx").on(t.wikiId, t.fromSlug, t.type, t.toSlug),
+    index("wiki_relations_wiki_to_idx").on(t.wikiId, t.toSlug),
+    index("wiki_relations_wiki_type_idx").on(t.wikiId, t.type),
+  ]
+);
+
 export type Wiki = typeof wikis.$inferSelect;
 export type WikiPage = typeof wikiPages.$inferSelect;
 export type WikiRevision = typeof wikiRevisions.$inferSelect;
+export type WikiRelationType = typeof wikiRelationTypes.$inferSelect;
+export type WikiRelation = typeof wikiRelations.$inferSelect;
