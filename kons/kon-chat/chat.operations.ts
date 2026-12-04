@@ -705,7 +705,7 @@ export function chatOperations(ctx: KonContext): AnyOperation[] {
     {
       id: "get-chat-widget",
       summary: "Embeddable chat widget (JavaScript)",
-      description: "A self-contained script: `<script src=\".../api/chat/public/widget.js\" data-bot=\"<slug>\"></script>` adds a chat button to the page. It streams answers and lets the visitor rate them. Public.",
+      description: "A self-contained script that adds a chat button to the page: load it with a script element whose `src` is `.../api/chat/public/widget.js` and whose `data-bot` is the bot's slug (the README has the snippet). It streams answers and lets the visitor rate them. Public.",
       access: "public",
       output: { type: "application/javascript" },
       mcp: { exclude: "JavaScript asset for web pages, not data" },

@@ -61,6 +61,21 @@ kon-cardsim, kon-wiki, kon-autobattler), so a site asks each one for a game's th
   same for the wikis that already existed.
 - A wiki's game is set when it is created; no route changes it afterwards.
 
+## Limits
+
+- Beta. Only the team (admin, editor) edits: readers cannot edit or propose changes.
+- No edit-conflict check: a save does not say which revision it started from, so a save made over
+  someone else's newer one wins. The replaced text stays in the history. Two saves at the same
+  instant collide on the revision number and the second gets a 409.
+- No search, and one language per page: a page has a single content with no locale.
+- Content is stored and returned as raw text. The kon does not render or sanitize Markdown or HTML;
+  that is the frontend's job.
+- One wiki per game. The API deletes no wiki, page or revision and does not change a page's
+  `protection`; only a site admin does, through the core's `/api/items/<table>` (the admin panel's
+  table views).
+- Hard caps: 500,000 characters per save, 1,000 indexed links per page, 1,000 revisions listed in a
+  page's history.
+
 ## HTTP API
 
 All paths are under `/api/wiki`. `:wiki` is the wiki slug, `:slug` the page slug.

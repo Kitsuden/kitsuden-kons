@@ -130,6 +130,22 @@ Events: `shop:order.created`, `shop:order.paid`, `shop:order.status-changed`,
 `shop:order.partially-refunded`, `shop:order.refunded-at-provider`. They fire even with e-mails
 off.
 
+## Limits
+
+- Not a large-catalog shop: no persistent cart (an order is built in one request and its prices
+  are frozen then), no carrier rates (one flat `shippingFlatCents`), no warehouse management, and
+  no tax or VAT calculation of any kind.
+- One currency per order: an order whose lines carry different currencies is refused.
+- Online payment needs kon-payments with Stripe, or Lemon Squeezy with
+  `LEMONSQUEEZY_ORDER_VARIANT_ID`; without kon-payments checkout answers 503 and the team marks
+  orders paid by hand. Beta: the tests use a fake payment gateway, never a real provider account.
+- The shop never sends money back: refunds are made at the provider. A full refund revokes
+  downloads and keys; a partial refund changes nothing in the order.
+- Order size is capped: 20 units of one variant by default (`SHOP_MAX_UNITS_PER_VARIANT`) and five
+  times that per order.
+- E-mails are fired once and not awaited: a failed send is logged and never retried. Buyers have
+  no account, so a lost e-mail leaves them only the "my orders" link request.
+
 ## HTTP API
 
 Public (buyers; the order routes need the order token in `X-Order-Token` or `?token=`, or a

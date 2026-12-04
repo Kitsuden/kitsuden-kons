@@ -220,6 +220,22 @@ kon-cardsim, kon-wiki, kon-autobattler), so a site asks each one for a game's th
 - It is not the simulator's own game id (`gameId` on decks, rooms and matches, a `cardsim_games`
   row): two simulator games, a standard format and a draft one, can belong to the same catalog game.
 
+## Limits
+
+- Maturity is `beta`. The suites test the engine, the routes and the browser modules; the Svelte
+  components (`Board.svelte`, `TableBoard.svelte`, `ImageSourcesPanel.svelte`) have no tests.
+- No rules are enforced. The engine polices structure (zones, caps, secrecy, turns, defeats), never
+  reads card text, and players carry out effects by hand. The arbiter is not wired into
+  `send-action`, and no game ships one.
+- Matchmaking pairs you with the oldest player waiting for the same game, not by Elo, and always
+  starts a best-of-1.
+- No server timer: a clock that runs out ends the game only when someone next reads the session or
+  sends an action.
+- It hosts no card images: `hosted` mode returns the `imageUrl`s imported with the catalog, and
+  `byod` leaves every image to the player's browser.
+- Caps: a lobby page holds at most 50 rooms, a card lookup at most 200 ids, a room at most 8 seats;
+  the table component seats two.
+
 ## HTTP API
 
 **Pages (since 2.4.0).** `list-rooms` takes `limit` (1-50, default 50: the old cap) and

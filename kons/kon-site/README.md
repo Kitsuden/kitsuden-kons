@@ -45,6 +45,20 @@ Tables (from `kon.json`):
 
 The tables have no owner column and no row-level security: a site's configuration is public.
 
+## Limits
+
+- Beta, with one test file (`tests/unit/kon-site.test.ts`).
+- It stores the frame and the hosts, nothing else: no post, page or collection is tied to a site
+  here, so splitting content between sites is up to the other kons and the frontend.
+- No wildcard hosts: every host is registered one by one, and the only fallback is a leading
+  `www.`. IPv6 literals and single-label names other than `localhost` are refused.
+- One language per site: `locale` is a single default tag, and the name, description and menu
+  labels are stored once, untranslated.
+- No history: a rewrite replaces `colors`, `menu` and `extra` whole, and deleting a site deletes
+  its domains with it. Nothing keeps the previous version.
+- Nothing is cached on the server: every resolve is a database read. Sites and domains are listed
+  whole, without pages, which assumes a handful of sites.
+
 ## HTTP API
 
 | Method and path | Who | What it does |

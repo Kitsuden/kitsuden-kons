@@ -47,6 +47,21 @@ elimination, DQ), `roundrobin.ts`, `swiss.ts` (pairing by score, tiebreakers wit
 `registration.ts` (window, capacity, waitlist), `reporting.ts` (reconciling two reports into
 `agreed`, `awaiting_confirmation` or `disputed`), `online.ts` (notices, rosters, stations, streams).
 
+## Limits
+
+- Beta: chained phases are tested only as a pure engine; planning, starting and advancing a phase
+  through the API has no test beyond a malformed id.
+- Four bracket formats only: single and double elimination, round robin and Swiss. An entrant is
+  one player (`1v1`) or one team, and every set has exactly two sides.
+- The kon sends nothing by itself, neither Discord messages nor e-mail: notices are rows that a bot
+  you run must poll, and a guest's personal link is returned once, never mailed, and cannot be
+  recovered.
+- Imports are one-off pulls on request, not a sync. Matcherino is read through an undocumented
+  internal endpoint that can change without notice; Battlefy only from the organizer's CSV export;
+  start.gg stops at 60 pages of registrants or sets.
+- No table has a row-security policy: who sees what is decided in the handlers, so code or SQL
+  that reads the tables directly sees every row, Discord handles and guest e-mails included.
+
 ## HTTP API
 
 "staff" means the organization: admin, editor, or an agent with `esports:manage`. "account" means

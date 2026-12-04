@@ -1,7 +1,7 @@
 {
   "name": "@kitsuden/kon-autobattler",
   "version": "1.1.0",
-  "description": "Autobattler compositions: units, traits with thresholds, items and board. TFT set included.",
+  "description": "Autobattler compositions: units, traits with thresholds, items and board. Ships no game data: sets are imported.",
   "type": "module",
   "main": "./index.ts",
   "types": "./index.ts",

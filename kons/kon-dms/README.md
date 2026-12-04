@@ -7,7 +7,7 @@ and needs to know who approved and who read what.
 
 | Maturity | Category | Version | Mounted at | Requires |
 | --- | --- | --- | --- | --- |
-| beta | business | 2.1.0 | `/api/dms` | — (core `auth`) |
+| beta | business | 2.1.1 | `/api/dms` | — (core `auth`) |
 
 ## Install
 
@@ -47,6 +47,22 @@ URLs. No environment variables.
 - **Search**: Postgres full-text search with the `spanish` text configuration (a persisted name in
   the migrations and queries) over published content, with a fallback on title, code and
   description.
+
+## Limits
+
+- Beta: the folder export and creating a document from a template have no test; the tests cover
+  access, the approval flow, files, sanitizing, audit, row security and pagination.
+- Search uses Postgres' `spanish` text configuration for every document, whatever its language:
+  documents in other languages get Spanish stemming and stop words.
+- Attached files are not searched: `dms_document_files.extracted_text` has an index, but no code
+  ever fills it. Search reads version content, title, code and description only.
+- Workflow notifications are rows read through the API: the kon sends no e-mail and no push.
+- The folder export is JSON despite its `zip` path: the current published Markdown and metadata of
+  the folder's own documents, without attachments, older versions or sub-folders.
+- No route edits or deletes a folder, and archiving a document erases nothing. A site admin can
+  still change or delete rows through the core's `/api/items/<table>`, which the admin panel's
+  table views use. Folders nest at most 5 deep (`kon.json` `features.categories.maxDepth`), and
+  the audit log is never pruned.
 
 ## HTTP API
 

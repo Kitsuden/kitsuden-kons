@@ -5,6 +5,38 @@ its maturity in the table of the [README](README.md). This file records releases
 
 ## Unreleased
 
+- **Every kon README has a `## Limits` section: what the kon does not do.** Three to six plain
+  bullets per kon, each read from its code, migrations or `kon.json`: maturity and what is not
+  tested, outside services it needs, hard caps, missing features. The `kon-docs` guard requires the
+  section and fails when it has no bullet.
+
+- **kon-booking 1.2.0: a booking must fit the room's opening days and hours.** The slot list read
+  `availableDays`, `availableFrom` and `availableUntil`; creating a booking did not, so a room open
+  Monday to Friday, 08:00 to 18:00 took a booking at 03:00 on a Sunday. Now that is a 422, in UTC
+  like the slot list, and a day the room does not open lists no slots. With hours set a booking fits
+  inside one day's hours; an empty `availableDays` and null hours restrict nothing, as before.
+  The slot list now follows that same rule: a room with no hours lists the whole UTC day (it listed
+  08:00 to 18:00 and then took bookings at any hour), an opening at 08:30 starts the list at 08:30,
+  and a slot that overlaps a blackout period is marked unavailable (it showed as free and the
+  booking was refused with a 409).
+
+- **kon-dms 2.1.1: folders nest at most `maxDepth` (5) deep.** `kon.json` declared the depth and no
+  code enforced it; a sixth level is now a 422. The `retentionDays: 365` it also declared is
+  removed: nothing ever pruned the audit log, and it still keeps every entry.
+
+- **kon-games 2.2.1: deleting a game clears the cached collections.** The delete took the game's
+  collection entries with it, but the two-minute cache of the collections list kept showing it.
+
+- **Docs that said what the code does not:** kon-autobattler's description no longer promises a TFT
+  set (none ships); kon-broadcast's README lists `STARTGG_TOKEN`; kon-collection's README names its
+  real security test file.
+
+- **`pnpm api:lint` clean on Windows.** kon-chat's and kon-koe's widget descriptions no longer embed
+  a literal `<script>` tag (Spectral's `no-script-tags-in-markdown`); they say how to load the
+  script instead. The contract script writes the spec under the long form of the temp folder: given
+  an 8.3 short name (`C:/Users/LONGNA~1/…`), Spectral could not match the spec's own references and
+  reported the `Problem` schema as unused.
+
 - **kon-vlkr 2.0.0 (new): everything about documents and OCR, through vlkr.** It replaces
   kon-vekstudio and kon-ocr-training, which are removed. The kon forwards vlkr's contract under
   `/api/vlkr/v1` (read, jobs, SSE events, corrections, recipes, training, analytics) and VLKR Studio
