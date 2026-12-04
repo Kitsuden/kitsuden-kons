@@ -1,5 +1,5 @@
 /**
- * kon-chat: what a bot may do depends on who talks to it
+ * kon-assistant: what a bot may do depends on who talks to it
  * ============================================================================
  *
  * The migrations on PGlite as a NON-superuser role; the core's agent engine replaced by a recorder that also
@@ -17,8 +17,8 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { createTestKonContext } from "../../.kitsuden/apps/api/src/lib/test-kon-context";
 import { rlsHost } from "../../.kitsuden/tests/unit/helpers/rls-host";
-import { chunkText, createKonChat } from "../../kons/kon-chat";
-import { registerChatPolicy } from "../../kons/kon-chat/chat.policy";
+import { chunkText, createKonAssistant } from "../../kons/kon-assistant";
+import { registerChatPolicy } from "../../kons/kon-assistant/chat.policy";
 
 import { ACTORS, dropToAppRole, migratedBase, requestAs, testAuth } from "./helpers/safe-kons-bench";
 
@@ -64,15 +64,15 @@ const agents = {
 };
 
 beforeAll(async () => {
-  const dir = resolve(__dirname, "../../kons/kon-chat/migrations");
-  client = await migratedBase("kon-chat", readdirSync(dir).filter((f) => f.endsWith(".sql")).sort());
+  const dir = resolve(__dirname, "../../kons/kon-assistant/migrations");
+  client = await migratedBase("kon-assistant", readdirSync(dir).filter((f) => f.endsWith(".sql")).sort());
   const db = await dropToAppRole(client);
   const auth = testAuth();
   const host = rlsHost(db, auth);
   const ctx = createTestKonContext({ db: host.db as never, auth: auth as never, agents, ai: { embed } } as never);
-  request = requestAs(host.mount(createKonChat(ctx)));
+  request = requestAs(host.mount(createKonAssistant(ctx)));
   const bare = createTestKonContext({ db: host.db as never, auth: auth as never } as never);
-  noEngine = requestAs(rlsHost(db, auth).mount(createKonChat(bare)));
+  noEngine = requestAs(rlsHost(db, auth).mount(createKonAssistant(bare)));
 });
 
 afterAll(async () => {
@@ -115,6 +115,14 @@ describe("setting bots up", () => {
     await request("admin", "POST", `/bots/${publicBot.id}/knowledge`, { title: "Shipping", content: "Shipping takes 3 working days." });
     expect((await json(await request("admin", "GET", `/bots/${publicBot.id}/knowledge`))).data).toHaveLength(2);
     expect((await request("staff", "GET", `/bots/${publicBot.id}/knowledge`)).status).toBe(403);
+  });
+
+  it("reindexes a bot's knowledge for admins only", async () => {
+    expect((await request("staff", "POST", `/bots/${publicBot.id}/knowledge/reindex`)).status).toBe(403);
+    const res = await request("admin", "POST", `/bots/${publicBot.id}/knowledge/reindex`);
+    expect(res.status).toBe(200);
+    expect((await json(res)).data).toEqual({ documents: 2, chunks: 2, embedded: 2 });
+    expect((await request("admin", "POST", "/bots/missing/knowledge/reindex")).status).toBe(404);
   });
 });
 

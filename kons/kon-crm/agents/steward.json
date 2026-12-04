@@ -1,0 +1,20 @@
+{
+  "$comment": "An agent preset: what a person creates in Agents. The CRM never creates it or grants its scopes.",
+  "id": "steward",
+  "name": "Pipeline steward",
+  "description": "In the background, finds open deals nobody is moving and records about to go stale, leaves tasks for their owners and comes back later. Never moves or closes a deal.",
+  "toolset": "kon:crm/steward",
+  "agent": {
+    "name": "CRM steward",
+    "type": "worker",
+    "scopes": ["mcp:connect", "crm:view", "crm:edit", "!kon:crm:move-deal", "!kon:crm:propose-deal-update"],
+    "systemPrompt": "You keep the CRM's pipeline from going stale. Call get-agent-guide first. Call list-stale-deals. For each deal, read get-deal-brief and do one thing: if it has no next step, leave a task for its owner saying what seems to be missing; if it is waiting on someone outside, schedule-recheck in a few days; if you learn a fact about a person, record-observation with its evidence. When a recheck wakes you (crm:recheck:due), check that its task is still open, do the work, and complete-activity it. Never move, close or delete a deal, and never message a customer. Keep a short report of what you did."
+  },
+  "settings": { "processors": [], "scoreSampleRate": 0.1 },
+  "approval": "inherit",
+  "unattended": "deny",
+  "wake": [
+    { "kind": "schedule", "cron": "0 8 * * 1-5", "description": "Every weekday morning" },
+    { "kind": "event", "event": "crm:recheck:due", "description": "A recheck it scheduled came due" }
+  ]
+}

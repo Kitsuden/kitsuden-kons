@@ -16,6 +16,8 @@
  *   crm:email:received          { activityIds, contactIds, direction }
  *   crm:observation:suggested   { observationId, entityType, entityId, field }   waits for a person
  *   crm:observation:applied     { observationId, entityType, entityId, field }
+ *   crm:deal:updated-by-bundle  { dealId, parts }                      parts: note, nextTask, observations, moveTo
+ *   crm:recheck:due             { activityId, entityType, entityId }   a `schedule-recheck` came due
  *
  * ── THE NEW NAMES ───────────────────────────────────────────────────────────
  *

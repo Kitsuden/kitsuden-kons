@@ -1,13 +1,13 @@
 <svelte:options
   customElement={{
-    tag: "chat-admin",
+    tag: "assistant-admin",
     shadow: "open",
     props: { context: { type: "Object" }, params: { type: "Object" } },
   }}
 />
 
 <!--
-  <chat-admin>: chatbots. Set them up, teach them, try them, read what people asked.
+  <assistant-admin>: assistants (chatbots). Set them up, teach them, try them, read what people asked.
 
   Configuration and oversight only; the chat people use is the widget on a website, or the app built
   on top for team bots.
@@ -38,7 +38,7 @@
   // The host may set `context` before or after connecting, and again when the theme changes: the
   // panel loads again only when the API base changes.
   const base = $derived(context?.apiBase || "/api");
-  const api = createApi(() => `${base}/chat`);
+  const api = createApi(() => `${base}/assistant`);
 
   /** A public bot needs a visitor id to answer a try from the panel. */
   const visitorId = $derived(`admin-try-${context?.user?.id ?? "panel"}-xxxxxxxxxxxx`);

@@ -2,14 +2,15 @@
  * Channel turns: a bot answering another kon's customers, through a queue
  * ============================================================================
  *
- * kon-chat is the bot, the other kon is the channel. koe (WhatsApp, Messenger, Instagram, web chat) owns the
- * conversation and its messages; when one of them is with a bot, it puts a job on `chat-channel-turns`:
+ * kon-assistant is the bot, the other kon is the channel. koe (WhatsApp, Messenger, Instagram, web chat) owns the
+ * conversation and its messages; when one of them is with a bot, it puts a job on `assistant:channel-turns`
+ * (until 2.0, as kon-chat, `chat-channel-turns`: still drained for one version):
  *
  *   { botSlug, replyQueue, ref: { conversationId, messageId }, message, history, context, contact }
  *
  * and this handler answers on `replyQueue`:
  *
- *   { ref, reply, sources, handoff, summary?, costUsd, tokensIn, tokensOut, error?, errorCode? }
+ *   { ref, reply, sources, handoff, summary?, costUsd, tokensIn, tokensOut, blocked?, error?, errorCode? }
  *
  * Neither kon imports the other: the queue is the contract, and either can be installed without the other.
  *
@@ -23,7 +24,10 @@
  *   - Ask for a person: the run is told to answer exactly `HANDOFF: <one-line summary>` when the customer asks
  *     for one or it cannot help, and the reply goes back as `handoff: true` with that summary.
  *
- * The core keeps memory and brain notes off for these runs, as for every bot run here.
+ * The core keeps memory and brain notes off for these runs, as for every bot run here. A customer is a stranger:
+ * the run asks the core to redact personal data and block orders hidden in a message (`STRANGER_FILTERS`); a
+ * blocked run's refusal is the reply, with `blocked` saying so. A channel run does not ask to be continued after a
+ * held tool: koe takes one reply per customer message, and a channel bot's tools are read-only anyway.
  *
  * ── WHAT IT COUNTS ────────────────────────────────────────────────────────
  *
@@ -43,8 +47,8 @@ import { and, eq, gte, ne, sql } from "drizzle-orm";
 import { z } from "@kitsuden/engine/zod";
 
 import { contextOf, search } from "./chat.knowledge";
-import { chatBots, chatChannelTurns } from "./chat.schema";
-import { checkBotLimits, costOf, type Bot } from "./chat.service";
+import { chatBots, chatChannelTurns, type Blocked } from "./chat.schema";
+import { checkBotLimits, costOf, filtersFor, type Bot } from "./chat.service";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the host's Drizzle instance
 type Db = any;
@@ -53,8 +57,12 @@ type Db = any;
 const appError = (err: unknown): err is { status: number; code: string; message: string } =>
   typeof (err as { status?: unknown })?.status === "number" && typeof (err as { code?: unknown })?.code === "string";
 
-/** The queue this kon listens to. koe names the same string in its koe.common.ts. */
-export const CHAT_CHANNEL_QUEUE = "chat-channel-turns";
+/** The queue this kon listens to, in its own namespace. koe names the same string in its koe.common.ts. */
+export const ASSISTANT_CHANNEL_QUEUE = "assistant:channel-turns";
+/** kon-chat's name for it: jobs a koe from before 2.0 queues there are still answered, for one version. */
+export const LEGACY_CHANNEL_QUEUE = "chat-channel-turns";
+/** @deprecated The old export name; the queue is ASSISTANT_CHANNEL_QUEUE now. */
+export const CHAT_CHANNEL_QUEUE = ASSISTANT_CHANNEL_QUEUE;
 
 /** A tool group for a channel bot: one kon's one named group, nothing wider. */
 export const CHANNEL_TOOLSET = /^kon:[a-z0-9][a-z0-9-]{0,59}\/[a-z0-9][a-z0-9_-]{0,59}$/;
@@ -91,6 +99,8 @@ export interface ChannelReply {
   costUsd: number;
   tokensIn: number;
   tokensOut: number;
+  /** A core filter stopped the run: `reply` is its refusal, not the model's answer. */
+  blocked?: Blocked;
   error?: string;
   /** Why there is no answer: `unavailable`, `no-engine` and `limit` will not change on the next message. */
   errorCode?: ChannelErrorCode;
@@ -142,7 +152,7 @@ export function normalizeHistory(history: ChannelTurn["history"]): Array<{ role:
 }
 
 async function reply(replyQueue: string, payload: ChannelReply): Promise<void> {
-  await queue.dispatch(replyQueue, "reply", payload, { attempts: 5, reason: `chat channel reply ${payload.ref.messageId}` });
+  await queue.dispatch(replyQueue, "reply", payload, { attempts: 5, reason: `assistant channel reply ${payload.ref.messageId}` });
 }
 
 const empty = (ref: ChannelReply["ref"], errorCode: ChannelErrorCode, error: string): ChannelReply => ({
@@ -174,7 +184,7 @@ async function conversationHour(db: Db, bot: Bot, refConversationId: string, exc
   return Number(row?.n ?? 0);
 }
 
-/** The `chat-channel-turns` queue. Idempotent: a repeated job finds its row and does nothing. */
+/** The `assistant:channel-turns` queue. Idempotent: a repeated job finds its row and does nothing. */
 export async function processChannelTurn(ctx: KonContext, job: QueueJob<unknown>): Promise<void> {
   const parsed = Turn.safeParse(job.payload);
   if (!parsed.success) {
@@ -234,8 +244,7 @@ export async function processChannelTurn(ctx: KonContext, job: QueueJob<unknown>
     // The customer's unanswered messages are the question; what came before, the history.
     const message = turn.message.trim().slice(0, MAX_MESSAGE);
     const history = normalizeHistory(turn.history);
-    const embed = ctx.ai?.embed.bind(ctx.ai);
-    const found = await search(db, embed, bot.id, message, {});
+    const found = await search(db, ctx.ai, bot.id, message, {}, ctx.knowledge);
     const sources = [...new Map(found.map((f) => [f.documentId, { documentId: f.documentId, title: f.title }])).values()];
 
     const who = [turn.contact?.name ? `The customer's name: ${turn.contact.name}.` : "", turn.contact?.locale ? `Their locale: ${turn.contact.locale}.` : ""].filter(Boolean).join(" ");
@@ -253,7 +262,7 @@ export async function processChannelTurn(ctx: KonContext, job: QueueJob<unknown>
     const narrowing = bot.toolset ? { toolset: bot.toolset } : { allowedTools: [] as string[] };
     let result;
     try {
-      result = await ctx.agents!.run({ agentId: bot.agentId, message, history, context, ...narrowing });
+      result = await ctx.agents!.run({ agentId: bot.agentId, message, history, context, ...narrowing, ...filtersFor(bot) });
     } catch (err) {
       // The queue retries a failed run; on the last attempt the channel hears it failed.
       if (job.attempt < job.maxAttempts) throw err;
@@ -264,7 +273,9 @@ export async function processChannelTurn(ctx: KonContext, job: QueueJob<unknown>
 
     const costUsd = costOf(bot, result.tokensIn, result.tokensOut);
     const text = (result.response ?? "").trim();
-    const asked = handoffOf(text);
+    const blocked = result.blocked ?? null;
+    // A filter's refusal is sent as it is, never read as a request for a person.
+    const asked: ReturnType<typeof handoffOf> = blocked ? { handoff: false } : handoffOf(text);
     const answered = asked.handoff || text.length > 0;
     await finish({
       status: asked.handoff ? "handoff" : answered ? "answered" : "failed",
@@ -275,8 +286,9 @@ export async function processChannelTurn(ctx: KonContext, job: QueueJob<unknown>
       tokensIn: result.tokensIn,
       tokensOut: result.tokensOut,
       costUsd: costUsd.toFixed(6),
+      blocked,
     });
-    const base = { ref: turn.ref, sources, costUsd, tokensIn: result.tokensIn, tokensOut: result.tokensOut };
+    const base = { ref: turn.ref, sources, costUsd, tokensIn: result.tokensIn, tokensOut: result.tokensOut, ...(blocked ? { blocked } : {}) };
     if (asked.handoff) return reply(turn.replyQueue, { ...base, reply: "", handoff: true, ...(asked.summary ? { summary: asked.summary } : {}) });
     if (!answered) return reply(turn.replyQueue, { ...base, reply: "", handoff: false, error: "The assistant gave an empty answer", errorCode: "failed" });
     return reply(turn.replyQueue, { ...base, reply: text, handoff: false });

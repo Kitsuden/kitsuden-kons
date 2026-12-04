@@ -5,6 +5,29 @@ its maturity in the table of the [README](README.md). This file records releases
 
 ## Unreleased
 
+- **kon-crm 1.3.0: agents with a job.** `get-deal-brief` (one read to prepare a meeting, with `attention`
+  codes), `propose-deal-update` (a note, the next task, a stage move and observations in one sensitive
+  bundle: one proposal, every part checked before anything is written), `list-stale-deals` and
+  `schedule-recheck` (a task for the caller and the event `crm:recheck:due`), tool groups `brief`,
+  `followup` and `steward`, and three agent presets a person creates in Agents (`list-agent-presets`).
+  The bundle moves through `moveDeal` and records through `observe`, as `move-deal` and
+  `record-observation` do; `checkObservation` checks an observation without writing it.
+
+- **kon-chat is now kon-assistant 2.0.0** ("Assistant", mounted at `/api/assistant`). Scopes are
+  `kon:assistant:<op>`, `assistant:configure`, `assistant:use` and `assistant:*`, MCP tools
+  `assistant__<op>`, the channel queue `assistant:channel-turns`, the admin element
+  `<assistant-admin>`. The tables keep their `chat_*` names and migrations 0000–0004 do not run again
+  (`migrations/history.json`; the core's migration 0101 renames the stored history, scopes, toolsets,
+  approval settings and queued jobs). `/api/chat` still answers through `mount.formerPaths`, with
+  `Deprecation` and `Link` headers, until 3.0; kon-chat's `chat-channel-turns` is drained for one
+  version. On a core with them, it uses `ctx.knowledge` (documents from before move in the background,
+  `knowledge-move`), redacts personal data and blocks injected orders for public and channel bots
+  (`blocked` is stored), continues a team bot's run after an approval (`resumed`), and summarizes
+  conversations past 30 messages. See "Upgrading from kon-chat" in its README.
+
+- **kon-koe 0.3.1:** queues channel turns on `assistant:channel-turns` and opens `koe-bot-replies` to
+  kon-assistant (and kon-chat, until it is gone).
+
 - **kon-vlkr 2.0.0 (new): everything about documents and OCR, through vlkr.** It replaces
   kon-vekstudio and kon-ocr-training, which are removed. The kon forwards vlkr's contract under
   `/api/vlkr/v1` (read, jobs, SSE events, corrections, recipes, training, analytics) and VLKR Studio

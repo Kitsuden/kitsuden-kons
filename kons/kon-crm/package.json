@@ -1,6 +1,6 @@
 {
   "name": "@kitsuden/kon-crm",
-  "version": "1.2.1",
+  "version": "1.3.0",
   "description": "Kitsuden Kon - CRM & Kanban Pipeline (contacts, companies, deals, activities)",
   "type": "module",
   "main": "./index.ts",
@@ -9,6 +9,7 @@
     "AGENT_GUIDE.md",
     "README.md",
     "admin",
+    "agents",
     "crm.access.ts",
     "crm.agents.ts",
     "crm.automation.ts",
@@ -35,6 +36,7 @@
     "crm.inbox.sync.ts",
     "crm.inbox.ts",
     "crm.intake.ts",
+    "crm.jobs.ts",
     "crm.mails.ts",
     "crm.moves.ts",
     "crm.policy.ts",

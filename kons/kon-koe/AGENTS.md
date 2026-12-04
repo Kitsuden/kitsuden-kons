@@ -8,7 +8,7 @@ Repository-wide rules: [../../AGENTS.md](../../AGENTS.md).
 An omnichannel inbox mounted at `/api/koe`: WhatsApp Cloud API, Messenger, Instagram and a web chat of its
 own, one conversation per contact and channel, a state machine for who answers (bot, queue, person, snoozed,
 resolved), Meta's windows and templates enforced on every outbound message, a live inbox with web push, rich
-media, an AI relay to kon-chat, and automation (flows, rule steps, campaigns, sequences, SLAs, collections).
+media, an AI relay to kon-assistant (kon-chat before its 2.0), and automation (flows, rule steps, campaigns, sequences, SLAs, collections).
 
 ## Calling it
 
@@ -59,7 +59,7 @@ media, an AI relay to kon-chat, and automation (flows, rule steps, campaigns, se
 | `koe.ops.web.ts` | The inbox page, its bundle, the service worker, the widget script. |
 | `koe.media.ts` | Media download and upload, the sidecar client, stickers, `channelFileOf`. |
 | `koe.quickreplies.ts` | Quick replies and sending them with attachments. |
-| `koe.bot.ts` | Bot turns (flow, then kon-chat through a queue), bot replies, store context, copilot. |
+| `koe.bot.ts` | Bot turns (flow, then kon-assistant through `assistant:channel-turns`), bot replies, store context, copilot. |
 | `koe.flows.ts` | The flow language, its check, engine and dry run. |
 | `koe.automation.ts` | Rule steps, the automation queue, and the modules below. |
 | `koe.campaigns.ts`, `koe.sequences.ts`, `koe.sales.ts` | Campaigns, sequences, promises, outcomes, portfolio and pipeline. |

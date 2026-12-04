@@ -60,7 +60,7 @@
   const at = (c: Conversation) => String(c.lastAt).replace("T", " ").slice(0, 16);
 
   const about = $derived.by(() => {
-    const base = `${location.origin}${apiBase}/chat`;
+    const base = `${location.origin}${apiBase}/assistant`;
     return [
       { label: "Slug", value: bot.slug, mono: true },
       { label: "Audience", value: bot.audience === "public" ? "Public" : "Team" },
