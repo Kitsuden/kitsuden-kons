@@ -1,6 +1,6 @@
 /**
  * kon-dc (moderation block): /softban, temporary bans, /unban, /massban with a confirmation, mod
- * notes, /case view and reason, evidence, /purge filters, /lock and /unlock, moderator roles,
+ * notes and /note-delete, bans by id of someone not in the server (hackban), /case view and reason, evidence, /purge filters, /lock and /unlock, moderator roles,
  * warning points that expire; AutoMod's keyword presets; the Logs module's audit log and voice
  * entries. Real Postgres (PGlite) with row security, a fake Discord and a movable clock.
  */
@@ -57,6 +57,8 @@ const memberRoles = new Map<string, string[]>();
 const notBanned = new Set<string>();
 /** Users Discord refuses to ban (403). */
 const banRefused = new Set<string>();
+/** Accounts that are not in the server: Discord answers 404 (Unknown Member) for them. */
+const notMembers = new Set<string>();
 let page: TranscriptMessage[] = [];
 let overwrites: Array<{ id: string; type: 0 | 1; allow: string; deny: string }> = [];
 
@@ -68,7 +70,10 @@ const fakeRest = new Proxy({} as DiscordRest, {
       if (fn === "openDm") return "565656565656565656";
       if (fn === "syncGuildCommands" || fn === "listAutoModRules") return [];
       if (fn === "getGuildOwner") return OWNER;
-      if (fn === "getMember") return { roles: memberRoles.get(args[1] as string) ?? [], nick: null };
+      if (fn === "getMember") {
+        if (notMembers.has(args[1] as string)) throw new DiscordApiError(404, "/members", '{"code":10007}');
+        return { roles: memberRoles.get(args[1] as string) ?? [], nick: null };
+      }
       if (fn === "listRoles") {
         return [
           { id: GUILD, name: "@everyone", permissions: "0", position: 0, managed: false },
@@ -320,6 +325,39 @@ describe("kon-dc moderation: bans", () => {
     expect(calls.some((c) => c.fn === "ban")).toBe(false);
     expect(await said(command("massban", { ids: "nothing here" }))).toBe("Give me user ids, separated by spaces or commas.");
   });
+
+  it("/ban takes someone who is not in the server (a hackban): banned by id, for good or for a while, with a case", async () => {
+    const stranger = "510000000000000020";
+    const other = "510000000000000021";
+    notMembers.add(stranger);
+    notMembers.add(other);
+    // Not a member: no roles to compare, so a moderator may ban them before they ever join.
+    const text = await said(command("ban", { member: stranger, reason: "raider from another server", delete_hours: 0 }));
+    expect(text).toMatch(new RegExp(`^Case #(\\d+): <@${stranger}> was banned\\.$`));
+    expect(calls.find((c) => c.fn === "getMember")?.args).toEqual([GUILD, stranger]);
+    const ban = calls.find((c) => c.fn === "ban")!;
+    expect(ban.args.slice(0, 2)).toEqual([GUILD, stranger]);
+    expect(ban.args[3]).toBe(0);
+    const n = Number(/#(\d+)/.exec(text)![1]);
+    expect(logEmbeds()[0]).toMatchObject({ title: `Case #${n} · ban`, description: expect.stringContaining(stranger) });
+
+    expect(await said(command("ban", { member: other, duration: 30 }))).toBe(`Case #${n + 1}: <@${other}> was banned for 30 min.`);
+    const due = await sqlAs<{ key: string }>(client, "staff", `SELECT key FROM dc_schedules WHERE key = 'unban-${other}'`);
+    expect(due).toHaveLength(1);
+
+    // Still never the owner, the bot or yourself, in the server or not.
+    for (const [target, refusal] of [
+      [OWNER, "You cannot do that to the server's owner."],
+      [BOT, "I will not do that to myself."],
+      [MOD, "You cannot do that to yourself."],
+    ] as const) {
+      expect(await said(command("ban", { member: target }))).toBe(refusal);
+      expect(calls.some((c) => c.fn === "ban")).toBe(false);
+    }
+    // Someone with no role at all may not hackban: no role of theirs is above "no roles".
+    expect(await said(command("ban", { member: stranger }, { roles: [] }))).toBe("Their highest role is not below yours.");
+    expect(calls.some((c) => c.fn === "ban")).toBe(false);
+  });
 });
 
 describe("kon-dc moderation: notes, cases and evidence", () => {
@@ -336,6 +374,29 @@ describe("kon-dc moderation: notes, cases and evidence", () => {
     expect(String(list.embeds![0].description)).toContain("Second thing");
     // Members without the permission cannot read them.
     expect(await said(command("note", { member: who }, { sub: "list", perms: "0", roles: [] }))).toBe("You do not have the permission for that.");
+  });
+
+  it("/note-delete removes one note by its number, or all of them, and logs who did it", async () => {
+    const list = async () => String((await answer(command("note", { member: who }, { sub: "list" }))).embeds?.[0]?.description ?? "");
+    await said(command("note", { member: who, text: "Third thing" }, { sub: "add" }));
+    expect(await said(command("note-delete", { member: who }))).toBe("Give the note's number from /note list, or all:True.");
+    expect(await said(command("note-delete", { member: who, number: 9 }))).toBe(`<@${who}> has no note #9.`);
+    expect(await said(command("note-delete", { member: who, number: 2 }))).toBe(`Note #2 on <@${who}> is deleted (2 left).`);
+    expect(logEmbeds()[0]).toMatchObject({ title: "Staff note deleted", description: `<@${who}> · #2 · <@${MOD}>` });
+    const left = await list();
+    expect(left).not.toContain("Second thing");
+    expect(left).toContain("**1.**");
+    expect(left).toContain("Was warned in voice too");
+    expect(left).toContain("**2.**");
+    expect(left).toContain("Third thing");
+    // Not for members without the permission.
+    expect(await said(command("note-delete", { member: who, all: true }, { perms: "0", roles: [] }))).toBe("You do not have the permission for that.");
+    expect(await said(command("note-delete", { member: who, all: true }))).toBe(`All 2 notes on <@${who}> are deleted.`);
+    expect(logEmbeds()[0]).toMatchObject({ title: "Staff notes deleted", description: `<@${who}> · 2 · <@${MOD}>` });
+    expect(await said(command("note", { member: who }, { sub: "list" }))).toBe(`<@${who}> has no notes.`);
+    expect(await said(command("note-delete", { member: who, number: 1 }))).toBe(`<@${who}> has no notes.`);
+    // A new note after that starts the list again.
+    expect(await said(command("note", { member: who, text: "Fresh start" }, { sub: "add" }))).toBe(`Note saved on <@${who}> (1 in all). Only the staff sees it.`);
   });
 
   it("evidence is kept with the case, shown by /case view, and the reason can be edited (and is logged)", async () => {

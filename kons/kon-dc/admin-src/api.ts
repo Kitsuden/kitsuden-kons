@@ -20,12 +20,18 @@ export const seg = (v: string) => encodeURIComponent(v);
 
 export function createApi(base: () => string) {
   async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
+    // A form goes as multipart: the browser writes its content type and boundary.
+    const form = typeof FormData !== "undefined" && body instanceof FormData;
     const res = await fetch(base() + path, {
       method,
       credentials: "include",
-      headers: body === undefined ? undefined : { "content-type": "application/json" },
-      body: body === undefined ? undefined : JSON.stringify(body),
+      headers: body === undefined || form ? undefined : { "content-type": "application/json" },
+      body: body === undefined ? undefined : form ? (body as FormData) : JSON.stringify(body),
     });
+    return answer<T>(res);
+  }
+
+  async function answer<T>(res: Response): Promise<T> {
     const text = await res.text();
     let data: unknown = null;
     try {
@@ -50,6 +56,15 @@ export function createApi(base: () => string) {
     put: <T>(path: string, body: unknown) => call<T>("PUT", path, body),
     patch: <T>(path: string, body: unknown) => call<T>("PATCH", path, body),
     del: <T>(path: string) => call<T>("DELETE", path),
+    /** A multipart upload (`FormData`), PUT by default. */
+    upload: <T>(path: string, form: FormData, method: "PUT" | "POST" = "PUT") => call<T>(method, path, form),
+    /** A file the API serves (a picture to preview), or null when there is none (404). */
+    blob: async (path: string): Promise<Blob | null> => {
+      const res = await fetch(base() + path, { credentials: "include" });
+      if (res.status === 404) return null;
+      if (!res.ok) return answer<never>(res);
+      return res.blob();
+    },
     /** The full URL of a route: for links (the member page) rather than calls. */
     url: (path: string) => base() + path,
   };

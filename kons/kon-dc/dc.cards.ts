@@ -795,6 +795,13 @@ export interface CardKit {
    * plan, sharp or storage.
    */
   saveImage(slot: CardImageSlot, url: string): Promise<{ ok: true } | { refused: CardImageRefusal }>;
+  /**
+   * The same for bytes already received (the admin's upload): the same plan, size, type and re-encoding
+   * checks, without the download.
+   */
+  saveImageBytes(slot: CardImageSlot, bytes: Uint8Array): Promise<{ ok: true } | { refused: CardImageRefusal }>;
+  /** A slot's stored picture (JPEG), or null when there is none or storage is off. */
+  readImage(slot: CardImageSlot): Promise<Uint8Array | null>;
   /** Forgets a slot's picture (nothing when there is none). */
   removeImage(slot: CardImageSlot): Promise<void>;
 }
@@ -911,37 +918,59 @@ export function createCardKit(o: CardKitOptions): CardKit {
     imagesAllowed,
     async saveImage(slot, url) {
       if (!(await imagesAllowed())) return { refused: "plan" };
-      const key = cardImageKey(o.guildId, slot);
-      const process = await (o.processImage ?? sharpProcessor)();
-      if (!key || !process || !o.store) return { refused: "unavailable" };
+      // Nothing is downloaded when it could not be kept.
+      if (!cardImageKey(o.guildId, slot) || !o.store || !(await (o.processImage ?? sharpProcessor)())) return { refused: "unavailable" };
       let bytes: Uint8Array | "too-big" | null;
       try {
         bytes = await (o.fetchAttachment ?? fetchDiscordAttachment)(url);
       } catch {
         bytes = null;
       }
-      if (bytes === "too-big" || (bytes && bytes.byteLength > MAX_CARD_IMAGE_BYTES)) return { refused: "size" };
+      if (bytes === "too-big") return { refused: "size" };
       if (!bytes) return { refused: "fetch" };
-      if (!imageType(bytes)) return { refused: "type" };
-      const [width, height] = CARD_IMAGE_SIZE[slot.card];
-      let out: Uint8Array;
+      return store(slot, bytes);
+    },
+    async saveImageBytes(slot, bytes) {
+      if (!(await imagesAllowed())) return { refused: "plan" };
+      return store(slot, bytes);
+    },
+    async readImage(slot) {
+      const key = cardImageKey(o.guildId, slot);
+      if (!key || !o.store) return null;
       try {
-        out = await process(bytes, width, height);
+        const bytes = await o.store.get(key);
+        return bytes && imageType(bytes) === "image/jpeg" ? new Uint8Array(bytes) : null;
       } catch {
-        // sharp could not read it: a broken file, or more pixels than allowed.
-        return { refused: "type" };
+        return null;
       }
-      if (imageType(out) !== "image/jpeg") return { refused: "type" };
-      try {
-        await o.store.put(key, Buffer.from(out), "image/jpeg");
-      } catch {
-        return { refused: "unavailable" };
-      }
-      return { ok: true };
     },
     async removeImage(slot) {
       const key = cardImageKey(o.guildId, slot);
       if (key && o.store) await o.store.delete(key).catch(() => undefined);
     },
   };
+
+  /** Checks a picture's size and type by its bytes, cuts it to the card and stores it as JPEG. */
+  async function store(slot: CardImageSlot, bytes: Uint8Array): Promise<{ ok: true } | { refused: CardImageRefusal }> {
+    const key = cardImageKey(o.guildId, slot);
+    const process = await (o.processImage ?? sharpProcessor)();
+    if (!key || !process || !o.store) return { refused: "unavailable" };
+    if (bytes.byteLength > MAX_CARD_IMAGE_BYTES) return { refused: "size" };
+    if (!imageType(bytes)) return { refused: "type" };
+    const [width, height] = CARD_IMAGE_SIZE[slot.card];
+    let out: Uint8Array;
+    try {
+      out = await process(bytes, width, height);
+    } catch {
+      // sharp could not read it: a broken file, or more pixels than allowed.
+      return { refused: "type" };
+    }
+    if (imageType(out) !== "image/jpeg") return { refused: "type" };
+    try {
+      await o.store.put(key, Buffer.from(out), "image/jpeg");
+    } catch {
+      return { refused: "unavailable" };
+    }
+    return { ok: true };
+  }
 }

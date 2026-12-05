@@ -150,7 +150,7 @@ Built-in modules, each switched on per server with its own settings:
 
 | Module | Does | Needs from Discord |
 | --- | --- | --- |
-| `welcome` | greets who joins (and by DM), with an optional image card (avatar, name, member number; a gallery background, colours, panel opacity, avatar shape, a title and subtitle with `{user}`, `{server}`, `{count}`; on Plus and Pro, the staff's own picture with `/welcome-image`); says goodbye to who leaves | Server Members intent |
+| `welcome` | greets who joins (and by DM), with an optional image card (avatar, name, member number; a gallery background, colours, panel opacity, avatar shape, a title and subtitle with `{user}`, `{server}`, `{count}`; on Plus and Pro, the staff's own picture with `/welcome-image` or from the admin's welcome settings); says goodbye to who leaves | Server Members intent |
 | `autorole` | gives roles to everyone who joins, at once or N minutes later, or once they accept the server's rules screening | Server Members intent |
 | `ai` | `/ask` answered by a core agent (never with tools) | — |
 | `announcements` | "when `<kon>:<event>` happens, post this in that channel" | — |
@@ -172,7 +172,7 @@ Built-in modules, each switched on per server with its own settings:
 | `stat-channels` | channels renamed to live numbers: members, humans, bots, online, boosts, members of a role, YouTube subscribers, Bluesky followers; `{{count}}` in your own name; every 10 minutes at most (Discord allows two renames per 10 minutes) | Server Members for humans, bots and role counts; the bot needs Manage Channels |
 | `search` | `/search` (the web, five links) and `/youtube` (the first video plays inline); strict safe search unless the server picks moderate | — (a search service and a YouTube key in the API) |
 | `ai-characters` | characters with a name, an avatar and a personality that answer in their channels through a webhook, when named or to every message; a core agent with no tools, a cooldown and an hourly cap; never answer bots | Message Content (privileged); the bot needs Manage Webhooks |
-| `moderation` | `/warn` (with points) `/warnings /clearwarnings /timeout /untimeout /kick /ban` (also temporary) `/softban /unban /massban /purge` (member, bots, links, text, files) `/slowmode /lock /unlock /note /case`, cases with evidence, a log channel, moderator roles, warnings that expire, automatic steps at N points | — |
+| `moderation` | `/warn` (with points) `/warnings /clearwarnings /timeout /untimeout /kick /ban` (also temporary) `/softban /unban /massban /purge` (member, bots, links, text, files) `/slowmode /lock /unlock /note /note-delete /case`, cases with evidence, a log channel, moderator roles, warnings that expire, automatic steps at N points | — |
 | `automod` | Discord's own AutoMod rules from settings (words, Discord's word lists, invites, links, mention spam, spam) | — |
 | `security` | anti-nuke from the live audit log, a join gate, raid mode, image captcha, `/lockdown`, alerts on dangerous permissions (and undoing them) and on vanity URL changes | Guild Moderation, Server Members |
 | `logs` | joins, leaves, bans, unbans, edits and deletions, bulk deletes, roles, channels, nicknames, timeouts, and optionally voice | Guild Messages, Guild Moderation; Message Content only if text is kept; Voice States only with voice logs |
@@ -240,7 +240,7 @@ Achievements are checked when a member writes or leaves voice, and on `/achievem
 - `/ban duration` lifts itself, even after a restart.
 - `/massban` bans up to 50 ids after a confirmation.
 - `/lock` and `/unlock` close one channel and put back exactly what it had.
-- `/note` keeps private staff notes.
+- `/note` keeps private staff notes. `/note-delete` removes one by its number in `/note list`, or all of them with `all:True`; the log channel records who did it.
 - With *Moderator role ids*, those roles use the commands without the Discord permission, but never on someone ranked above them.
 - With *Warnings expire after*, old warnings stop counting.
 
@@ -461,6 +461,9 @@ Modules, templates, a server's modules, commands and panels are bounded and come
 | `PUT /api/dc/guilds/:guildId` | admin, editor, or an agent with this kon's scope |
 | `GET /api/dc/guilds/:guildId/modules` | admin, editor, or an agent with this kon's scope |
 | `PUT /api/dc/guilds/:guildId/modules/:moduleId` | admin, editor, or an agent with this kon's scope |
+| `GET /api/dc/guilds/:guildId/cards/welcome-picture` | admin, editor, or an agent with this kon's scope |
+| `PUT /api/dc/guilds/:guildId/cards/welcome-picture` | admin, editor, or an agent with this kon's scope (multipart `file`: PNG, JPEG or WebP, 1 MB; Plus and Pro) |
+| `DELETE /api/dc/guilds/:guildId/cards/welcome-picture` | admin, editor, or an agent with this kon's scope |
 | `GET /api/dc/guilds/:guildId/commands` | admin, editor, or an agent with this kon's scope |
 | `GET /api/dc/guilds/:guildId/channels` | admin, editor, or an agent with this kon's scope |
 | `GET /api/dc/guilds/:guildId/roles` | admin, editor, or an agent with this kon's scope |

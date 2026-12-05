@@ -244,6 +244,43 @@ describe("kon-dc cards: background pictures", () => {
     expect(ok.processed).toEqual([[...CARD_IMAGE_SIZE.welcome]]);
   });
 
+  it("an upload's bytes (the admin's route) go through the same checks, and the stored picture reads back", async () => {
+    const slot = { card: "welcome" as const };
+    expect(await cardImagesAllowedOf(GUILD)).toBe(false);
+    const free = setup();
+    expect(await free.kit.saveImageBytes(slot, PNG)).toEqual({ refused: "plan" });
+    expect(free.stored.size).toBe(0);
+    expect(await setup({ allowed: true }).kit.saveImageBytes(slot, Buffer.from("MZ\x90\x00 not a picture"))).toEqual({ refused: "type" });
+    const big = new Uint8Array(MAX_CARD_IMAGE_BYTES + 1);
+    big.set(PNG);
+    expect(await setup({ allowed: true }).kit.saveImageBytes(slot, big)).toEqual({ refused: "size" });
+    expect(await setup({ allowed: true, store: false }).kit.saveImageBytes(slot, PNG)).toEqual({ refused: "unavailable" });
+    expect(await setup({ allowed: true, processor: false }).kit.saveImageBytes(slot, PNG)).toEqual({ refused: "unavailable" });
+    const ok = setup({ allowed: true });
+    expect(await ok.kit.readImage(slot)).toBeNull();
+    expect(await ok.kit.saveImageBytes(slot, WEBP)).toEqual({ ok: true });
+    expect(ok.processed).toEqual([[...CARD_IMAGE_SIZE.welcome]]);
+    expect(ok.stored.get(`private/kon-dc/cards/${GUILD}/welcome.jpg`)?.type).toBe("image/jpeg");
+    expect(await ok.kit.readImage(slot)).toEqual(JPEG);
+    await ok.kit.removeImage(slot);
+    expect(await ok.kit.readImage(slot)).toBeNull();
+  });
+
+  it("the slash command downloads nothing when the picture could not be kept (no sharp)", async () => {
+    let downloads = 0;
+    const kit = createCardKit({
+      guildId: GUILD,
+      rest: {} as never,
+      render: async () => null,
+      fetchAttachment: async () => (downloads++, PNG),
+      processImage: async () => null,
+      store: { put: async () => undefined, get: async () => null, delete: async () => undefined },
+      imagesAllowed: () => true,
+    });
+    expect(await kit.saveImage({ card: "welcome" }, "https://cdn.discordapp.com/attachments/1/2/a.png")).toEqual({ refused: "unavailable" });
+    expect(downloads).toBe(0);
+  });
+
   it("the default downloader never leaves Discord's CDN", async () => {
     const real = createCardKit({ guildId: GUILD, rest: {} as never, render: async () => null, processImage: async () => async () => JPEG, store: { put: async () => undefined, get: async () => null, delete: async () => undefined }, imagesAllowed: () => true });
     expect(await real.saveImage({ card: "welcome" }, "https://example.com/a.png")).toEqual({ refused: "fetch" });

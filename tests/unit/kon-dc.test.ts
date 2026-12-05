@@ -2184,6 +2184,37 @@ describe("kon-dc: the bot speaks the member's language", () => {
   });
 });
 
+describe("kon-dc: choices in the member's language", () => {
+  it("a command's fixed choices carry Discord's name_localizations; the value never changes", async () => {
+    const { localizeCommand } = await import("../../kons/kon-dc/dc.i18n");
+    const { CARD_BACKDROPS, CARD_BACKDROP_NAMES } = await import("../../kons/kon-dc/dc.cards");
+    const cmd = localizeCommand({
+      name: "rank-theme",
+      description: "Your rank card's background and avatar shape",
+      options: [
+        {
+          name: "background",
+          description: "A background from the gallery",
+          choices: [...CARD_BACKDROPS.map((id) => ({ name: CARD_BACKDROP_NAMES[id], value: id })), { name: "Plain colour", value: "plain" }],
+        },
+        { name: "avatar", description: "Your avatar's shape", choices: [{ name: "Circle", value: "circle" }, { name: "Rounded square", value: "rounded" }] },
+        { name: "source", description: "Which bot", choices: [{ name: "MEE6", value: "mee6" }] },
+      ],
+    });
+    const [background, avatar, source] = cmd.options!;
+    // Every gallery background has its Spanish and Portuguese name.
+    for (const choice of background.choices!) expect(Object.keys(choice.name_localizations ?? {}), choice.name).toEqual(["es-ES", "es-419", "pt-BR"]);
+    expect(background.choices!.find((c) => c.value === "sunset")).toEqual({ name: "Sunset", value: "sunset", name_localizations: { "es-ES": "Atardecer", "es-419": "Atardecer", "pt-BR": "Pôr do sol" } });
+    expect(background.choices!.find((c) => c.value === "plain")!.name_localizations!["es-ES"]).toBe("Color liso");
+    expect(avatar.choices!.map((c) => [c.value, c.name_localizations?.["pt-BR"]])).toEqual([
+      ["circle", "Círculo"],
+      ["rounded", "Quadrado arredondado"],
+    ]);
+    // A name with no translation (a brand) stays as it is.
+    expect(source.choices).toEqual([{ name: "MEE6", value: "mee6" }]);
+  });
+});
+
 describe("kon-dc: the member page", () => {
   const page = (path: string, init: RequestInit = {}) => app.request(path, init);
   const cookieOf = (res: Response, name: string) => {

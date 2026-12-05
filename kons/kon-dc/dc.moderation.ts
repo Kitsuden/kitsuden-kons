@@ -542,6 +542,18 @@ export const moderationModule = defineDcModule({
         ],
       },
       {
+        // Its own command: /note keeps its shape (add, list) for the members who know it.
+        name: "note-delete",
+        description: "Delete a staff note on a member, or all of them",
+        type: 1,
+        ...perm(PERMS.moderate),
+        options: [
+          memberOpt,
+          { name: "number", description: "Which note, as /note list numbers them", type: 4, min_value: 1, max_value: NOTES_MAX },
+          { name: "all", description: "Delete all of the member's notes", type: 5 },
+        ],
+      },
+      {
         name: "case",
         description: "Moderation cases",
         type: 1,
@@ -785,6 +797,24 @@ export const moderationModule = defineDcModule({
           if (!notes.length) return ME(rt.t("<@{who}> has no notes.", { who: target }));
           const lines = notes.map((x, i) => `**${i + 1}.** <t:${Math.floor(x.at / 1000)}:d> · <@${x.by}>: ${x.text}`);
           return { embeds: [{ title: rt.t("Staff notes ({n})", { n: notes.length }), description: clip(`<@${target}>\n\n${lines.join("\n")}`, 4000), color: GREY }], ephemeral: true };
+        }
+        case "note-delete": {
+          if (!target) return ME(rt.t("Pick a member."));
+          const key = `notes:${target}`;
+          const notes = notesOf(await rt.kv.get(key));
+          if (!notes.length) return ME(rt.t("<@{who}> has no notes.", { who: target }));
+          if (invocation.options.all === true) {
+            await rt.kv.set(key, "");
+            await postLog(rt, config, { title: "Staff notes deleted", description: `<@${target}> · ${notes.length} · <@${rt.user.id}>`, color: GREY });
+            return ME(rt.t("All {n} notes on <@{who}> are deleted.", { n: notes.length, who: target }));
+          }
+          const n = Math.trunc(Number(invocation.options.number));
+          if (!Number.isFinite(n) || n < 1) return ME(rt.t("Give the note's number from /note list, or all:True."));
+          if (n > notes.length) return ME(rt.t("<@{who}> has no note #{n}.", { who: target, n }));
+          notes.splice(n - 1, 1);
+          await rt.kv.set(key, notes.length ? JSON.stringify(notes) : "");
+          await postLog(rt, config, { title: "Staff note deleted", description: `<@${target}> · #${n} · <@${rt.user.id}>`, color: GREY });
+          return ME(rt.t("Note #{n} on <@{who}> is deleted ({left} left).", { n, who: target, left: notes.length }));
         }
         case "case": {
           const n = Math.trunc(Number(invocation.options.number));

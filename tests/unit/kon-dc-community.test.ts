@@ -16,6 +16,7 @@ import { rlsHost } from "../../.kitsuden/tests/unit/helpers/rls-host";
 import { statSvg } from "../../kons/kon-dc/dc.cards";
 import type { DcEngine } from "../../kons/kon-dc/dc.engine";
 import { reactionMode } from "../../kons/kon-dc/dc.extras";
+import { registerDcExtension } from "../../kons/kon-dc/dc.extensions";
 import { registerDcPolicy } from "../../kons/kon-dc/dc.policy";
 import { DiscordApiError, type DiscordRest, type DiscordSettings, type MemberRow } from "../../kons/kon-dc/dc.rest";
 import { createDcRouter } from "../../kons/kon-dc/dc.routes";
@@ -110,6 +111,9 @@ let engine: DcEngine;
 let clockOffsetMs = 0;
 let cardsOn = false;
 const drawn: string[] = [];
+/** Card pictures kept in memory; the "processor" turns anything into this JPEG. */
+const cardFiles = new Map<string, Buffer>();
+const CARD_JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 16, 0x4a, 0x46, 0x49, 0x46]);
 let request: ReturnType<typeof requestAs>;
 let app: { request: (u: string, i?: RequestInit) => Response | Promise<Response> };
 
@@ -224,6 +228,12 @@ beforeAll(async () => {
       scheduleTickMs: 0,
       renderPng: async () => (cardsOn ? async (svg: string) => (drawn.push(svg), new Uint8Array([0x89, 0x50, 0x4e, 0x47])) : null),
       fetchImage: async () => null,
+      processImage: async () => async () => CARD_JPEG,
+      cardStore: {
+        put: async (key, data) => void cardFiles.set(key, data),
+        get: async (key) => cardFiles.get(key) ?? null,
+        delete: async (key) => void cardFiles.delete(key),
+      },
       twitch: null,
       now: () => new Date(now()),
       onEngine: (e) => {
@@ -563,6 +573,62 @@ describe("kon-dc community: the welcome image card", () => {
     expect(drawn.at(-1)).toBe(statSvg({ title: "Welcome to the server!", value: "Beto", subtitle: "Member #1,204", user: { id: OTHER, name: "Beto", avatar: null } }, null));
     cardsOn = false;
     await disable("welcome");
+  });
+});
+
+describe("kon-dc community: the admin's welcome card picture", () => {
+  const path = `/guilds/${GUILD}/cards/welcome-picture`;
+  const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13]);
+  const form = (bytes: Uint8Array, type = "image/png") => {
+    const f = new FormData();
+    f.append("file", new File([bytes], "bg.png", { type }));
+    return f;
+  };
+
+  it("uploads, previews and removes it; free servers, bad files and outsiders are refused", async () => {
+    expect((await request("staff", "GET", path)).status).toBe(404);
+    // Free: the same refusal as /welcome-image, nothing kept.
+    let r = await request("staff", "PUT", path, form(PNG));
+    expect(r.status).toBe(409);
+    expect((await r.json()).error).toMatchObject({ code: "CONFLICT", message: "Custom background pictures need the Plus or Pro plan on this server." });
+    expect(cardFiles.size).toBe(0);
+
+    const remove = registerDcExtension({ name: "community-test-card-plan", cardImagesAllowed: (g) => g === GUILD }, () => undefined);
+    try {
+      // Checked by the bytes, not the name or type the browser gave.
+      r = await request("staff", "PUT", path, form(new Uint8Array(Buffer.from("MZ not a picture")), "image/png"));
+      expect(r.status).toBe(422);
+      expect((await request("staff", "PUT", path, new FormData())).status).toBe(422);
+      const big = new Uint8Array(1024 * 1024 + 1);
+      big.set(PNG);
+      expect((await request("staff", "PUT", path, form(big))).status).toBe(422);
+      expect((await request("staff", "PUT", path, form(new Uint8Array(1024 * 1024 + 128 * 1024)))).status).toBe(413);
+      expect(cardFiles.size).toBe(0);
+
+      // Only the team: a signed-in member without a role, or nobody, never uploads or reads it.
+      expect((await request("anon", "PUT", path, form(PNG))).status).toBe(401);
+      expect((await request("member", "PUT", path, form(PNG))).status).toBe(403);
+
+      r = await request("staff", "PUT", path, form(PNG));
+      expect(r.status).toBe(200);
+      expect(await r.json()).toEqual({ saved: true });
+      expect([...cardFiles.keys()]).toEqual([`private/kon-dc/cards/${GUILD}/welcome.jpg`]);
+      const got = await request("staff", "GET", path);
+      expect(got.status).toBe(200);
+      expect(got.headers.get("content-type")).toBe("image/jpeg");
+      expect(got.headers.get("cache-control")).toBe("private, no-store");
+      expect(new Uint8Array(await got.arrayBuffer())).toEqual(CARD_JPEG);
+      expect((await request("member", "GET", path)).status).toBe(403);
+      // An unknown server is a 404, never a picture of another one.
+      expect((await request("staff", "PUT", `/guilds/181818181818181818/cards/welcome-picture`, form(PNG))).status).toBe(404);
+
+      expect((await request("staff", "DELETE", path)).status).toBe(204);
+      expect(cardFiles.size).toBe(0);
+      expect((await request("staff", "GET", path)).status).toBe(404);
+      expect((await request("staff", "DELETE", path)).status).toBe(204);
+    } finally {
+      remove();
+    }
   });
 });
 

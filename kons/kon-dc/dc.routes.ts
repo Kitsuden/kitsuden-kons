@@ -62,6 +62,7 @@ import { AppError, defineOperation, isUuid, operationsRouter, type AnyOperation 
 import type { KonContext } from "@kitsuden/shared";
 import { and, asc, desc, eq, isNull } from "drizzle-orm";
 import type { Hono } from "hono";
+import { bodyLimit } from "hono/body-limit";
 import { z } from "@kitsuden/engine/zod";
 
 import {
@@ -78,6 +79,7 @@ import {
 } from "./dc.contract";
 import { createDcEngine, dcEngineOf, type DcDb, type DcEngineOptions } from "./dc.engine";
 import { blueprintModuleId } from "./dc.modules";
+import { MAX_CARD_IMAGE_BYTES } from "./dc.cards";
 // The built-in modules register themselves when imported.
 import "./dc.community";
 import "./dc.extras";
@@ -165,6 +167,13 @@ const BOT_PERMISSIONS = String(
 // ── Schemas: those of the route, the OpenAPI and the MCP tool ─────────────────
 
 const GuildParam = z.object({ guildId: Snowflake.describe("Discord server id") });
+/** The admin's upload of the welcome card's picture: one file, checked again by its bytes. */
+const CardPictureUpload = z.object({
+  file: z.unknown().describe("The picture, in the multipart field `file`: PNG, JPEG or WebP, 1 MB at most"),
+});
+/** The body a multipart upload may have: the 1 MB picture and the form around it. */
+const CARD_UPLOAD_BODY_MAX = MAX_CARD_IMAGE_BYTES + 64 * 1024;
+
 const GuildModuleParam = GuildParam.extend({
   moduleId: z.string().min(1).max(60).describe("Module id: a built-in one (see GET /modules: welcome, economy, leveling, giveaways, role-menus, moderation…) or `blueprint-<uuid>`"),
 });
@@ -778,6 +787,87 @@ export function dcOperations(ctx: KonContext, options: DcEngineOptions = {}): An
         engine.configure(params.guildId, module.id, body.enabled, config);
         engine.emit(DC_EVENTS.moduleSwitched, { guildId: params.guildId, moduleId: module.id, enabled: body.enabled });
         return { moduleId: module.id, enabled: body.enabled, config };
+      },
+    }),
+
+    defineOperation({
+      id: "get-welcome-card-picture",
+      method: "GET",
+      route: "/guilds/:guildId/cards/welcome-picture",
+      summary: "The welcome card's picture",
+      description:
+        "The picture the staff uploaded for the welcome card (here or with /welcome-image), as the JPEG it was stored as, already cut to the card's 720 × 240. 404 when there is none.",
+      access: "session",
+      permission: team("view"),
+      input: { params: GuildParam },
+      output: { type: "image/jpeg" },
+      errors: ["KITSUDEN_E_NOT_FOUND"],
+      mcp: { exclude: "Returns an image file for the admin's preview, not data for an agent" },
+      handle: async ({ params }, { c }) => {
+        await guildOr404(params.guildId);
+        const bytes = await engine.cardKitFor(params.guildId).readImage({ card: "welcome" });
+        if (!bytes) throw AppError.notFound("This server has no welcome card picture");
+        c.header("content-type", "image/jpeg");
+        c.header("cache-control", "private, no-store");
+        c.header("x-content-type-options", "nosniff");
+        return c.body(bytes as Uint8Array<ArrayBuffer>);
+      },
+    }),
+
+    defineOperation({
+      id: "set-welcome-card-picture",
+      method: "PUT",
+      route: "/guilds/:guildId/cards/welcome-picture",
+      summary: "Upload the welcome card's picture",
+      description:
+        "Multipart, field `file`: a PNG, JPEG or WebP picture of 1 MB at most, the same as /welcome-image in Discord. It is checked by its bytes, cut to the card's 720 × 240 and stored as JPEG in private storage, replacing the one before. The card draws it while the welcome module's `card` and `cardImage` settings are on. 409 when the server's plan has no custom pictures (Plus and Pro) or this installation cannot keep pictures (no sharp or no storage); 422 when the file is not such a picture or is too big.",
+      access: "session",
+      permission: team("update"),
+      before: [bodyLimit({ maxSize: CARD_UPLOAD_BODY_MAX, onError: (c) => c.json({ error: "Payload Too Large", maxBytes: MAX_CARD_IMAGE_BYTES }, 413) })],
+      input: { params: GuildParam, body: CardPictureUpload, format: "multipart" },
+      output: { schema: z.object({ saved: z.literal(true) }) },
+      errors: ["KITSUDEN_E_NOT_FOUND", "KITSUDEN_E_CONFLICT", "KITSUDEN_E_VALIDATION", "KITSUDEN_E_PAYLOAD_TOO_LARGE"],
+      mcp: { exclude: "multipart file upload: MCP tool arguments are JSON, not files" },
+      handle: async ({ params, body }) => {
+        await guildOr404(params.guildId);
+        const raw = (body as { file?: unknown }).file;
+        const file = Array.isArray(raw) ? raw[0] : raw;
+        if (!file || typeof file !== "object" || typeof (file as File).arrayBuffer !== "function") {
+          throw AppError.validation("No picture provided (multipart field `file`)");
+        }
+        if ((file as File).size > MAX_CARD_IMAGE_BYTES) throw AppError.validation("That picture is over 1 MB.");
+        const saved = await engine.cardKitFor(params.guildId).saveImageBytes({ card: "welcome" }, new Uint8Array(await (file as File).arrayBuffer()));
+        if ("refused" in saved) {
+          switch (saved.refused) {
+            case "plan":
+              throw AppError.conflict("Custom background pictures need the Plus or Pro plan on this server.");
+            case "unavailable":
+              throw AppError.conflict("This installation cannot keep card pictures (sharp or storage is missing).");
+            case "size":
+              throw AppError.validation("That picture is over 1 MB.");
+            default:
+              throw AppError.validation("That file is not a PNG, JPEG or WebP picture.");
+          }
+        }
+        return { saved: true as const };
+      },
+    }),
+
+    defineOperation({
+      id: "remove-welcome-card-picture",
+      method: "DELETE",
+      route: "/guilds/:guildId/cards/welcome-picture",
+      summary: "Remove the welcome card's picture",
+      description: "Forgets the welcome card's picture; the card goes back to its gallery background or colour. 204 also when there was none.",
+      access: "session",
+      permission: team("update"),
+      input: { params: GuildParam },
+      output: { status: 204 },
+      errors: ["KITSUDEN_E_NOT_FOUND"],
+      handle: async ({ params }) => {
+        await guildOr404(params.guildId);
+        await engine.cardKitFor(params.guildId).removeImage({ card: "welcome" });
+        return null;
       },
     }),
 

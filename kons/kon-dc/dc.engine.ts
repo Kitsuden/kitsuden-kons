@@ -2416,6 +2416,22 @@ export function createDcEngine(ctx: KonContext, options: DcEngineOptions = {}) {
    * A runtime for one module switched on in a server, acting for `user` (the member page reads and
    * buys with it). Null when the module is off there.
    */
+  /**
+   * A server's card kit outside any module: the admin's upload of a card picture works before the
+   * welcome module is switched on. The same plan, storage and image checks as `rt.cards`.
+   */
+  function cardKitFor(guildId: string) {
+    return createCardKit({
+      guildId,
+      rest: restOf(guildId),
+      render: renderPng,
+      fetchImage: options.fetchImage,
+      fetchAttachment: options.fetchAttachment,
+      processImage,
+      store: cardStore,
+    });
+  }
+
   async function runtimeOf(guildId: string, moduleId: string, user: { id: string; name: string; avatar?: string | null } | null, locale: string | null = null) {
     const active = (await activeModules(guildId)).find((a) => a.module.id === moduleId);
     if (!active) return null;
@@ -2477,6 +2493,7 @@ export function createDcEngine(ctx: KonContext, options: DcEngineOptions = {}) {
     onKonEvent,
     configure,
     runtimeOf,
+    cardKitFor,
     asSystem,
     isPremium,
     planRefusal,

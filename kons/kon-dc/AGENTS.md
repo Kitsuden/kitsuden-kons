@@ -51,9 +51,12 @@ holds no WebSocket.
   of the rank and welcome cards (a gallery of 12 SVG backgrounds, colours, panel opacity, avatar
   shape, a picture). Pictures: Discord CDN attachments only, 1 MB, checked by their bytes,
   re-encoded by sharp, stored with `ctx.storage` under `private/kon-dc/cards/`, drawn only while the
-  extension hook `cardImagesAllowed` says yes (kon-dc-ee: Plus and Pro).
+  extension hook `cardImagesAllowed` says yes (kon-dc-ee: Plus and Pro). The admin uploads the
+  welcome picture through `/guilds/:guildId/cards/welcome-picture` (`engine.cardKitFor`,
+  `saveImageBytes`): the same plan, size, byte and re-encoding checks as `/welcome-image`.
 - `dc.i18n.ts`, `dc.i18n.texts.ts` — the bot's own texts in the member's language: modules write
   `rt.t("English {var}", { var })`, the English is the key, the dictionary has Spanish and Portuguese.
+  Command descriptions and fixed choice names get Discord's localizations from the same keys.
 - `dc.member.ts`, `member/` — the member page (HTML + script served by this kon), its Discord login
   (OAuth2 `identify`, signed state and session cookies) and its data.
 - `dc.extensions.ts` — the public extension API (AI per server and metering, branded bots and

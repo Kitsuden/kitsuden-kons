@@ -42,6 +42,7 @@
   import Economy from "./server/Economy.svelte";
   import Plan from "./server/Plan.svelte";
   import Schedules from "./server/Schedules.svelte";
+  import WelcomePicture from "./server/WelcomePicture.svelte";
   import { unsaved } from "../ui/unsaved.svelte";
 
   const api = useApi();
@@ -413,6 +414,8 @@
         <Textarea bind:value={jsonText} rows={12} mono spellcheck="false" />
       </Field>
     {/if}
+    <!-- Its own picture is a file, not a setting: uploaded on its own route (Plus and Pro). -->
+    {#if editing.id === "welcome"}<WelcomePicture {guildId} />{/if}
   {/if}
   </div>
   {#snippet footer()}
