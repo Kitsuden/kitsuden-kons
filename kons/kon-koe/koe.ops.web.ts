@@ -207,7 +207,8 @@ export const webOperations: OperationsModule = (app) => {
       id: "koe-webchat-widget",
       summary: "Embeddable web chat (JavaScript)",
       description:
-        'A self-contained script: `<script src=".../api/koe/public/webchat/widget.js" data-key="<web chat key>" crossorigin="anonymous" defer></script>` adds a chat button to a page. The site must be one the API allows (CORS) and, if the channel lists sites, one of them.',
+        // No `<script>` tag in the text: the contract rules (Spectral) refuse one in a description.
+        "A self-contained script that adds a chat button to a page: load this URL in a script element with `data-key` set to the web chat's key, `crossorigin=\"anonymous\"` and `defer`. The site must be one the API allows (CORS) and, if the channel lists sites, one of them.",
       access: "public",
       output: { type: "application/javascript" },
       mcp: { exclude: "JavaScript asset for web pages, not data" },

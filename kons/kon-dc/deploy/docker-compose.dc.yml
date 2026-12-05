@@ -45,8 +45,10 @@ services:
     environment:
       - DISCORD_BOT_TOKEN=${DISCORD_BOT_TOKEN:?set DISCORD_BOT_TOKEN}
       - KITSUDEN_API_URL=http://kitsuden_api:3000
-      # An agent key with ONLY kon:dc:gateway-config and kon:dc:ingest-gateway-events.
+      # An agent key with ONLY kon:dc:gateway-config, kon:dc:ingest-gateway-events,
+      # kon:dc:report-gateway-state and, for branded bots (kon-dc-ee), kon:dc-ee:gateway-bots.
       - KITSUDEN_API_TOKEN=${DISCORD_GATEWAY_AGENT_KEY:?set DISCORD_GATEWAY_AGENT_KEY}
+      - BRANDED_BOTS=${DISCORD_BRANDED_BOTS:-}
       - DISCORD_SHARD_COUNT=${DISCORD_SHARD_COUNT:-0}
       - DISCORD_SHARD_IDS=${DISCORD_SHARD_IDS:-}
       - CONFIG_POLL_SECONDS=${DISCORD_CONFIG_POLL_SECONDS:-60}

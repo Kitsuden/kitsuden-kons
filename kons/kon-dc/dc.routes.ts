@@ -24,6 +24,7 @@
  *   GET    /api/dc/guilds/:guildId/panels               live panels in a server
  *   POST   /api/dc/guilds/:guildId/panels               post one
  *   POST   /api/dc/guilds/:guildId/panels/refresh       redraw them now
+ *   DELETE /api/dc/guilds/:guildId/panels/:messageId    take one down (deletes its message)
  *   GET    /api/dc/overview                             totals and the last 30 days (dc.manage.ts)
  *   GET    /api/dc/guilds/:guildId/economy              a currency's ranking
  *   PUT    /api/dc/guilds/:guildId/economy/:userId      give, take or set a balance
@@ -33,6 +34,15 @@
  *   GET    /api/dc/guilds/:guildId/schedules            work queued for later
  *   DELETE /api/dc/guilds/:guildId/schedules/:id        cancel one
  *
+ *   Watchtower (dc.health.ts)
+ *   GET    /api/dc/gateway/state                        the live gateway connection
+ *   GET    /api/dc/guilds/:guildId/problems             the error log, each with its cause
+ *   POST   /api/dc/guilds/:guildId/problems/:id/resolve mark one fixed
+ *   GET    /api/dc/guilds/:guildId/permissions          the last permission check
+ *   POST   /api/dc/guilds/:guildId/permissions/check    check again now
+ *   GET    /api/dc/guilds/:guildId/feeds                each feed's state
+ *   GET    /api/dc/guilds/:guildId/watchtower           all of it, for KTG Bot's page
+ *
  *   Public, no data
  *   GET    /api/dc/blueprints/schema                    the blueprint format as JSON Schema
  *   GET    /api/dc/contract                             the gateway wire format as JSON Schema
@@ -41,6 +51,7 @@
  *   POST   /api/dc/interactions                         slash commands (signed by Discord)
  *   GET    /api/dc/gateway/config                       intents and events for the worker
  *   POST   /api/dc/gateway/events                       events from the worker
+ *   POST   /api/dc/gateway/state                        the worker's connection, every 30 s
  *
  * Rules for handlers (they run inside the request's RLS transaction): queries in series; calls to
  * Discord or a model go outside it (the engine's `background`); `asSystem` only after the route has
@@ -51,6 +62,7 @@ import { AppError, defineOperation, isUuid, operationsRouter, type AnyOperation 
 import type { KonContext } from "@kitsuden/shared";
 import { and, asc, desc, eq, isNull } from "drizzle-orm";
 import type { Hono } from "hono";
+import { bodyLimit } from "hono/body-limit";
 import { z } from "@kitsuden/engine/zod";
 
 import {
@@ -67,15 +79,18 @@ import {
 } from "./dc.contract";
 import { createDcEngine, dcEngineOf, type DcDb, type DcEngineOptions } from "./dc.engine";
 import { blueprintModuleId } from "./dc.modules";
+import { MAX_CARD_IMAGE_BYTES } from "./dc.cards";
 // The built-in modules register themselves when imported.
 import "./dc.community";
 import "./dc.extras";
+import "./dc.counters";
 import "./dc.feeds";
 import "./dc.items";
 import "./dc.moderation";
 import "./dc.profile";
 import "./dc.security";
 import "./dc.starboard";
+import "./dc.search";
 import "./dc.stats";
 import "./dc.tags";
 import "./dc.utilities";
@@ -86,13 +101,20 @@ import "./dc.games";
 import "./dc.pets";
 import "./dc.housing";
 import "./dc.achievements";
+import "./dc.filters";
+import "./dc.info";
+import { FEED_REFRESH_MINUTES, eventsFeed, setEventsFeedSiteUrl } from "./dc.events";
+import "./dc.quests";
 import "./dc.counting";
+import "./dc.permissions";
 import { RESOURCE, registerDcPolicy } from "./dc.policy";
 import { discordSettings, verifyInteraction } from "./dc.rest";
 import { BLUEPRINT_STATUSES, ITEM_KINDS, ITEM_RARITIES, dcBlueprints, dcGuildModules, dcGuildPlans, dcGuilds, dcItems, dcPanels } from "./dc.schema";
 import { blueprintGuide, extractJson, stepCatalog } from "./dc.catalog";
-import { extensionTemplates, publicKeysOf, reportStaffAction, runAi, type AiRunner, type StaffAction } from "./dc.extensions";
+import { AssistantAnswer, AssistantChange, AssistantQuestion, AssistantTurn, assistantGuide, assistantMessage, checkChanges } from "./dc.assistant";
+import { brandedKeyOwnsInteraction, extensionTemplates, publicKeysOf, reportStaffAction, runAi, type AiRunner, type StaffAction } from "./dc.extensions";
 import { purchaseItem } from "./dc.items";
+import { healthOperations } from "./dc.health";
 import { manageOperations } from "./dc.manage";
 import {
   PAGE_CSP,
@@ -111,6 +133,9 @@ import {
   type OAuthExchange,
 } from "./dc.member";
 import { TEMPLATES, buildTemplate } from "./dc.templates";
+
+/** Most server modules one import may carry (the schema allows 1000 servers × 200). */
+const MAX_IMPORT_MODULES = 2000;
 
 registerDcPolicy();
 
@@ -142,10 +167,54 @@ const BOT_PERMISSIONS = String(
 // ── Schemas: those of the route, the OpenAPI and the MCP tool ─────────────────
 
 const GuildParam = z.object({ guildId: Snowflake.describe("Discord server id") });
+/** The admin's upload of the welcome card's picture: one file, checked again by its bytes. */
+const CardPictureUpload = z.object({
+  file: z.unknown().describe("The picture, in the multipart field `file`: PNG, JPEG or WebP, 1 MB at most"),
+});
+/** The body a multipart upload may have: the 1 MB picture and the form around it. */
+const CARD_UPLOAD_BODY_MAX = MAX_CARD_IMAGE_BYTES + 64 * 1024;
+
 const GuildModuleParam = GuildParam.extend({
   moduleId: z.string().min(1).max(60).describe("Module id: a built-in one (see GET /modules: welcome, economy, leveling, giveaways, role-menus, moderation…) or `blueprint-<uuid>`"),
 });
 const BlueprintParam = z.object({ id: z.string().describe("Blueprint id (uuid; anything else is a 404)") });
+const Fresh = z.object({ fresh: z.enum(["1", "true"]).optional().describe("Ask Discord again instead of the copy kept for a minute") });
+const GuildChannel = z.object({
+  id: z.string(),
+  name: z.string(),
+  kind: z.enum(["text", "voice", "category", "announcement", "stage", "forum", "media", "other"]),
+  parentId: z.string().nullable().describe("The category it sits in"),
+  position: z.number().int(),
+});
+const GuildRole = z.object({
+  id: z.string(),
+  name: z.string(),
+  color: z.string().nullable().describe("`#rrggbb`, or null for a role with no colour"),
+  position: z.number().int(),
+  managed: z.boolean().describe("Belongs to an integration or a bot: it cannot be given by hand"),
+});
+
+const GuildEmojiOut = z.object({
+  id: z.string(),
+  name: z.string(),
+  animated: z.boolean(),
+  available: z.boolean().describe("False when the server lost the boosts the emoji needs"),
+});
+const EmojiIn = z
+  .object({
+    name: z.string().regex(/^[A-Za-z0-9_]{2,32}$/, "2 to 32 letters, digits or _"),
+    image: z
+      .string()
+      .max(360_000)
+      .regex(/^data:image\/(png|jpeg|gif|webp);base64,[A-Za-z0-9+/]+=*$/, "A png, jpeg, gif or webp data URI")
+      .refine((v) => Buffer.byteLength(v.slice(v.indexOf(",") + 1), "base64") <= 256 * 1024, { message: "256 KB at most" })
+      .optional(),
+    fromEmojiId: Snowflake.optional().describe("Copy this emoji (another server's) instead of sending an image"),
+    animated: z.boolean().optional().describe("With fromEmojiId: the emoji is animated (a gif)"),
+  })
+  .strict()
+  .refine((e) => !!e.image !== !!e.fromEmojiId, { message: "Send an image or fromEmojiId, one of the two" });
+
 /** An optional page: without `limit` a list answers every row, as it always did. */
 const OptionalPage = z.object({
   limit: z.coerce.number().int().min(1).max(500).optional().describe("Rows per page (1-500). Without it, every row."),
@@ -304,6 +373,8 @@ export function dcOperations(ctx: KonContext, options: DcEngineOptions = {}): An
   const engine = Object.keys(options).length === 0 ? dcEngineOf(ctx) : createDcEngine(ctx, options);
   const asSystem = <T>(fn: () => Promise<T>): Promise<T> => (ctx.db.asSystem ? ctx.db.asSystem(fn) : fn());
   const team = (action: "view" | "create" | "update" | "delete") => ({ policy: { resource: RESOURCE, action } });
+  // `/events-feed` shows the calendar feed's full address with the installation's public URL.
+  setEventsFeedSiteUrl(ctx.config?.siteUrl);
 
   /** The member page's routes: the page, the Discord login, a server's data, buying. */
   function memberOperations(): AnyOperation[] {
@@ -494,7 +565,62 @@ export function dcOperations(ctx: KonContext, options: DcEngineOptions = {}): An
           return { ok: result.ok, message: result.message };
         },
       }),
+
+      defineOperation({
+        id: "events-feed",
+        method: "GET",
+        route: "/guilds/:guildId/events.ics",
+        summary: "A server's events as a calendar feed (ICS)",
+        description:
+          "One VCALENDAR with the server's upcoming events and those ended or cancelled in the last week, for Google Calendar's \"From URL\" and other calendar apps. The `key` is the server's feed key (`/events-feed` in Discord shows the address; `regenerate` replaces it). 404 when the events module is off or the key is wrong.",
+        access: "public",
+        input: { params: GuildParam, query: z.object({ key: z.string().max(200).optional() }) },
+        output: { type: "text/calendar" },
+        errors: ["KITSUDEN_E_NOT_FOUND"],
+        mcp: { exclude: "A calendar feed for calendar apps, opened with a secret key in its URL, not for agents" },
+        handle: async ({ params, query }, { c }) => {
+          const ics = await engine.asSystem(async () => {
+            const found = await engine.runtimeOf(params.guildId, "events", null);
+            return found ? eventsFeed(found.rt, found.guildName, query.key) : null;
+          });
+          c.header("cache-control", "private, no-store");
+          if (!ics) return c.text("Not found", 404);
+          c.header("content-type", "text/calendar; charset=utf-8");
+          c.header("cache-control", `private, max-age=${FEED_REFRESH_MINUTES * 60}`);
+          c.header("x-content-type-options", "nosniff");
+          c.header("referrer-policy", "no-referrer");
+          return c.body(ics);
+        },
+      }),
     ];
+  }
+
+  /** The agent that writes for the builder: the one named, or DISCORD_BUILDER_AGENT_ID. */
+  function builderAgent(named: string | undefined): string {
+    if (!ctx.agents) throw AppError.conflict("This installation has no agents: set one up in the core first");
+    const id = named ?? (options.settings?.() ?? discordSettings()).builderAgentId;
+    if (!id) throw AppError.conflict("Name an agent (agentId) or set DISCORD_BUILDER_AGENT_ID in the API");
+    return id;
+  }
+
+  /**
+   * The core's agents for the builder. The core throws a plain Error for an unknown or switched-off
+   * agent: that is the caller's mistake (404 / 409), not a 500.
+   */
+  function builderRunner(agentId: string): AiRunner {
+    const core = ctx.agents as unknown as AiRunner;
+    return {
+      run: async (request) => {
+        try {
+          return await core.run(request);
+        } catch (err) {
+          const message = err instanceof Error ? err.message : "";
+          if (message.startsWith("Agent not found")) throw AppError.notFound(`No agent "${agentId}"`);
+          if (message.startsWith("Agent is inactive")) throw AppError.conflict(`The agent "${agentId}" is switched off`);
+          throw err;
+        }
+      },
+    };
   }
 
   async function guildOr404(guildId: string) {
@@ -519,7 +645,7 @@ export function dcOperations(ctx: KonContext, options: DcEngineOptions = {}): An
 
   // Writes made by the team (not Discord's interactions, the worker, the member page or checks that save
   // nothing) are told to the extensions once they succeed: an Enterprise audit log hangs here.
-  const NOT_STAFF = new Set(["receive-interaction", "ingest-gateway-events", "validate-blueprint", "generate-blueprint"]);
+  const NOT_STAFF = new Set(["receive-interaction", "ingest-gateway-events", "validate-blueprint", "generate-blueprint", "propose-guild-changes"]);
   const reported = (op: AnyOperation): AnyOperation => {
     if (op.method === "GET" || NOT_STAFF.has(op.id) || op.id.startsWith("member-")) return op;
     const handle: AnyOperation["handle"] = async (input, h) => {
@@ -530,7 +656,8 @@ export function dcOperations(ctx: KonContext, options: DcEngineOptions = {}): An
           kind: op.id,
           guildId: typeof params.guildId === "string" ? params.guildId : null,
           actor: actorOf(h.user),
-          detail: { params, body: input.body ?? null },
+          // An emoji's image is up to 256 KB of base64: the log keeps the rest of the request.
+          detail: { params, body: op.id === "add-guild-emoji" && input.body ? { ...(input.body as object), image: "(image)" } : (input.body ?? null) },
         },
         (m) => ctx.logger.warn(`Discord: ${m}`)
       );
@@ -664,6 +791,87 @@ export function dcOperations(ctx: KonContext, options: DcEngineOptions = {}): An
     }),
 
     defineOperation({
+      id: "get-welcome-card-picture",
+      method: "GET",
+      route: "/guilds/:guildId/cards/welcome-picture",
+      summary: "The welcome card's picture",
+      description:
+        "The picture the staff uploaded for the welcome card (here or with /welcome-image), as the JPEG it was stored as, already cut to the card's 720 × 240. 404 when there is none.",
+      access: "session",
+      permission: team("view"),
+      input: { params: GuildParam },
+      output: { type: "image/jpeg" },
+      errors: ["KITSUDEN_E_NOT_FOUND"],
+      mcp: { exclude: "Returns an image file for the admin's preview, not data for an agent" },
+      handle: async ({ params }, { c }) => {
+        await guildOr404(params.guildId);
+        const bytes = await engine.cardKitFor(params.guildId).readImage({ card: "welcome" });
+        if (!bytes) throw AppError.notFound("This server has no welcome card picture");
+        c.header("content-type", "image/jpeg");
+        c.header("cache-control", "private, no-store");
+        c.header("x-content-type-options", "nosniff");
+        return c.body(bytes as Uint8Array<ArrayBuffer>);
+      },
+    }),
+
+    defineOperation({
+      id: "set-welcome-card-picture",
+      method: "PUT",
+      route: "/guilds/:guildId/cards/welcome-picture",
+      summary: "Upload the welcome card's picture",
+      description:
+        "Multipart, field `file`: a PNG, JPEG or WebP picture of 1 MB at most, the same as /welcome-image in Discord. It is checked by its bytes, cut to the card's 720 × 240 and stored as JPEG in private storage, replacing the one before. The card draws it while the welcome module's `card` and `cardImage` settings are on. 409 when the server's plan has no custom pictures (Plus and Pro) or this installation cannot keep pictures (no sharp or no storage); 422 when the file is not such a picture or is too big.",
+      access: "session",
+      permission: team("update"),
+      before: [bodyLimit({ maxSize: CARD_UPLOAD_BODY_MAX, onError: (c) => c.json({ error: "Payload Too Large", maxBytes: MAX_CARD_IMAGE_BYTES }, 413) })],
+      input: { params: GuildParam, body: CardPictureUpload, format: "multipart" },
+      output: { schema: z.object({ saved: z.literal(true) }) },
+      errors: ["KITSUDEN_E_NOT_FOUND", "KITSUDEN_E_CONFLICT", "KITSUDEN_E_VALIDATION", "KITSUDEN_E_PAYLOAD_TOO_LARGE"],
+      mcp: { exclude: "multipart file upload: MCP tool arguments are JSON, not files" },
+      handle: async ({ params, body }) => {
+        await guildOr404(params.guildId);
+        const raw = (body as { file?: unknown }).file;
+        const file = Array.isArray(raw) ? raw[0] : raw;
+        if (!file || typeof file !== "object" || typeof (file as File).arrayBuffer !== "function") {
+          throw AppError.validation("No picture provided (multipart field `file`)");
+        }
+        if ((file as File).size > MAX_CARD_IMAGE_BYTES) throw AppError.validation("That picture is over 1 MB.");
+        const saved = await engine.cardKitFor(params.guildId).saveImageBytes({ card: "welcome" }, new Uint8Array(await (file as File).arrayBuffer()));
+        if ("refused" in saved) {
+          switch (saved.refused) {
+            case "plan":
+              throw AppError.conflict("Custom background pictures need the Plus or Pro plan on this server.");
+            case "unavailable":
+              throw AppError.conflict("This installation cannot keep card pictures (sharp or storage is missing).");
+            case "size":
+              throw AppError.validation("That picture is over 1 MB.");
+            default:
+              throw AppError.validation("That file is not a PNG, JPEG or WebP picture.");
+          }
+        }
+        return { saved: true as const };
+      },
+    }),
+
+    defineOperation({
+      id: "remove-welcome-card-picture",
+      method: "DELETE",
+      route: "/guilds/:guildId/cards/welcome-picture",
+      summary: "Remove the welcome card's picture",
+      description: "Forgets the welcome card's picture; the card goes back to its gallery background or colour. 204 also when there was none.",
+      access: "session",
+      permission: team("update"),
+      input: { params: GuildParam },
+      output: { status: 204 },
+      errors: ["KITSUDEN_E_NOT_FOUND"],
+      handle: async ({ params }) => {
+        await guildOr404(params.guildId);
+        await engine.cardKitFor(params.guildId).removeImage({ card: "welcome" });
+        return null;
+      },
+    }),
+
+    defineOperation({
       id: "get-guild-plan",
       method: "GET",
       route: "/guilds/:guildId/plan",
@@ -748,6 +956,99 @@ export function dcOperations(ctx: KonContext, options: DcEngineOptions = {}): An
     }),
 
     defineOperation({
+      id: "list-guild-channels",
+      method: "GET",
+      route: "/guilds/:guildId/channels",
+      summary: "Channels of a Discord server",
+      description:
+        "The server's channels as Discord has them now, in Discord's order (each category followed by its channels), for the channel pickers of a panel. Read with the bot token and kept for a minute; `?fresh=1` asks Discord again. 409 without DISCORD_BOT_TOKEN.",
+      access: "session",
+      permission: team("view"),
+      unpaginated: "One server's channels, which Discord caps at 500 per server and returns in one call.",
+      input: { params: GuildParam, query: Fresh },
+      output: { schema: z.object({ docs: z.array(GuildChannel) }) },
+      errors: ["KITSUDEN_E_NOT_FOUND", "KITSUDEN_E_CONFLICT", "KITSUDEN_E_BAD_REQUEST"],
+      handle: async ({ params, query }) => {
+        await guildOr404(params.guildId);
+        return { docs: (await engine.guildDirectory(params.guildId, !!query.fresh)).channels };
+      },
+    }),
+
+    defineOperation({
+      id: "list-guild-roles",
+      method: "GET",
+      route: "/guilds/:guildId/roles",
+      summary: "Roles of a Discord server",
+      description:
+        "The server's roles from the highest down, without @everyone, for the role pickers of a panel. `managed` roles belong to an integration and cannot be given by hand. Kept for a minute; `?fresh=1` asks Discord again. 409 without DISCORD_BOT_TOKEN.",
+      access: "session",
+      permission: team("view"),
+      unpaginated: "One server's roles, which Discord caps at 250 per server and returns in one call.",
+      input: { params: GuildParam, query: Fresh },
+      output: { schema: z.object({ docs: z.array(GuildRole) }) },
+      errors: ["KITSUDEN_E_NOT_FOUND", "KITSUDEN_E_CONFLICT", "KITSUDEN_E_BAD_REQUEST"],
+      handle: async ({ params, query }) => {
+        await guildOr404(params.guildId);
+        return { docs: (await engine.guildDirectory(params.guildId, !!query.fresh)).roles };
+      },
+    }),
+
+    defineOperation({
+      id: "list-guild-emojis",
+      method: "GET",
+      route: "/guilds/:guildId/emojis",
+      summary: "Custom emojis of a Discord server",
+      description: "The server's custom emojis as Discord has them now. `available` is false when the server lost the boosts an emoji needs. 409 without DISCORD_BOT_TOKEN.",
+      access: "session",
+      permission: team("view"),
+      unpaginated: "One server's custom emojis, a few hundred at most by boost level, which Discord returns in one call.",
+      input: { params: GuildParam },
+      output: { schema: z.object({ docs: z.array(GuildEmojiOut) }) },
+      errors: ["KITSUDEN_E_NOT_FOUND", "KITSUDEN_E_CONFLICT", "KITSUDEN_E_BAD_REQUEST"],
+      handle: async ({ params }) => {
+        await guildOr404(params.guildId);
+        return { docs: await engine.listEmojis(params.guildId) };
+      },
+    }),
+
+    defineOperation({
+      id: "add-guild-emoji",
+      method: "POST",
+      route: "/guilds/:guildId/emojis",
+      summary: "Add a custom emoji to a Discord server",
+      description:
+        "Uploads an emoji from an image (a data URI: png, jpeg, gif or webp, 256 KB at most; 128×128 is what Discord shows) or copies another server's emoji by its id. The bot needs Manage Expressions. 409 without DISCORD_BOT_TOKEN; 400 when Discord refuses (no free slot, a bad name or image).",
+      access: "session",
+      permission: team("update"),
+      input: { params: GuildParam, body: EmojiIn },
+      output: { status: 201, schema: GuildEmojiOut },
+      errors: ["KITSUDEN_E_NOT_FOUND", "KITSUDEN_E_CONFLICT", "KITSUDEN_E_BAD_REQUEST", "KITSUDEN_E_VALIDATION"],
+      handle: async ({ params, body }, h) => {
+        await guildOr404(params.guildId);
+        return engine.addEmoji(params.guildId, body, actorOf(h.user).id ?? "staff");
+      },
+    }),
+
+    defineOperation({
+      id: "delete-guild-emoji",
+      method: "DELETE",
+      route: "/guilds/:guildId/emojis/:emojiId",
+      summary: "Delete a custom emoji from a Discord server",
+      description: "Deletes the emoji in Discord. Cannot be undone: messages that used it show its name instead.",
+      access: "session",
+      permission: team("delete"),
+      sensitive: true,
+      input: { params: GuildParam.extend({ emojiId: Snowflake.describe("Emoji id") }) },
+      output: { status: 204 },
+      errors: ["KITSUDEN_E_NOT_FOUND", "KITSUDEN_E_CONFLICT", "KITSUDEN_E_BAD_REQUEST"],
+      handle: async ({ params }, h) => {
+        await guildOr404(params.guildId);
+        await engine.removeEmoji(params.guildId, params.emojiId, actorOf(h.user).id ?? "staff");
+
+      },
+    }),
+
+    defineOperation({
       id: "sync-guild-commands",
       method: "POST",
       route: "/guilds/:guildId/commands/sync",
@@ -775,6 +1076,10 @@ export function dcOperations(ctx: KonContext, options: DcEngineOptions = {}): An
       forget: (guildId) => engine.forget(guildId),
       emit: (event, data) => engine.emit(event, data),
     }),
+
+    // ── Watchtower: the gateway, problems with their cause, permissions, feeds (dc.health.ts) ──
+
+    ...healthOperations({ db, team, now: () => options.now?.() ?? new Date(), guildOr404, engine, asSystem }),
 
     // ── The member page (public; a server is shown while its "member-page" module is on) ──
 
@@ -878,13 +1183,18 @@ export function dcOperations(ctx: KonContext, options: DcEngineOptions = {}): An
       route: "/blueprints/generate",
       summary: "Describe a bot, get a blueprint",
       description:
-        "Asks one of the core's agents (its model and key; never with tools) to write a blueprint from a description, checks it against the format, and asks once more with the problems when it does not fit. Nothing is saved: the answer is a definition to open in the editor (with the problems, if any are left). 409 when this installation has no agents.",
+        "Asks one of the core's agents (its model and key; never with tools) to write a blueprint from a description, checks it against the format, and asks once more with the problems when it does not fit. With `base`, the agent edits that definition as asked and answers with the whole new one, so an editor can show what changed. Nothing is saved: the answer is a definition to open in the editor (with the problems, if any are left). 409 when this installation has no agents.",
       access: "session",
       permission: team("create"),
       input: {
         body: z.object({
-          prompt: z.string().trim().min(10).max(2000).describe("What the bot should do, in your words"),
-          agentId: z.string().min(1).max(100).describe("A core agent identity: its model writes the blueprint"),
+          prompt: z.string().trim().min(3).max(2000).describe("What the bot should do (or, with `base`, what to change), in your words"),
+          agentId: z.string().min(1).max(100).optional().describe("A core agent identity: its model writes the blueprint (DISCORD_BUILDER_AGENT_ID when left out)"),
+          base: z
+            .record(z.string(), z.unknown())
+            .optional()
+            .refine((d) => d === undefined || JSON.stringify(d).length <= 60_000, "The blueprint to edit is too large (60,000 characters at most)")
+            .describe("A definition to edit: the agent changes it as asked and answers with the whole new definition"),
         }),
       },
       output: {
@@ -896,30 +1206,21 @@ export function dcOperations(ctx: KonContext, options: DcEngineOptions = {}): An
       },
       errors: ["KITSUDEN_E_CONFLICT", "KITSUDEN_E_NOT_FOUND"],
       handle: async ({ body }) => {
-        if (!ctx.agents) throw AppError.conflict("This installation has no agents: set one up in the core first");
-        const core = ctx.agents as unknown as AiRunner;
-        // The core throws a plain Error for an unknown or switched-off agent: that is the caller's mistake, not a 500.
-        const agents: AiRunner = {
-          run: async (request) => {
-            try {
-              return await core.run(request);
-            } catch (err) {
-              const message = err instanceof Error ? err.message : "";
-              if (message.startsWith("Agent not found")) throw AppError.notFound(`No agent "${body.agentId}"`);
-              if (message.startsWith("Agent is inactive")) throw AppError.conflict(`The agent "${body.agentId}" is switched off`);
-              throw err;
-            }
-          },
-        };
+        const agentId = builderAgent(body.agentId);
+        const agents = builderRunner(agentId);
         const guide = blueprintGuide();
-        let message = `Write a kon-dc blueprint for this bot:\n\n${body.prompt}`;
+        const base = body.base ? JSON.stringify(body.base, null, 2) : null;
+        const ask = base
+          ? `Change this kon-dc blueprint as asked. Keep everything that was not asked to change, and answer with the whole new definition.\n\n\u0060\u0060\u0060json\n${base}\n\u0060\u0060\u0060\n\nWhat to change: ${body.prompt}`
+          : `Write a kon-dc blueprint for this bot:\n\n${body.prompt}`;
+        let message = ask;
         let problems: Array<{ path: string; message: string }> = [];
         let last: Record<string, unknown> | null = null;
         for (let attempt = 1; attempt <= 2; attempt++) {
           // The model runs outside the request's transaction, like every slow call of this kon.
           // An extension may answer with a server's key or credits, or refuse (no credits left).
           const run = await engine.background(() =>
-            runAi({ guildId: null, userId: null, purpose: "builder", agentId: body.agentId }, agents, { message, allowedTools: [], context: guide })
+            runAi({ guildId: null, userId: null, purpose: "builder", agentId }, agents, { message, allowedTools: [], context: guide })
           );
           if ("refused" in run) throw AppError.conflict(run.refused);
           const candidate = extractJson(run.text);
@@ -935,9 +1236,78 @@ export function dcOperations(ctx: KonContext, options: DcEngineOptions = {}): An
             .slice(0, 20)
             .map((p) => `- ${p.path}: ${p.message}`)
             .join("\n");
-          message = `Your blueprint for this bot:\n${body.prompt.slice(0, 1000)}\n\nhas these problems:\n${list}\n\nAnswer again with the whole corrected definition in a json code block.`;
+          message = `${base ? ask : `Your blueprint for this bot:\n${body.prompt.slice(0, 1000)}`}\n\nYour answer has these problems:\n${list}\n\nAnswer again with the whole corrected definition in a json code block.`;
         }
         return { definition: last, problems, attempts: 2 };
+      },
+    }),
+
+    defineOperation({
+      id: "propose-guild-changes",
+      method: "POST",
+      route: "/guilds/:guildId/assistant",
+      summary: "Ask the server assistant for a proposal",
+      description:
+        "The person says what their server needs; one of the core's agents (its model and key; never with tools) answers with a reply, questions it needs answered first (a channel, a role, text or a choice), and proposed changes: modules to switch on or off with their settings, and custom commands to draft. Every module change is checked against that module's settings (merged onto the current ones) and comes back with its settings before and after, and the problems left, if any. Nothing is saved: the person approves each change and applies it with PUT /guilds/:guildId/modules/:moduleId or POST /blueprints/generate. 409 when this installation has no agents.",
+      access: "session",
+      permission: team("create"),
+      input: {
+        params: GuildParam,
+        body: z.object({
+          prompt: z.string().trim().min(2).max(2000).describe("What the server needs, in the person's words; channels as #name and roles as @name"),
+          agentId: z.string().min(1).max(100).optional().describe("A core agent identity: its model writes the proposal (DISCORD_BUILDER_AGENT_ID when left out)"),
+          history: z.array(AssistantTurn).max(20).optional().describe("The conversation so far, oldest first"),
+        }),
+      },
+      output: {
+        schema: z.object({
+          reply: z.string(),
+          questions: z.array(AssistantQuestion),
+          changes: z.array(AssistantChange),
+          attempts: z.number().int(),
+        }),
+      },
+      errors: ["KITSUDEN_E_NOT_FOUND", "KITSUDEN_E_CONFLICT"],
+      handle: async ({ params, body }) => {
+        const agentId = builderAgent(body.agentId);
+        await guildOr404(params.guildId);
+        const agents = builderRunner(agentId);
+        const modules = await engine.availableModules();
+        const rows = await db.select().from(dcGuildModules).where(eq(dcGuildModules.guildId, params.guildId));
+        // The channels and roles help the model use real ids; without a bot token it asks instead.
+        const directory = await engine.guildDirectory(params.guildId).catch(() => null);
+        const state = {
+          modules: rows.map((r) => ({ moduleId: r.moduleId, enabled: r.enabled, config: (r.config ?? {}) as Record<string, unknown> })),
+          channels: directory?.channels.filter((c) => c.kind !== "category") ?? null,
+          roles: directory?.roles.filter((r) => !r.managed) ?? null,
+        };
+        const guide = assistantGuide(modules, state);
+        let message = assistantMessage(body.prompt, body.history ?? []);
+        let lastText = "";
+        for (let attempt = 1; attempt <= 2; attempt++) {
+          const run = await engine.background(() =>
+            runAi({ guildId: params.guildId, userId: null, purpose: "builder", agentId }, agents, { message, allowedTools: [], context: guide })
+          );
+          if ("refused" in run) throw AppError.conflict(run.refused);
+          lastText = run.text;
+          const parsed = AssistantAnswer.safeParse(extractJson(run.text));
+          let problems: string[];
+          if (parsed.success) {
+            const changes = checkChanges(parsed.data, modules, state);
+            const left = changes.flatMap((c) => (c.kind === "module" ? c.problems.map((p) => `${c.moduleId}.${p.path}: ${p.message}`) : []));
+            if (!left.length || attempt === 2) return { reply: parsed.data.reply, questions: parsed.data.questions, changes, attempts: attempt };
+            problems = left;
+          } else {
+            problems = parsed.error.issues.map((i) => `${i.path.join(".") || "(answer)"}: ${i.message}`);
+          }
+          const list = problems
+            .slice(0, 20)
+            .map((p) => `- ${p}`)
+            .join("\n");
+          message = `${assistantMessage(body.prompt, body.history ?? [])}\n\nYour last answer has these problems:\n${list}\n\nAnswer again with the whole corrected JSON object in a json code block.`;
+        }
+        // Two answers that were not JSON: say so in the reply rather than fail.
+        return { reply: lastText.slice(0, 2000) || "The assistant did not answer.", questions: [], changes: [], attempts: 2 };
       },
     }),
 
@@ -1100,6 +1470,10 @@ export function dcOperations(ctx: KonContext, options: DcEngineOptions = {}): An
       input: { body: DcExport },
       output: { schema: ImportResult },
       handle: async ({ body }) => {
+        // The body is capped at 5 MB, not in work: a thousand servers of two hundred modules each is
+        // two hundred thousand writes behind one call.
+        const total = body.guilds.reduce((n, g) => n + g.modules.length, 0);
+        if (total > MAX_IMPORT_MODULES) throw AppError.validation(`An export may carry up to ${MAX_IMPORT_MODULES} server modules; this one has ${total}`);
         for (const b of body.blueprints) {
           const values = {
             name: b.name,
@@ -1129,12 +1503,19 @@ export function dcOperations(ctx: KonContext, options: DcEngineOptions = {}): An
               continue;
             }
             const config = parsed.data as Record<string, unknown>;
+            // The plan applies to an import as it does to the switch in the admin: a free server's
+            // blueprint cap and the premium modules are not a way round. The settings are kept, off.
+            let enabled = m.enabled;
+            if (enabled && (await engine.planRefusal(g.id, module.id))) {
+              enabled = false;
+              skipped.push(`${g.id}/${m.moduleId} (needs the premium plan: imported switched off)`);
+            }
             await db
               .insert(dcGuildModules)
-              .values({ guildId: g.id, moduleId: module.id, enabled: m.enabled, config })
+              .values({ guildId: g.id, moduleId: module.id, enabled, config })
               .onConflictDoUpdate({
                 target: [dcGuildModules.guildId, dcGuildModules.moduleId],
-                set: { enabled: m.enabled, config, updatedAt: new Date() },
+                set: { enabled, config, updatedAt: new Date() },
               });
             modules++;
           }
@@ -1163,6 +1544,7 @@ export function dcOperations(ctx: KonContext, options: DcEngineOptions = {}): An
             applicationId: z.boolean(),
             botToken: z.boolean(),
             kitsudenApi: z.boolean().describe("DISCORD_KITSUDEN_API_URL and _TOKEN: blueprints can call other kons"),
+            builderAgent: z.boolean().describe("The core has agents and DISCORD_BUILDER_AGENT_ID names one: describe-your-bot and the assistant work without naming an agent"),
           }),
           interactionsUrl: z.string(),
           inviteUrl: z.string().nullable(),
@@ -1178,6 +1560,7 @@ export function dcOperations(ctx: KonContext, options: DcEngineOptions = {}): An
             applicationId: !!s.applicationId,
             botToken: !!s.botToken,
             kitsudenApi: !!(s.kitsudenApiUrl && s.kitsudenApiToken),
+            builderAgent: !!(ctx.agents && s.builderAgentId),
           },
           interactionsUrl: `${trimSlashes(ctx.config?.siteUrl ?? "")}/api/dc/interactions`,
           inviteUrl: s.applicationId
@@ -1336,6 +1719,25 @@ export function dcOperations(ctx: KonContext, options: DcEngineOptions = {}): An
     }),
 
     defineOperation({
+      id: "delete-panel",
+      method: "DELETE",
+      route: "/guilds/:guildId/panels/:messageId",
+      summary: "Take a live panel down",
+      description:
+        "Deletes the panel's message in Discord and stops keeping it up to date. A message already deleted in Discord, or in a channel the bot lost, is only forgotten.",
+      access: "session",
+      permission: team("update"),
+      input: { params: GuildParam.extend({ messageId: Snowflake.describe("The panel's message id") }) },
+      output: { status: 204 },
+      errors: ["KITSUDEN_E_NOT_FOUND", "KITSUDEN_E_BAD_REQUEST"],
+      handle: async ({ params }) => {
+        await guildOr404(params.guildId);
+        await engine.removePanel(params.guildId, params.messageId);
+        return null;
+      },
+    }),
+
+    defineOperation({
       id: "refresh-panels",
       method: "POST",
       route: "/guilds/:guildId/panels/refresh",
@@ -1389,20 +1791,27 @@ export function dcOperations(ctx: KonContext, options: DcEngineOptions = {}): An
         }
         const raw = await c.req.text();
         if (raw.length > MAX_INTERACTION_BYTES) return c.json({ error: "Payload too large" }, 413);
-        // The installation's bot, or a branded bot an extension knows: any of their keys may sign.
-        let valid = false;
+        // The installation's bot, or a branded bot an extension knows. Which key signed matters: the
+        // engine takes guild_id, member.permissions and member.roles from the body, so a branded
+        // application's key (its owner holds the private half) must only speak for ITS OWN server.
+        let signedBy: string | null = null;
         for (const key of keys) {
           if (await verifyInteraction(key, c.req.header("x-signature-ed25519"), c.req.header("x-signature-timestamp"), raw)) {
-            valid = true;
+            signedBy = key;
             break;
           }
         }
-        if (!valid) return c.json({ error: "Invalid request signature" }, 401);
+        if (!signedBy) return c.json({ error: "Invalid request signature" }, 401);
         let body: unknown;
         try {
           body = JSON.parse(raw);
         } catch {
           return c.json({ error: "Invalid JSON" }, 400);
+        }
+        // A PING (Discord checking the endpoint) names no server and only answers PONG.
+        const ping = !!body && typeof body === "object" && (body as { type?: unknown }).type === 1;
+        if (signedBy !== settings.publicKey && !ping && !brandedKeyOwnsInteraction(signedBy, body)) {
+          return c.json({ error: "Invalid request signature" }, 401);
         }
         // Authenticated by the signature: from here the kon reads its settings as the system.
         return c.json(await engine.interaction(body));
@@ -1415,12 +1824,13 @@ export function dcOperations(ctx: KonContext, options: DcEngineOptions = {}): An
       route: "/gateway/config",
       summary: "Gateway worker configuration",
       description:
-        "The intents to identify with and the event types to forward: the union of what the modules switched on in any server need. The worker polls it and re-identifies when `revision` changes. For the worker's key (`kon:dc:gateway-config`) or an admin.",
+        "The intents to identify with and the event types to forward: the union of what the modules switched on in any server need, or with `guild` in one server (a branded bot's session). The worker polls it and re-identifies when `revision` changes. For the worker's key (`kon:dc:gateway-config`) or an admin.",
       access: "session",
       permission: { roles: ["admin"] },
+      input: { query: z.object({ guild: Snowflake.optional() }) },
       output: { schema: GatewayConfig },
       mcp: { exclude: "For the gateway worker process, not for agents" },
-      handle: async () => engine.gatewayConfig(),
+      handle: async ({ query }) => engine.gatewayConfig(query.guild),
     }),
 
     defineOperation({

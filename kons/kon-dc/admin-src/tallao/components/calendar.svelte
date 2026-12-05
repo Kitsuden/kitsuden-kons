@@ -183,7 +183,7 @@
   .ta-calendar-title {
     margin: 0;
     font-size: 0.875rem;
-    font-weight: 600;
+    font-weight: var(--ta-weight-strong, 600);
   }
 
   .ta-calendar-month {
@@ -203,7 +203,7 @@
 
   .ta-calendar-grid th {
     padding: 0.25rem 0;
-    font-size: 0.6875rem;
+    font-size: var(--ta-text-xs, 0.75rem);
     font-weight: 500;
     color: rgb(var(--ta-text-dim));
     text-transform: capitalize;

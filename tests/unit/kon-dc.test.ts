@@ -69,7 +69,25 @@ const fakeRest = new Proxy({} as DiscordRest, {
       if (fn === "getGuildOwner") return "199999999999999999";
       if (fn === "createWebhook") return { id: "201010101010101010", token: "hook-token" };
       if (fn === "executeWebhook") return { id: String(++messageSeq) };
-      if (fn === "listRoles") return [{ id: args[0] as string, name: "@everyone", permissions: String((1n << 11n) | (1n << 10n) | (1n << 20n)), position: 0, managed: false }];
+      if (fn === "listRoles") {
+        return [
+          { id: args[0] as string, name: "@everyone", permissions: String((1n << 11n) | (1n << 10n) | (1n << 20n)), position: 0, managed: false },
+          { id: ROLE, name: "Member", permissions: "0", position: 1, managed: false, color: 0x22e4f2 },
+          { id: "333333333333333334", name: "Mod", permissions: "0", position: 3, managed: false, color: 0 },
+          { id: "333333333333333335", name: "Some Bot", permissions: "0", position: 2, managed: true },
+        ];
+      }
+      if (fn === "listChannels") {
+        const ch = (id: string, name: string, type: number, parentId: string | null, position: number) => ({ id, name, type, parentId, position, overwrites: [] });
+        return [
+          ch("700000000000000002", "voice", 2, "700000000000000010", 1),
+          ch(CHANNEL, "general", 0, "700000000000000010", 0),
+          ch("700000000000000010", "Community", 4, null, 1),
+          ch("700000000000000011", "Staff", 4, null, 0),
+          ch("700000000000000003", "mod-log", 0, "700000000000000011", 0),
+          ch("700000000000000004", "rules", 0, null, 0),
+        ];
+      }
       if (fn === "recentMessages") {
         return [1, 2, 3].map((n) => ({ id: String(800000000000000000n + BigInt(n)), authorId: MEMBER, timestamp: new Date(Date.now() + clockOffsetMs - 3_600_000).toISOString(), pinned: n === 3 }));
       }
@@ -122,11 +140,35 @@ const agents = {
   run: async (o: { agentId: string; message: string; allowedTools?: string[] }) => {
     calls.push({ fn: "agents.run", args: [o] });
     await new Promise((r) => setTimeout(r, agentDelayMs));
+    // What the core throws (a plain Error) for an agent it does not have or that is switched off.
+    if (o.agentId === "ghost") throw new Error(`Agent not found: ${o.agentId}`);
+    if (o.agentId === "asleep") throw new Error(`Agent is inactive: ${o.agentId}`);
     // "Describe your bot": a first answer that breaks the format, then a fixed one.
     if (o.message.startsWith("Write a kon-dc blueprint")) {
       const bad = { commands: [{ name: "Daily Coins", description: "Coins", steps: [{ do: "wallet_add", amount: 100 }, { do: "reply", content: "+100" }] }] };
       const fence = "`".repeat(3);
       return { response: `Here it is:\n${fence}json\n${JSON.stringify(bad)}\n${fence}`, sessionId: "s", traceId: "t", provider: "test", model: "test", tokensIn: 1, tokensOut: 1, toolCalls: [] };
+    }
+    if ((o as { context?: string }).context?.startsWith("You set up a Discord bot for one server")) {
+      const fixed = o.message.includes("Your last answer has these problems");
+      const answer = {
+        reply: "I will greet new members in #general and add a quiz command.",
+        changes: [
+          { kind: "module", moduleId: "welcome", enabled: true, config: { channelId: fixed ? CHANNEL : 42 }, why: "greets new members" },
+          { kind: "command", name: "Daily quiz", prompt: "A /quiz command that asks one question a day", why: "no module does this" },
+          ...(fixed ? [] : [{ kind: "module", moduleId: "no-such-module", enabled: true }]),
+        ],
+      };
+      const fence = "`".repeat(3);
+      return { response: `${fence}json\n${JSON.stringify(answer)}\n${fence}`, sessionId: "s", traceId: "t", provider: "test", model: "test", tokensIn: 1, tokensOut: 1, toolCalls: [] };
+    }
+    // "Change this blueprint": the base comes in the message; the answer edits it.
+    if (o.message.startsWith("Change this kon-dc blueprint")) {
+      const fence = "`".repeat(3);
+      const base = JSON.parse(o.message.split(`${fence}json\n`)[1].split(`\n${fence}`)[0]) as { commands: Array<{ steps: Array<Record<string, unknown>> }> };
+      base.commands[0].steps[0].amount = 250;
+      base.commands[0].steps.push({ do: "reply", content: "Come back tomorrow" });
+      return { response: JSON.stringify(base), sessionId: "s", traceId: "t", provider: "test", model: "test", tokensIn: 1, tokensOut: 1, toolCalls: [] };
     }
     if (o.message.startsWith("Your blueprint for this bot")) {
       const good = { commands: [{ name: "daily-coins", description: "Coins", steps: [{ do: "wallet_add", amount: 100 }, { do: "reply", content: "+100" }] }] };
@@ -271,7 +313,7 @@ describe("kon-dc: who may do what", () => {
 
   it("the two schemas are public and hold no data", async () => {
     const contract = await (await request("anon", "GET", "/contract")).json();
-    expect(Object.keys(contract)).toEqual(["gateway-config", "gateway-event-batch", "gateway-ingest-result"]);
+    expect(Object.keys(contract)).toEqual(["gateway-config", "gateway-event-batch", "gateway-ingest-result", "gateway-state-report"]);
     const bp = await (await request("anon", "GET", "/blueprints/schema")).json();
     expect(bp.type).toBe("object");
   });
@@ -483,7 +525,7 @@ describe("kon-dc: blueprints", () => {
     const r = await request("staff", "POST", `/guilds/${GUILD}/commands/sync`);
     expect(r.status).toBe(200);
     const names = (await r.json()).synced.map((c: { name: string }) => c.name).sort();
-    expect(names).toEqual(["ask", "cookie", "levels", "levels-import", "rank", "xp"]);
+    expect(names).toEqual(["ask", "cookie", "levels", "levels-import", "rank", "rank-style", "rank-theme", "xp", "xp-reset"]);
     expect(calls.find((c) => c.fn === "syncGuildCommands")!.args[0]).toBe(GUILD);
   });
 
@@ -504,6 +546,28 @@ describe("kon-dc: blueprints", () => {
 
     const back = (await (await request("staff", "GET", `/guilds/${GUILD}/modules`)).json()).docs;
     expect(back.find((m: { id: string }) => m.id === `blueprint-${blueprintId}`)?.enabled).toBe(true);
+  });
+
+  it("an import is capped in work, not only in bytes", async () => {
+    const modules = Array.from({ length: 200 }, (_, i) => ({ moduleId: `m${i}`, enabled: false, config: {} }));
+    const guilds = Array.from({ length: 11 }, (_, i) => ({ id: String(300000000000000000n + BigInt(i)), name: `g${i}`, modules }));
+    const r = await request("staff", "POST", "/import", { kind: "kitsuden.dc/export", format: 1, exportedAt: new Date().toISOString(), blueprints: [], guilds });
+    expect([400, 422]).toContain(r.status);
+    expect(JSON.stringify(await r.json())).toMatch(/2000/);
+  });
+
+  it("a slot (a day, a cooldown, a giveaway's end) is claimed once, however many ask at the same time", async () => {
+    await engine.asSystem(async () => {
+    const kv = engine.kvFor(GUILD, "race-test");
+    // Not set yet: of five simultaneous claims exactly one wins.
+    const first = await Promise.all([1, 2, 3, 4, 5].map((n) => kv.swap!("slot", undefined, n)));
+    expect(first.filter(Boolean)).toHaveLength(1);
+    const now = Number(await kv.get("slot"));
+    // Set: only a writer who saw the current value wins.
+    const second = await Promise.all([10, 11, 12].map((n) => kv.swap!("slot", now, n)));
+    expect(second.filter(Boolean)).toHaveLength(1);
+    expect(await kv.swap!("slot", now, 99)).toBe(false);
+    });
   });
 
   it("an id that is not a UUID gives 404, not a 500", async () => {
@@ -796,9 +860,18 @@ describe("kon-dc: the builder", () => {
     expect((await request("staff", "DELETE", `/blueprints/${row.id}`)).status).toBe(204);
   });
 
+  it("a panel comes down: its message is deleted and it is no longer redrawn", async () => {
+    calls.length = 0;
+    expect((await request("a", "DELETE", `/guilds/${GUILD}/panels/${panelMessage}`)).status).toBe(403);
+    expect((await request("staff", "DELETE", `/guilds/${GUILD}/panels/${panelMessage}`)).status).toBe(204);
+    expect(calls.find((c) => c.fn === "deleteMessage")!.args).toEqual([CHANNEL, panelMessage]);
+    expect((await (await request("staff", "GET", `/guilds/${GUILD}/panels`)).json()).docs).toEqual([]);
+    expect((await request("staff", "DELETE", `/guilds/${GUILD}/panels/${panelMessage}`)).status).toBe(404);
+  });
+
   it("status says what is configured, never a value", async () => {
     const s = await (await request("staff", "GET", "/status")).json();
-    expect(s.configured).toEqual({ publicKey: true, applicationId: true, botToken: true, kitsudenApi: false });
+    expect(s.configured).toEqual({ publicKey: true, applicationId: true, botToken: true, kitsudenApi: false, builderAgent: false });
     expect(s.inviteUrl).toContain("client_id=999999999999999999");
     expect(JSON.stringify(s)).not.toContain("test-token");
     expect((await request("a", "GET", "/status")).status).toBe(403);
@@ -1198,6 +1271,12 @@ const GUILD2 = "121212121212121212";
 const g2 = <T extends Record<string, unknown>>(body: T) => ({ ...body, guild_id: GUILD2 });
 const STAFF_PERMS = String((1n << 5n) | (1n << 40n) | (1n << 13n) | (1n << 34n) | (1n << 28n));
 const asStaff = <T extends { member: Record<string, unknown> }>(body: T) => ({ ...body, member: { ...body.member, permissions: STAFF_PERMS } });
+const asHost = <T extends { member: Record<string, unknown> }>(body: T) => ({ ...body, member: { ...body.member, user: { id: "888888888888888880", username: "host" } } });
+// A moderator with a role above the members they act on (Discord only checks the bot, the kon checks the moderator).
+const asMod = <T extends { member: Record<string, unknown> }>(body: T) => {
+  const s = asStaff(body);
+  return { ...s, member: { ...s.member, roles: ["333333333333333334"] } };
+};
 
 async function enable(moduleId: string, config: Record<string, unknown> = {}) {
   const r = await request("staff", "PUT", `/guilds/${GUILD2}/modules/${moduleId}`, { enabled: true, config });
@@ -1254,16 +1333,18 @@ describe("kon-dc: ready-made modules", () => {
   it("giveaways: enter with a button (the count updates), the timer draws a winner and pays coins", async () => {
     await enable("giveaways");
     expect(await said(g2(command("giveaway", {})))).toBe("Only the staff (Manage Server) and giveaway hosts can run giveaways.");
-    const start = asStaff(g2({ ...command("giveaway"), data: { name: "giveaway", options: [{ type: 1, name: "start", options: [
+    const start = asHost(asStaff(g2({ ...command("giveaway"), data: { name: "giveaway", options: [{ type: 1, name: "start", options: [
       { name: "prize", value: "A mousepad" },
       { name: "minutes", value: 10 },
       { name: "coins", value: 50 },
-    ] }] } }));
+    ] }] } })));
     expect(await said(start)).toMatch(/^Giveaway `[a-z0-9]{8}` started; it ends <t:\d+:R>\.$/);
     const card = calls.find((c) => c.fn === "sendMessage")!.args[1] as { components: Array<{ components: Array<{ custom_id: string; label: string }> }> };
     const enter = card.components[0].components[0];
     expect(enter.label).toBe("Enter (0)");
 
+    // The host (staff, here) cannot enter a giveaway that pays coins: they would pay themselves.
+    expect(await said(asHost(g2(component(enter.custom_id))))).toBe("You started this giveaway.");
     expect(await said(g2(component(enter.custom_id)))).toBe("You are in! 🎉 Good luck.");
     const redrawn = calls.find((c) => c.fn === "editMessage")!.args[2] as typeof card;
     expect(redrawn.components[0].components[0].label).toBe("Enter (1)");
@@ -1296,13 +1377,17 @@ describe("kon-dc: ready-made modules", () => {
   it("moderation: warnings with an automatic timeout, permission checks, purge", async () => {
     await enable("moderation", { escalation: [{ warnings: 2, action: "timeout", minutes: 30 }], logChannelId: CHANNEL });
     expect(await said(g2(command("warn", { member: OTHER, reason: "spam" })))).toBe("You do not have the permission for that.");
-    expect(await said(asStaff(g2(command("warn", { member: OTHER, reason: "spam" }))))).toBe(`Case #1: <@${OTHER}> warned (1 so far).`);
+    // Discord checks only the bot's place in the role order: the kon checks the moderator's. No role above the target, no action.
+    expect(await said(asStaff(g2(command("warn", { member: OTHER, reason: "spam" }))))).toBe("Their highest role is not below yours.");
+    expect(await said(asMod(g2(command("warn", { member: MEMBER, reason: "self" }))))).toBe("You cannot do that to yourself.");
+    expect(await said(asMod(g2(command("ban", { member: "199999999999999999", reason: "owner" }))))).toMatch(/owner|permission/i);
+    expect(await said(asMod(g2(command("warn", { member: OTHER, reason: "spam" }))))).toBe(`Case #1: <@${OTHER}> warned (1 so far).`);
     expect(calls.some((c) => c.fn === "openDm")).toBe(true);
-    expect(await said(asStaff(g2(command("warn", { member: OTHER, reason: "again" }))))).toBe(
+    expect(await said(asMod(g2(command("warn", { member: OTHER, reason: "again" }))))).toBe(
       `Case #2: <@${OTHER}> warned (2 so far). They reached 2 warnings: timeout 30 min.`
     );
     expect((calls.find((c) => c.fn === "editMember")!.args as [string, string])[1]).toBe(OTHER);
-    expect(await said(asStaff(g2(command("purge", { count: 2 }))))).toBe("Deleted 2 messages.");
+    expect(await said(asMod(g2(command("purge", { count: 2 }))))).toBe("Deleted 2 messages.");
     expect((calls.find((c) => c.fn === "bulkDelete")!.args[1] as string[]).length).toBe(2);
   });
 
@@ -2099,6 +2184,37 @@ describe("kon-dc: the bot speaks the member's language", () => {
   });
 });
 
+describe("kon-dc: choices in the member's language", () => {
+  it("a command's fixed choices carry Discord's name_localizations; the value never changes", async () => {
+    const { localizeCommand } = await import("../../kons/kon-dc/dc.i18n");
+    const { CARD_BACKDROPS, CARD_BACKDROP_NAMES } = await import("../../kons/kon-dc/dc.cards");
+    const cmd = localizeCommand({
+      name: "rank-theme",
+      description: "Your rank card's background and avatar shape",
+      options: [
+        {
+          name: "background",
+          description: "A background from the gallery",
+          choices: [...CARD_BACKDROPS.map((id) => ({ name: CARD_BACKDROP_NAMES[id], value: id })), { name: "Plain colour", value: "plain" }],
+        },
+        { name: "avatar", description: "Your avatar's shape", choices: [{ name: "Circle", value: "circle" }, { name: "Rounded square", value: "rounded" }] },
+        { name: "source", description: "Which bot", choices: [{ name: "MEE6", value: "mee6" }] },
+      ],
+    });
+    const [background, avatar, source] = cmd.options!;
+    // Every gallery background has its Spanish and Portuguese name.
+    for (const choice of background.choices!) expect(Object.keys(choice.name_localizations ?? {}), choice.name).toEqual(["es-ES", "es-419", "pt-BR"]);
+    expect(background.choices!.find((c) => c.value === "sunset")).toEqual({ name: "Sunset", value: "sunset", name_localizations: { "es-ES": "Atardecer", "es-419": "Atardecer", "pt-BR": "Pôr do sol" } });
+    expect(background.choices!.find((c) => c.value === "plain")!.name_localizations!["es-ES"]).toBe("Color liso");
+    expect(avatar.choices!.map((c) => [c.value, c.name_localizations?.["pt-BR"]])).toEqual([
+      ["circle", "Círculo"],
+      ["rounded", "Quadrado arredondado"],
+    ]);
+    // A name with no translation (a brand) stays as it is.
+    expect(source.choices).toEqual([{ name: "MEE6", value: "mee6" }]);
+  });
+});
+
 describe("kon-dc: the member page", () => {
   const page = (path: string, init: RequestInit = {}) => app.request(path, init);
   const cookieOf = (res: Response, name: string) => {
@@ -2287,5 +2403,123 @@ describe("kon-dc: what the admin view manages", () => {
     expect((await request("staff", "DELETE", `/guilds/${G6}/schedules/not-a-uuid`)).status).toBe(404);
     expect((await request("staff", "DELETE", `/guilds/${G6}/schedules/${list.docs[0].id}`)).status).toBe(200);
     expect((await (await request("staff", "GET", `/guilds/${G6}/schedules`)).json()).docs).toEqual([]);
+  });
+});
+
+describe("kon-dc: editing a blueprint with the AI", () => {
+  it("with base, the agent gets the definition to edit and answers with the whole new one", async () => {
+    const base = { commands: [{ name: "daily-coins", description: "Coins", steps: [{ do: "wallet_add", amount: 100 }, { do: "reply", content: "+100" }] }] };
+    const r = await request("staff", "POST", "/blueprints/generate", { prompt: "Give 250 coins", agentId: "writer", base });
+    expect(r.status).toBe(200);
+    const out = await r.json();
+    expect(out.problems).toEqual([]);
+    expect(out.definition.commands[0].steps[0].amount).toBe(250);
+    expect(out.definition.commands[0].steps).toHaveLength(3);
+    const run = calls.find((c) => c.fn === "agents.run")!.args[0] as { message: string };
+    expect(run.message).toContain('"daily-coins"');
+    expect(run.message).toContain("What to change: Give 250 coins");
+    const huge = { commands: [{ name: "x", description: "x".repeat(70_000), steps: [] }] };
+    expect((await request("staff", "POST", "/blueprints/generate", { prompt: "Shorter", agentId: "writer", base: huge })).status).toBe(422);
+  });
+});
+
+describe("kon-dc: channels and roles for pickers", () => {
+  const G7 = "111111111111111177";
+  const G8 = "111111111111111188";
+  const register = (id: string) =>
+    request(WORKER, "POST", "/gateway/events", {
+      contract: 1,
+      events: [{ t: "GUILD_CREATE", s: 1, shard: [0, 1], receivedAt: new Date().toISOString(), d: { id, name: `Server ${id}` } }],
+    });
+
+  it("lists channels in Discord's order and roles from the highest, without @everyone", async () => {
+    expect((await register(G7)).status).toBe(202);
+    expect((await request("a", "GET", `/guilds/${G7}/channels`)).status).toBe(403);
+    const channels = (await (await request("staff", "GET", `/guilds/${G7}/channels`)).json()).docs as Array<{ id: string; name: string; kind: string }>;
+    expect(channels.map((c) => `${c.kind}:${c.name}`)).toEqual(["text:rules", "category:Staff", "text:mod-log", "category:Community", "text:general", "voice:voice"]);
+    const roles = (await (await request("staff", "GET", `/guilds/${G7}/roles`)).json()).docs as Array<{ id: string; name: string; color: string | null; managed: boolean }>;
+    expect(roles.map((r) => r.name)).toEqual(["Mod", "Some Bot", "Member"]);
+    expect(roles.find((r) => r.name === "Member")!.color).toBe("#22e4f2");
+    expect(roles.find((r) => r.name === "Mod")!.color).toBeNull();
+    expect(roles.find((r) => r.name === "Some Bot")!.managed).toBe(true);
+  });
+
+  it("asks Discord once a minute, or again with ?fresh=1", async () => {
+    await request("staff", "GET", `/guilds/${G7}/channels`);
+    await request("staff", "GET", `/guilds/${G7}/roles`);
+    expect(calls.filter((c) => c.fn === "listChannels")).toHaveLength(0);
+    await request("staff", "GET", `/guilds/${G7}/roles?fresh=1`);
+    expect(calls.filter((c) => c.fn === "listChannels" || c.fn === "listRoles")).toHaveLength(2);
+  });
+
+  it("404 for an unknown server, 409 without a bot token", async () => {
+    expect((await request("staff", "GET", "/guilds/123456789012345678/channels")).status).toBe(404);
+    expect((await register(G8)).status).toBe(202);
+    const token = settings.botToken;
+    settings.botToken = "";
+    try {
+      expect((await request("staff", "GET", `/guilds/${G8}/roles`)).status).toBe(409);
+    } finally {
+      settings.botToken = token;
+    }
+  });
+});
+
+describe("kon-dc: the server assistant", () => {
+  it("proposes changes checked against each module, fixed once, and saves nothing", async () => {
+    const G9 = "111111111111111199";
+    await request(WORKER, "POST", "/gateway/events", {
+      contract: 1,
+      events: [{ t: "GUILD_CREATE", s: 1, shard: [0, 1], receivedAt: new Date().toISOString(), d: { id: G9, name: "Assistant server" } }],
+    });
+    const body = { prompt: "Greet new members in #general and add a daily quiz", agentId: "writer" };
+    expect((await request("a", "POST", `/guilds/${G9}/assistant`, body)).status).toBe(403);
+    const r = await request("staff", "POST", `/guilds/${G9}/assistant`, body);
+    expect(r.status).toBe(200);
+    const out = await r.json();
+    expect(out.attempts).toBe(2);
+    expect(out.reply).toContain("#general");
+    const welcome = out.changes.find((c: { moduleId?: string }) => c.moduleId === "welcome");
+    expect(welcome).toMatchObject({ id: "c1", kind: "module", enabled: true, problems: [], before: { enabled: false, config: {} } });
+    expect(welcome.config.channelId).toBe(CHANNEL);
+    expect(out.changes[1]).toMatchObject({ kind: "command", name: "Daily quiz" });
+
+    const runs = calls.filter((c) => c.fn === "agents.run").map((c) => c.args[0] as { allowedTools: string[]; message: string; context: string });
+    expect(runs).toHaveLength(2);
+    expect(runs.every((x) => x.allowedTools.length === 0)).toBe(true);
+    // The model sees the real channels and roles (no categories, no managed roles) and every module.
+    expect(runs[0].context).toContain(`#general (text) id ${CHANNEL}`);
+    expect(runs[0].context).not.toContain("#Community");
+    expect(runs[0].context).not.toContain("@Some Bot");
+    expect(runs[0].context).toContain("## welcome");
+    expect(runs[1].message).toContain("no-such-module");
+
+    // Nothing was saved.
+    const modules = (await (await request("staff", "GET", `/guilds/${G9}/modules`)).json()).docs as Array<{ id: string; enabled: boolean }>;
+    expect(modules.find((m) => m.id === "welcome")!.enabled).toBe(false);
+  });
+
+  it("without agentId it uses DISCORD_BUILDER_AGENT_ID, and says when there is none", async () => {
+    const G9 = "111111111111111199";
+    const body = { prompt: "Greet new members in #general" };
+    expect((await request("staff", "POST", `/guilds/${G9}/assistant`, body)).status).toBe(409);
+    expect((await request("staff", "POST", "/blueprints/generate", { prompt: "A daily coins command" })).status).toBe(409);
+    expect((await (await request("staff", "GET", "/status")).json()).configured.builderAgent).toBe(false);
+    settings.builderAgentId = "writer";
+    try {
+      expect((await request("staff", "POST", `/guilds/${G9}/assistant`, body)).status).toBe(200);
+      expect(calls.filter((c) => c.fn === "agents.run").every((c) => (c.args[0] as { agentId: string }).agentId === "writer")).toBe(true);
+      expect((await (await request("staff", "GET", "/status")).json()).configured.builderAgent).toBe(true);
+    } finally {
+      settings.builderAgentId = null;
+    }
+  });
+
+  it("an unknown agent is a 404 and a switched-off one a 409, not a 500, on both routes", async () => {
+    const G9 = "111111111111111199";
+    for (const [agentId, status] of [["ghost", 404], ["asleep", 409]] as const) {
+      expect((await request("staff", "POST", `/guilds/${G9}/assistant`, { prompt: "Greet new members", agentId })).status).toBe(status);
+      expect((await request("staff", "POST", "/blueprints/generate", { prompt: "A daily coins command", agentId })).status).toBe(status);
+    }
   });
 });

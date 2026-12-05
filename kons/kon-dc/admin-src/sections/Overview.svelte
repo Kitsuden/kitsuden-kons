@@ -6,7 +6,7 @@
 <script lang="ts">
   import { untrack } from "svelte";
 
-  import { Alert, BarList, Button, ChartCard, DashboardGrid, KpiCard, LineChart, Skeleton } from "$lib/components";
+  import { Alert, BarList, Button, ChartCard, LineChart, Skeleton } from "$lib/components";
 
   import { dayLabel, useApi } from "../context";
   import type { Overview, Status } from "../types";
@@ -45,6 +45,25 @@
     const before = days.slice(-14, -7).reduce((s, d) => s + d.messages, 0);
     return before > 0 ? Math.round(((last - before) / before) * 1000) / 10 : null;
   });
+  const numberFmt = new Intl.NumberFormat();
+  const totals = $derived(
+    overview
+      ? [
+          { label: "Servers the bot is in", value: numberFmt.format(overview.totals.activeGuilds) },
+          { label: "Modules on", value: numberFmt.format(overview.totals.modulesOn) },
+          { label: "Blueprints published", value: `${overview.totals.publishedBlueprints} / ${overview.totals.blueprints}` },
+          { label: "Members with a balance", value: numberFmt.format(overview.totals.members) },
+          {
+            label: "Messages, 30 days",
+            value: numberFmt.format(messages30),
+            note: weekDelta === null ? undefined : `${weekDelta > 0 ? "+" : ""}${weekDelta}% vs the week before`,
+          },
+          { label: "Hours in voice, 30 days", value: numberFmt.format(voiceHours30) },
+          { label: "Premium servers", value: numberFmt.format(overview.totals.premiumGuilds) },
+          { label: "Catalog items", value: numberFmt.format(overview.totals.items) },
+        ]
+      : []
+  );
   const top = $derived(
     (overview?.topGuilds ?? []).map((g) => ({ label: g.name, value: g.messages, note: `${Math.round(g.voiceMinutes / 60)} h in voice` }))
   );
@@ -52,10 +71,12 @@
 </script>
 
 {#if missing.length}
-  <Alert variant="warning" title="The bot cannot talk to Discord yet">
-    Missing in the API: {missing.join(", ")}.
-    <Button variant="outline" size="sm" onclick={() => onGo("setup")}>Open Setup</Button>
-  </Alert>
+  <div class="lead">
+    <Alert variant="warning" title="The bot cannot talk to Discord yet">
+      Missing in the API: {missing.join(", ")}.
+      <Button variant="outline" size="sm" onclick={() => onGo("setup")}>Open Setup</Button>
+    </Alert>
+  </div>
 {/if}
 
 <Panel title="Overview" description="Every server this bot knows, together.">
@@ -69,22 +90,15 @@
       </div>
     {/snippet}
     {#if overview}
-      <DashboardGrid columns={4}>
-        <KpiCard label="Servers the bot is in" value={overview.totals.activeGuilds} />
-        <KpiCard label="Modules on" value={overview.totals.modulesOn} />
-        <KpiCard label="Blueprints published" value={`${overview.totals.publishedBlueprints} / ${overview.totals.blueprints}`} />
-        <KpiCard label="Members with a balance" value={overview.totals.members} />
-        <KpiCard
-          label="Messages, 30 days"
-          value={messages30}
-          delta={weekDelta}
-          deltaLabel="% vs the week before"
-          trend={days.map((d) => d.messages)}
-        />
-        <KpiCard label="Hours in voice, 30 days" value={voiceHours30} trend={days.map((d) => d.voiceMinutes)} />
-        <KpiCard label="Premium servers" value={overview.totals.premiumGuilds} />
-        <KpiCard label="Catalog items" value={overview.totals.items} />
-      </DashboardGrid>
+      <!-- One band of figures, not a grid of tiles: the chart below already draws the 30 days. -->
+      <dl class="totals">
+        {#each totals as t (t.label)}
+          <div>
+            <dt>{t.label}</dt>
+            <dd>{t.value}{#if t.note}<span class="note">{t.note}</span>{/if}</dd>
+          </div>
+        {/each}
+      </dl>
     {/if}
   </Loadable>
 </Panel>
@@ -126,6 +140,38 @@
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
     gap: 1rem;
+  }
+
+  .lead {
+    margin-bottom: 1rem;
+  }
+
+  .totals {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+    gap: 1rem 1.5rem;
+    margin: 0;
+  }
+  .totals div {
+    display: grid;
+    gap: 0.25rem;
+    align-content: start;
+  }
+  .totals dt {
+    color: rgb(var(--ta-text-dim));
+    font-size: var(--kon-text-sm);
+  }
+  .totals dd {
+    margin: 0;
+    font-size: var(--kon-text-lg);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+  .totals .note {
+    display: block;
+    color: rgb(var(--ta-text-dim));
+    font-size: var(--kon-text-xs);
+    font-weight: 400;
   }
 
   .charts {

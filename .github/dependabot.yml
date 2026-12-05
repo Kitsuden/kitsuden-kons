@@ -16,3 +16,11 @@ updates:
     groups:
       actions:
         patterns: ["*"]
+
+  # The kon-dc gateway worker's Go modules (coder/websocket).
+  - package-ecosystem: gomod
+    directory: /kons/kon-dc/gateway
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 2
+    labels: ["dependencies"]

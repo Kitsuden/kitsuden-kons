@@ -58,7 +58,7 @@
   );
 </script>
 
-<Panel title="Connection">
+<Panel title="Connection" description="Whether this installation is connected to Discord. The view never shows a token.">
   {#snippet actions()}
     <Button variant="ghost" size="sm" onclick={() => data.load()}>Refresh</Button>
   {/snippet}
@@ -76,7 +76,7 @@
   </Loadable>
 </Panel>
 
-<Panel title="Activity since the API started">
+<Panel title="Activity since the API started" description="What the bot has done since the last start.">
   <Loadable load={data} errorTitle="The status did not load">
     <DescriptionList items={activity} columns={2} />
   </Loadable>
@@ -103,7 +103,6 @@
   }
 
   code {
-    font-size: 0.75rem;
     color: rgb(var(--ta-text-dim));
   }
 </style>
