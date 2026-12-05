@@ -86,7 +86,7 @@
               title={`Place the selected chip in ${row.tier.label}`}
               onclick={() => picked && void onMove(picked, row.tier.id)}
             >
-              <span class="swatch" style:background={row.tier.color ?? undefined} aria-hidden="true"></span>
+              <span class="swatch" style:background={row.tier.color ?? undefined} style:color={row.tier.color ?? undefined} aria-hidden="true"></span>
               <span class="tier-name">{row.tier.label}</span>
             </Button>
             <div class="tier-items">
@@ -162,12 +162,6 @@
 </Panel>
 
 <style>
-  .sub {
-    margin: 0.5rem 0 0;
-    font-size: 0.875rem;
-    font-weight: 600;
-  }
-
   /* ── Board ── */
   .board {
     display: grid;
@@ -180,15 +174,19 @@
     display: grid;
     grid-template-columns: 5.5rem minmax(0, 1fr);
     align-items: stretch;
-    background: rgb(var(--ta-elevated));
+    /* A tint of the text colour, not --ta-elevated: on the light theme that token is the border
+       grey and the whole board turned muddy. */
+    background: rgb(var(--ta-text) / 0.05);
     border-radius: var(--ta-radius-sm);
     overflow: hidden;
     border: 1px solid transparent;
-    box-shadow: none;
+    box-shadow: inset 0 1px 0 rgb(var(--ta-text) / 0.05);
+    transition: border-color 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
   }
 
   .board :global(.tier-row[data-over]) {
     border-color: rgb(var(--ta-accent));
+    box-shadow: 0 0 0 3px rgb(var(--ta-accent) / 0.18);
   }
 
   /* The row's name is a button: it places the selected chip there. */
@@ -200,10 +198,10 @@
     min-height: 62px;
     padding: 4px 6px 4px 4px;
     border-radius: 0;
-    background: rgb(var(--ta-muted));
+    background: rgb(var(--ta-text) / 0.08);
     color: rgb(var(--ta-text));
-    font-size: 1.25rem;
-    font-weight: 800;
+    font-size: var(--kon-text-lg);
+    font-weight: 700;
     line-height: 1.1;
     white-space: normal;
   }
@@ -215,6 +213,7 @@
     width: 0.625rem;
     border-radius: var(--ta-radius-sm);
     background: rgb(var(--ta-border));
+    color: rgb(var(--ta-border));
   }
 
   .tier-name {
@@ -261,7 +260,7 @@
 
   .none {
     padding: 0.625rem 0.25rem;
-    font-size: 0.8125rem;
+    font-size: var(--kon-text-sm);
     color: rgb(var(--ta-text-dim));
   }
 
@@ -272,13 +271,32 @@
     gap: 6px;
     padding: 4px 9px 4px 4px;
     border-radius: var(--ta-radius-sm);
-    font-size: 0.75rem;
+    font-size: var(--kon-text-xs);
     background: rgb(var(--ta-bg));
     color: rgb(var(--ta-text));
     max-width: 168px;
+    border: 1px solid rgb(var(--ta-border) / 0.6);
+    transition:
+      transform 160ms cubic-bezier(0.2, 0.8, 0.2, 1),
+      border-color 160ms cubic-bezier(0.2, 0.8, 0.2, 1),
+      box-shadow 160ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+
+  :global(.board-wrap .chip:hover) {
+    transform: translateY(-1px);
+    border-color: rgb(var(--ta-accent) / 0.5);
+    box-shadow: 0 6px 16px -8px rgb(0 0 0 / 0.6);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    :global(.board-wrap .chip:hover) {
+      transform: none;
+    }
   }
 
   :global(.board-wrap .chip[aria-pressed="true"]) {
     background: rgb(var(--ta-accent) / 0.12);
+    border-color: rgb(var(--ta-accent));
+    box-shadow: 0 0 0 3px rgb(var(--ta-accent) / 0.2);
   }
 </style>

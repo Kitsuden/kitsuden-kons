@@ -27,6 +27,7 @@
   import Panel from "../ui/Panel.svelte";
   import RowMenu, { type RowAction } from "../ui/RowMenu.svelte";
   import { useWorkspace } from "../store.svelte";
+  import { unsaved } from "../ui/unsaved.svelte";
 
   const ws = useWorkspace();
   const NEXT = "__next";
@@ -166,9 +167,11 @@
       },
     },
   ];
+  // Escape, the X or a click outside ask before throwing away what was typed.
+  const guard = unsaved(() => form, { open: () => open });
 </script>
 
-<Panel title="Cycles">
+<Panel title="Cycles" description="Sprints: start, close and carry what is unfinished to the next one or back to the backlog.">
   {#snippet status()}
     {#if data.ready}<Badge>{cycles.length} {cycles.length === 1 ? "cycle" : "cycles"}</Badge>{/if}
   {/snippet}
@@ -208,7 +211,7 @@
   </DataTable>
 </Panel>
 
-<Dialog bind:open title={editing ? `Edit ${editing.name}` : "New cycle"} closeLabel={CLOSE} size="lg">
+<Dialog bind:open canClose={guard.canClose} title={editing ? `Edit ${editing.name}` : "New cycle"} closeLabel={CLOSE} size="lg">
   <FormGrid label={editing ? `Edit ${editing.name}` : "New cycle"} onsubmit={() => valid && !saving && save()}>
     <Field label="Name" required class="wide">
       <Input bind:value={form.name} maxlength={200} />

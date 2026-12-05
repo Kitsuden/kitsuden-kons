@@ -23,6 +23,7 @@
   import Loadable from "./ui/Loadable.svelte";
   import { failed, toast } from "./ui/notify";
   import Panel from "./ui/Panel.svelte";
+  import type { Shortcut } from "./ui/keys";
   import View from "./ui/View.svelte";
 
   let { context, params }: { context?: ViewContext; params?: { matchId?: string } } = $props();
@@ -92,6 +93,15 @@
   const swap = () => post("swap", undefined, "Could not swap the sides", () => "Sides swapped");
 
   const onAir = $derived(screens.filter((s) => match?.screens?.[s.key]).map((s) => s.label));
+
+  // The operator keeps the hands on the keyboard during a set.
+  const keys: Shortcut[] = [
+    { key: "1", label: "Point for side A", run: () => match && void score("a", 1) },
+    { key: "2", label: "Point for side B", run: () => match && void score("b", 1) },
+    { key: "q", label: "Take a point from side A", run: () => match && void score("a", -1) },
+    { key: "w", label: "Take a point from side B", run: () => match && void score("b", -1) },
+    { key: "s", label: "Swap sides", run: () => match && void swap() },
+  ];
 </script>
 
 {#snippet side(key: "a" | "b", s: Side | undefined)}
@@ -110,7 +120,7 @@
         disabled={busy}
         onclick={() => score(key, -1)}><Icon name="minus" /></Button
       >
-      <span class="figure">{s?.score ?? 0}</span>
+      {#key s?.score ?? 0}<span class="figure">{s?.score ?? 0}</span>{/key}
       <Button
         variant="outline"
         size="icon"
@@ -132,7 +142,7 @@
   </section>
 {/snippet}
 
-<View>
+<View loads={[data]} live={onAir.length ? `On air · ${onAir.join(", ")}` : false} shortcuts={matchId ? keys : []}>
   {#if !matchId}
     <Panel title="Score">
       <EmptyState
@@ -143,7 +153,7 @@
       />
     </Panel>
   {:else}
-    <Panel title="Score">
+    <Panel title="Score" description="1 and 2 add a point to each side, Q and W take one away, S swaps them.">
       {#snippet status()}
         {#if match}
           <Badge>{[match.round, `First to ${match.firstTo ?? ""}`].filter(Boolean).join(" · ")}</Badge>
@@ -156,6 +166,7 @@
         {#if match}
           <div class="sides">
             {@render side("a", match.sideA)}
+            <span class="versus" aria-hidden="true">VS</span>
             {@render side("b", match.sideB)}
           </div>
         {/if}
@@ -163,7 +174,7 @@
     </Panel>
 
     {#if match}
-      <Panel title="Screens">
+      <Panel title="Screens" description="Full-screen graphics the overlay shows on top of the game.">
         {#snippet status()}
           <Badge variant={onAir.length ? "success" : "default"} dot>
             {onAir.length ? `On air: ${onAir.join(", ")}` : "Nothing on air"}
@@ -191,8 +202,21 @@
 
   .sides {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
-    gap: 1.5rem;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    align-items: center;
+    gap: 1.25rem;
+  }
+
+  .versus {
+    font-size: var(--kon-text-sm);
+    font-weight: 600;
+    color: rgb(var(--ta-text-dim));
+  }
+
+  @media (max-width: 640px) {
+    .sides {
+      grid-template-columns: minmax(0, 1fr);
+    }
   }
 
   .side {
@@ -201,6 +225,13 @@
     align-items: center;
     gap: 0.625rem;
     min-width: 0;
+    padding: 1.25rem 1rem 1rem;
+    border: 1px solid rgb(var(--ta-border));
+    border-radius: var(--ta-radius-lg);
+    background:
+      radial-gradient(120% 80% at 50% 0%, rgb(var(--ta-accent) / 0.12), transparent 70%),
+      rgb(var(--ta-bg) / 0.5);
+    box-shadow: inset 0 1px 0 rgb(var(--ta-text) / 0.06);
     text-align: center;
   }
 
@@ -214,15 +245,14 @@
 
   .sponsor {
     min-height: 1.2em;
-    font-size: 0.75rem;
+    font-size: var(--kon-text-xs);
     font-weight: 600;
-    letter-spacing: 0.04em;
     color: rgb(var(--ta-text-dim));
   }
 
   .name {
     margin: 0;
-    font-size: 1.125rem;
+    font-size: var(--kon-text-lg);
     font-weight: 700;
     overflow-wrap: anywhere;
   }
@@ -245,16 +275,31 @@
 
   .label {
     margin-top: -0.375rem;
-    font-size: 0.75rem;
+    font-size: var(--kon-text-xs);
     color: rgb(var(--ta-text-dim));
   }
 
   .figure {
-    min-width: 4rem;
-    font-size: 3rem;
-    font-weight: 800;
+    min-width: 5rem;
+    font-family: var(--ta-font-mono);
+    font-size: 3.75rem;
+    font-weight: 700;
     line-height: 1;
     font-variant-numeric: tabular-nums;
+    animation: score-tick 320ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+
+  @keyframes score-tick {
+    from {
+      transform: translateY(-0.25em) scale(1.12);
+      color: rgb(var(--ta-accent));
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .figure {
+      animation: none;
+    }
   }
 
   .screens {

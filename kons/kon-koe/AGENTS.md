@@ -87,6 +87,10 @@ media, an AI relay to kon-chat, and automation (flows, rule steps, campaigns, se
 - Realtime messages carry ids and what changed, never content the client could not read over REST.
 - Meta's limits are data (`POLICIES`, `capabilities`); mark anything not checked against Meta's docs with
   "verify".
+- A web-chat visitor's email or phone is a claim nobody checked: web chat starts its own contact and keeps the
+  claim on the identity's profile, a contact known only through web chat is never joined by its email or phone,
+  and `storeContextOf` looks up orders and CRM deals by email or phone only for a contact that has an identity on
+  another channel or none at all (`knownOnlyThroughWebchat` in `koe.common.ts`).
 
 ## Changing it
 

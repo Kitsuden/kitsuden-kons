@@ -24,7 +24,7 @@
   const name = $derived(author(row.authorName));
 </script>
 
-<li class="item" class:marked>
+<li class="item" class:marked data-hud-row data-id={row.id}>
   <Checkbox
     checked={marked}
     ariaLabel={`Select the comment by ${name}`}
@@ -89,7 +89,7 @@
     gap: 0.25rem 0.5rem;
     flex-wrap: wrap;
     align-items: center;
-    font-size: 0.75rem;
+    font-size: var(--kon-text-xs);
     color: rgb(var(--ta-text-dim));
   }
 
@@ -116,7 +116,7 @@
 
   .body {
     margin: 0.3rem 0 0;
-    font-size: 0.875rem;
+    font-size: var(--kon-text-sm);
     line-height: 1.5;
     white-space: pre-wrap;
     overflow-wrap: anywhere;

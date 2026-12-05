@@ -5,6 +5,7 @@
     Button,
     ConfirmDialog,
     DataTable,
+    Dialog,
     EmptyState,
     Field,
     Input,
@@ -21,17 +22,19 @@
   import { failed, toast } from "../ui/notify";
   import Panel from "../ui/Panel.svelte";
   import RowMenu from "../ui/RowMenu.svelte";
+  import { unsaved } from "../ui/unsaved.svelte";
 
   /** `reload` changes when a preset may have added forms. */
   const { api, reload }: { api: Api; reload: number } = $props();
 
   let forms = $state<CaptureForm[]>([]);
   let pipelines = $state<Pipeline[]>([]);
-  let form = $state({ name: "", target: "", source: "" });
+  const blank = { name: "", target: "", source: "" };
+  let form = $state({ ...blank });
+  let adding = $state(false);
   let creating = $state(false);
   let deleting = $state<CaptureForm | null>(null);
   let confirmDelete = $state(false);
-  let nameInput = $state<HTMLElement | null>(null);
 
   const targets = $derived([
     { value: "", label: "Only create the contact" },
@@ -81,6 +84,8 @@
         stageId,
       });
       toast.success("Form created", { description: `Websites post to /api/crm/public/forms/${created.id}` });
+      adding = false;
+      form = { ...blank };
       await data.load();
     } catch (e) {
       failed("Could not create the form", e);
@@ -110,11 +115,16 @@
     toast.success(`"${f.name}" deleted`);
     await data.load();
   }
+  // Escape, the X or a click outside ask before throwing away what was typed.
+  const guard = unsaved(() => form, { open: () => adding });
 </script>
 
 <Panel title="Capture forms" description="The public endpoints a website posts leads to.">
   {#snippet status()}
     {#if data.ready}<Badge>{forms.length} {forms.length === 1 ? "form" : "forms"}</Badge>{/if}
+  {/snippet}
+  {#snippet actions()}
+    <Button size="sm" onclick={() => (adding = true)}>New form</Button>
   {/snippet}
   <p class="lead">
     A website posts to <code>/api/crm/public/forms/&lt;id&gt;</code> with <code>email</code>, <code>firstName</code>,
@@ -164,29 +174,37 @@
         title="No capture forms yet"
         description="Create one and point a website's form at it."
         actionLabel="New form"
-        onAction={() => nameInput?.querySelector("input")?.focus()}
+        onAction={() => (adding = true)}
       />
     {/snippet}
   </DataTable>
 
-  <h3 class="sub">New form</h3>
+</Panel>
+
+<Dialog
+  bind:open={adding}
+  canClose={guard.canClose}
+  title="New capture form"
+  description="Its id goes in the address a website posts to; leads land as contacts, and in a deal stage if you pick one."
+  size="lg"
+  closeLabel={CLOSE}
+>
   <FormGrid label="New capture form" onsubmit={create}>
-    <div bind:this={nameInput}>
-      <Field label="Form name" required>
-        <Input bind:value={form.name} />
-      </Field>
-    </div>
+    <Field label="Form name" required>
+      <Input bind:value={form.name} autocomplete="off" />
+    </Field>
     <Field label="Where leads go">
       <Select bind:value={form.target} options={targets} />
     </Field>
     <Field label="Source">
-      <Input bind:value={form.source} placeholder="website" />
+      <Input bind:value={form.source} placeholder="website" autocomplete="off" />
     </Field>
     {#snippet actions()}
+      <Button variant="ghost" onclick={() => (adding = false)}>{CANCEL}</Button>
       <Button type="submit" loading={creating}>Create form</Button>
     {/snippet}
   </FormGrid>
-</Panel>
+</Dialog>
 
 <ConfirmDialog
   bind:open={confirmDelete}
@@ -202,19 +220,11 @@
 <style>
   .lead {
     margin: 0;
-    font-size: 0.8125rem;
+    font-size: var(--kon-text-sm);
     color: rgb(var(--ta-text-dim));
   }
 
-  .sub {
-    margin: 0.5rem 0 0;
-    font-size: 0.875rem;
-    font-weight: 600;
-  }
-
   code {
-    font-family: var(--ta-font-mono);
-    font-size: 0.75rem;
     overflow-wrap: anywhere;
   }
 

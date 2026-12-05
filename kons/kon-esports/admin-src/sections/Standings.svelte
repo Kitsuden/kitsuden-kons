@@ -46,6 +46,8 @@
     loading={booth.loads.sets.loading}
     error={booth.loads.sets.error}
     onRetry={booth.loads.sets.load}
+    densityToggle
+    columnChooser
   >
     {#snippet cell(s, col)}
       {#if col.key === "status"}

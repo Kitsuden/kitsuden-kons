@@ -30,7 +30,7 @@
   ];
 </script>
 
-<Panel title="Swiss">
+<Panel title="Swiss" description="Rounds, pairings and the cut of a Swiss phase.">
   {#snippet status()}
     {#if swiss}
       <Badge variant={swiss.complete ? "success" : "info"} dot>
@@ -61,6 +61,8 @@
     loading={booth.loads.swiss.loading}
     error={booth.loads.swiss.error}
     onRetry={booth.loads.swiss.load}
+    densityToggle
+    columnChooser
   >
     {#snippet cell(s, col)}
       {#if col.key === "omw"}{pct(s.omw)}{:else}{col.value?.(s)}{/if}

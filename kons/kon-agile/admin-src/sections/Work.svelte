@@ -29,6 +29,7 @@
   import { createLoad } from "../ui/load.svelte";
   import Panel from "../ui/Panel.svelte";
   import { useWorkspace } from "../store.svelte";
+  import { unsaved } from "../ui/unsaved.svelte";
 
   const ws = useWorkspace();
 
@@ -134,9 +135,11 @@
     );
     await data.load();
   }
+  // Escape, the X or a click outside ask before throwing away what was typed.
+  const guard = unsaved(() => request, { open: () => requesting });
 </script>
 
-<Panel title="Per agent">
+<Panel title="Per agent" description="Work and cost per agent member.">
   {#if data.ready && agents.length}
     <div class="stats">
       <Stat label="Open" value={count(totals.open)} variant={totals.open ? "warning" : "default"} />
@@ -175,7 +178,7 @@
   </DataTable>
 </Panel>
 
-<Panel title="Queue">
+<Panel title="Queue" description="Every piece of work with its trigger and result; what has not finished can be cancelled.">
   {#snippet status()}
     {#if data.ready}<Badge>{work.length} {work.length === 1 ? "piece of work" : "pieces of work"}</Badge>{/if}
   {/snippet}
@@ -207,6 +210,8 @@
     loading={data.loading}
     error={data.error}
     onRetry={data.load}
+    densityToggle
+    columnChooser
   >
     {#snippet cell(w, col)}
       {#if col.key === "agentId"}
@@ -255,7 +260,7 @@
   </DataTable>
 </Panel>
 
-<Dialog bind:open={requesting} title="Ask an agent" closeLabel={CLOSE} size="lg">
+<Dialog bind:open={requesting} canClose={guard.canClose} title="Ask an agent" closeLabel={CLOSE} size="lg">
   <FormGrid label="Ask an agent" onsubmit={() => valid && !saving && send()}>
     <Field label="Agent" required>
       <Select bind:value={request.agentId} options={ws.agentOptions} />
@@ -297,8 +302,6 @@
 
   code {
     white-space: nowrap;
-    font-family: var(--ta-font-mono);
-    font-size: 0.8125rem;
   }
 
   .result {

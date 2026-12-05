@@ -9,12 +9,16 @@
  *
  * Three locks, all closed by default:
  *
- *   1. The provider's signature: Mailgun's HMAC over timestamp + token, Postmark's token (it signs nothing, so the
- *      URL carries a secret), or, for a relay of your own, an HMAC over timestamp and body. Older than 15 minutes
- *      is refused, so a captured post cannot be replayed later.
+ *   1. The provider's proof. Mailgun: its HMAC over timestamp + token AND a secret in the route URL, because
+ *      that HMAC covers no part of the email and the same account key signs every other Mailgun webhook (the
+ *      ones kon-newsletter receives too): one signed post seen anywhere would carry any email for 15 minutes
+ *      (audit 2026-11-19). Postmark: the URL secret (it signs nothing). A relay of your own: an HMAC over
+ *      timestamp and body. Older than 15 minutes is refused, so a captured post cannot be replayed later.
  *   2. The sender must be on `CRM_INBOUND_ALLOWED_SENDERS` (addresses or domains). With the list empty, every email
  *      is turned away: anyone can write to an address.
- *   3. The sender's domain must have vouched for it (SPF or DKIM passed), or a From header could be anyone's.
+ *   3. The From domain must have vouched for it: SPF passed for an envelope sender of that domain, or DKIM
+ *      passed and every signature on the email is that domain's. A pass for any other domain proves nothing
+ *      about the From header, which is what lock 2 reads (audit 2026-11-19).
  *
  * It never creates contacts: an address with no contact is listed as unmatched on the receipt, for a person to
  * decide. It never reads a signature into the record either: the email is stored as it came, and an agent that
@@ -23,6 +27,7 @@
  * Configuration:
  *   CRM_INBOUND_ALLOWED_SENDERS   "acme.com, partner@gmail.com"
  *   MAILGUN_WEBHOOK_SIGNING_KEY   Mailgun's account signing key (the one kon-newsletter uses)
+ *   CRM_INBOUND_MAILGUN_TOKEN     the password in the Mailgun route URL (https://crm:<token>@…); Mailgun is off without it
  *   CRM_INBOUND_POSTMARK_TOKEN    the password in the inbound webhook URL (https://crm:<token>@…)
  *   CRM_INBOUND_SECRET            for a relay of your own (`generic`)
  */
@@ -54,8 +59,47 @@ export interface InboundEmail {
   subject: string;
   text: string;
   date: Date;
-  /** Whether the sender's domain vouched for it (SPF or DKIM passed). */
+  /** Whether the From domain vouched for it (SPF or DKIM passed for that domain). */
   authenticated: boolean;
+}
+
+/** The domain of an address, lowercased; "" when there is none. */
+function domainOf(address: string | null | undefined): string {
+  const at = (address ?? "").lastIndexOf("@");
+  return at >= 0 ? (address ?? "").slice(at + 1).trim().toLowerCase().replace(/[>\s]+$/, "") : "";
+}
+
+/**
+ * Relaxed DMARC alignment: the same domain, or one a subdomain of the other (`bounce.acme.com` and
+ * `acme.com`). Without the public-suffix list two sibling subdomains do not align, which only turns
+ * away mail; it never admits one.
+ */
+export function aligned(a: string, b: string): boolean {
+  if (!a || !b) return false;
+  return a === b || a.endsWith(`.${b}`) || b.endsWith(`.${a}`);
+}
+
+/** The `d=` domains of the DKIM-Signature header values. */
+export function dkimDomains(signatures: string[]): string[] {
+  return signatures
+    .map((s) => /(?:^|;)\s*d\s*=\s*([^;\s]+)/i.exec(s)?.[1]?.toLowerCase() ?? "")
+    .filter(Boolean);
+}
+
+/**
+ * DKIM vouches for the From domain only when the check passed and every signature is that domain's:
+ * a provider's pass says some signature verified, not which, so one of another domain is enough doubt.
+ */
+export function dkimAligned(passed: boolean, signatures: string[], fromDomain: string): boolean {
+  const domains = dkimDomains(signatures);
+  return passed && domains.length > 0 && domains.every((d) => aligned(d, fromDomain));
+}
+
+/** The secret in the webhook URL (basic-auth password), or the `x-kitsuden-token` header. */
+function urlSecret(headers: Headers): string {
+  const auth = headers.get("authorization") ?? "";
+  const basic = auth.startsWith("Basic ") ? Buffer.from(auth.slice(6), "base64").toString("utf8") : "";
+  return basic.includes(":") ? basic.slice(basic.indexOf(":") + 1) : (headers.get("x-kitsuden-token") ?? "");
 }
 
 type Env = Record<string, string | undefined>;
@@ -96,7 +140,10 @@ function dateOr(value: unknown): Date {
 
 async function mailgun(body: ArrayBuffer, headers: Headers, env: Env): Promise<Verified | null> {
   const key = env.MAILGUN_WEBHOOK_SIGNING_KEY;
-  if (!key) return null;
+  const token = env.CRM_INBOUND_MAILGUN_TOKEN;
+  if (!key || !token) return null;
+  const provided = urlSecret(headers);
+  if (!provided || !timingSafeEqual(provided, token)) return { error: 401 };
   let form: FormData;
   try {
     form = await new Response(body, { headers: { "content-type": headers.get("content-type") ?? "" } }).formData();
@@ -111,6 +158,20 @@ async function mailgun(body: ArrayBuffer, headers: Headers, env: Env): Promise<V
   if (!field("signature") || !timingSafeEqual(expected, field("signature")) || !fresh(field("timestamp"))) return { error: 401 };
   const from = parseAddresses(field("from"))[0];
   if (!from) return { error: 400 };
+  // `X-Mailgun-Spf` is the result for the envelope sender (`sender`), and `X-Mailgun-Dkim-Check-Result`
+  // says that some signature verified: each counts only for the From domain.
+  let messageHeaders: unknown = [];
+  try {
+    messageHeaders = JSON.parse(field("message-headers") || "[]");
+  } catch {
+    messageHeaders = [];
+  }
+  const signatures = (Array.isArray(messageHeaders) ? messageHeaders : [])
+    .filter((h): h is [string, string] => Array.isArray(h) && typeof h[0] === "string" && typeof h[1] === "string" && h[0].toLowerCase() === "dkim-signature")
+    .map((h) => h[1]);
+  const fromDomain = domainOf(from.email);
+  const spf = field("X-Mailgun-Spf").toLowerCase() === "pass" && aligned(domainOf(field("sender")), fromDomain);
+  const dkim = dkimAligned(field("X-Mailgun-Dkim-Check-Result").toLowerCase() === "pass", signatures, fromDomain);
   return {
     mail: {
       messageId: field("Message-Id") || `mailgun:${field("token")}`,
@@ -121,7 +182,7 @@ async function mailgun(body: ArrayBuffer, headers: Headers, env: Env): Promise<V
       subject: field("subject"),
       text: field("stripped-text") || field("body-plain"),
       date: dateOr(field("Date")),
-      authenticated: field("X-Mailgun-Spf").toLowerCase() === "pass" || field("X-Mailgun-Dkim-Check-Result").toLowerCase() === "pass",
+      authenticated: spf || dkim,
     },
   };
 }
@@ -147,9 +208,7 @@ async function postmark(body: ArrayBuffer, headers: Headers, env: Env): Promise<
   const token = env.CRM_INBOUND_POSTMARK_TOKEN;
   if (!token) return null;
   // Postmark signs nothing: the webhook URL carries a secret as its basic-auth password.
-  const auth = headers.get("authorization") ?? "";
-  const basic = auth.startsWith("Basic ") ? Buffer.from(auth.slice(6), "base64").toString("utf8") : "";
-  const provided = basic.includes(":") ? basic.slice(basic.indexOf(":") + 1) : (headers.get("x-kitsuden-token") ?? "");
+  const provided = urlSecret(headers);
   if (!provided || !timingSafeEqual(provided, token)) return { error: 401 };
   let p: PostmarkInbound;
   try {
@@ -161,6 +220,12 @@ async function postmark(body: ArrayBuffer, headers: Headers, env: Env): Promise<
   const addr = (a?: PostmarkAddress): Address | null => (a?.Email ? { email: a.Email.toLowerCase(), ...(a.Name ? { name: a.Name } : {}) } : null);
   const from = addr(p.FromFull);
   if (!from) return { error: 400 };
+  // The first Received-SPF is the one the receiving server put on top; its `envelope-from` must be
+  // of the From domain. `Authentication-Results` is not read: below Postmark's own headers, a sender
+  // can write one that says `dkim=pass` (audit 2026-11-19).
+  const receivedSpf = header("Received-SPF").trim();
+  const envelopeFrom = /\benvelope-from\s*=\s*"?([^";\s]+)/i.exec(receivedSpf)?.[1] ?? "";
+  const spf = /^pass\b/i.test(receivedSpf) && aligned(domainOf(envelopeFrom), domainOf(from.email));
   return {
     mail: {
       messageId: header("Message-ID") || `postmark:${p.MessageID ?? randomUUID()}`,
@@ -171,7 +236,7 @@ async function postmark(body: ArrayBuffer, headers: Headers, env: Env): Promise<
       subject: p.Subject ?? "",
       text: p.StrippedTextReply || p.TextBody || "",
       date: dateOr(p.Date),
-      authenticated: /^pass\b/i.test(header("Received-SPF").trim()) || /\bdkim=pass\b/i.test(header("Authentication-Results")),
+      authenticated: spf,
     },
   };
 }
@@ -185,7 +250,9 @@ const GenericBody = z.object({
   subject: z.string().max(2000).default(""),
   text: z.string().max(200_000).default(""),
   date: z.string().optional(),
-  authenticated: z.boolean().describe("Whether your relay saw SPF or DKIM pass. Only `true` is accepted"),
+  authenticated: z
+    .boolean()
+    .describe("Whether your relay saw SPF or DKIM pass for the From domain itself (aligned, as DMARC reads it). Only `true` is accepted"),
 });
 
 /** A relay of your own (an email worker, a script): HMAC-SHA256 over `<timestamp>.<body>` with CRM_INBOUND_SECRET. */
@@ -292,7 +359,7 @@ export async function ingestEmail(db: CrmDb, provider: string, mail: InboundEmai
   const allowed = allowedSenders(env);
   if (allowed.length === 0) return reject("No sender is allowed yet: set CRM_INBOUND_ALLOWED_SENDERS");
   if (!onTeam(mail.from.email, allowed)) return reject(`${mail.from.email} is not on the allowed senders`);
-  if (!mail.authenticated) return reject("The sender's domain did not vouch for it (SPF and DKIM did not pass)");
+  if (!mail.authenticated) return reject("The From domain did not vouch for it (no SPF or DKIM pass aligned with it)");
 
   // Email bodies travel with CRLF; stored text uses plain newlines.
   const body = mail.text.replace(/\r\n?/g, "\n");
@@ -414,7 +481,7 @@ export function inboundOperations(routes: ReturnType<typeof registry>, root: () 
         .offset(input.query.offset);
       const { data, hasMore } = pageOfRows(rows, limit);
       const providers = [
-        ...(env.MAILGUN_WEBHOOK_SIGNING_KEY ? ["mailgun"] : []),
+        ...(env.MAILGUN_WEBHOOK_SIGNING_KEY && env.CRM_INBOUND_MAILGUN_TOKEN ? ["mailgun"] : []),
         ...(env.CRM_INBOUND_POSTMARK_TOKEN ? ["postmark"] : []),
         ...(env.CRM_INBOUND_SECRET ? ["generic"] : []),
       ];

@@ -28,6 +28,7 @@
   import RowMenu from "../ui/RowMenu.svelte";
   import Swatch from "../ui/Swatch.svelte";
   import { useWorkspace } from "../store.svelte";
+  import { unsaved } from "../ui/unsaved.svelte";
 
   const ws = useWorkspace();
 
@@ -129,9 +130,11 @@
     await ws.act(() => ws.api.del(`/states/${seg(s.id)}`, { moveTo }), "State deleted", "Could not delete the state");
     await ws.reloadProject();
   }
+  // Escape, the X or a click outside ask before throwing away what was typed.
+  const guard = unsaved(() => form, { open: () => open });
 </script>
 
-<Panel title="States">
+<Panel title="States" description="The states an issue goes through, in order.">
   {#snippet status()}
     <Badge>{ws.states.length} {ws.states.length === 1 ? "state" : "states"}</Badge>
   {/snippet}
@@ -185,7 +188,7 @@
   </DataTable>
 </Panel>
 
-<Dialog bind:open title={editing ? `Edit ${editing.name}` : "New state"} closeLabel={CLOSE} size="lg">
+<Dialog bind:open canClose={guard.canClose} title={editing ? `Edit ${editing.name}` : "New state"} closeLabel={CLOSE} size="lg">
   <FormGrid label={editing ? `Edit ${editing.name}` : "New state"} onsubmit={() => form.name.trim() && !saving && save()}>
     <Field label="Name" required>
       <Input bind:value={form.name} maxlength={100} />

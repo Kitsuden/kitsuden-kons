@@ -204,7 +204,7 @@
     background: none;
     color: rgb(var(--ta-text-dim));
     font: inherit;
-    font-size: 0.8125rem;
+    font-size: var(--kon-text-sm);
     cursor: pointer;
   }
 
@@ -231,7 +231,7 @@
     padding: 0 0.3rem;
     border-radius: 999px;
     background: rgb(var(--ta-elevated));
-    font-size: 0.6875rem;
+    font-size: var(--kon-text-xs);
     text-align: center;
   }
 
@@ -243,7 +243,7 @@
 
   .selects :global(.ta-input) {
     padding-block: 0.3rem;
-    font-size: 0.8125rem;
+    font-size: var(--kon-text-sm);
   }
 
   .items {
@@ -305,7 +305,7 @@
 
   .time {
     flex-shrink: 0;
-    font-size: 0.75rem;
+    font-size: var(--kon-text-xs);
     color: rgb(var(--ta-text-dim));
   }
 
@@ -313,7 +313,7 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-size: 0.8125rem;
+    font-size: var(--kon-text-sm);
     color: rgb(var(--ta-text-dim));
   }
 
@@ -333,7 +333,7 @@
     padding: 0 0.4rem;
     border-radius: var(--ta-radius-sm);
     background: rgb(var(--ta-elevated));
-    font-size: 0.6875rem;
+    font-size: var(--kon-text-xs);
     color: rgb(var(--ta-text-dim));
   }
 
@@ -343,7 +343,7 @@
 
   .priority {
     flex-shrink: 0;
-    font-size: 0.6875rem;
+    font-size: var(--kon-text-xs);
     font-weight: 600;
   }
 
@@ -359,7 +359,7 @@
     display: inline-flex;
     align-items: center;
     gap: 0.2rem;
-    font-size: 0.6875rem;
+    font-size: var(--kon-text-xs);
     color: rgb(var(--ta-text-dim));
   }
 
@@ -380,7 +380,7 @@
     border-radius: 999px;
     background: var(--ta-accent-fill, rgb(var(--ta-accent)));
     color: rgb(var(--ta-on-accent));
-    font-size: 0.6875rem;
+    font-size: var(--kon-text-xs);
     font-weight: 700;
     line-height: 1.25rem;
     text-align: center;

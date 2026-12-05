@@ -100,7 +100,7 @@
   });
 </script>
 
-<View>
+<View loads={[ws.list, ws.current]}>
   <div class="bar" bind:this={bar}>
     <div class="project">
       <Select
@@ -120,7 +120,10 @@
         ws.loadProjects();
       }}
     />
-    <Button onclick={() => (creating = true)}>New project</Button>
+    <!-- With no projects the empty state below carries "New project": one primary action, not two. -->
+    {#if ws.list.loading || ws.list.error !== null || ws.projects.length}
+      <Button onclick={() => (creating = true)}>New project</Button>
+    {/if}
   </div>
 
   {#if ws.list.loading}

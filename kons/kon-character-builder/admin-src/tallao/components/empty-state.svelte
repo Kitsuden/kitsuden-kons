@@ -158,7 +158,7 @@
   .ta-empty-title {
     margin: 0;
     font-size: 0.9375rem;
-    font-weight: 600;
+    font-weight: var(--ta-weight-strong, 600);
     line-height: 1.35;
     color: rgb(var(--ta-text));
   }

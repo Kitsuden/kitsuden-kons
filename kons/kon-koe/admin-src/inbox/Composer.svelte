@@ -10,7 +10,7 @@
   A refused send keeps the text and says why (koe's 409 `details.koe`).
 -->
 <script lang="ts">
-  import { Alert, Button, Popover, Spinner } from "$lib/components";
+  import { Alert, Button, Icon, Popover, Skeleton, Spinner } from "$lib/components";
   import { onDestroy } from "svelte";
 
   import { ApiError, seg } from "../api";
@@ -424,7 +424,7 @@
       <div class="replying">
         <span class="sr">{T.replyingTo}</span>
         <span class="replying-text">{replyTo.body || replyTo.media?.filename || replyTo.kind}</span>
-        <button type="button" class="x" aria-label={T.cancelReply} onclick={() => (replyTo = null)}>×</button>
+        <button type="button" class="x" aria-label={T.cancelReply} onclick={() => (replyTo = null)}><Icon name="x" /></button>
       </div>
     {/if}
     {#if error}<Alert variant="error" onDismiss={() => (error = "")} dismissLabel={T.close}>{error}</Alert>{/if}
@@ -433,13 +433,14 @@
     <div class="box" class:note={mode === "note"}>
       {#if qrOpen}
         <ul class="menu" role="listbox" aria-label={T.quickReplies}>
-          {#if qrLoading}<li class="menu-empty"><Spinner size="sm" label={T.loading} /></li>{/if}
+          {#if qrLoading}<li class="menu-empty" aria-busy="true"><span class="sr">{T.loading}</span><Skeleton lines={2} /></li>{/if}
           {#each qrItems as q, i (q.id)}
             <li role="option" aria-selected={i === active}>
               <button type="button" class="menu-item" class:active={i === active} onmousedown={(e) => e.preventDefault()} onclick={() => pickQuick(q)}>
                 <span class="shortcut">/{q.shortcut}</span>
                 <span class="menu-title">{q.title}</span>
-                <span class="menu-body">{q.preview ?? q.body ?? ""}{q.attachments.length ? ` 📎${q.attachments.length}` : ""}</span>
+                <span class="menu-body">{q.preview ?? q.body ?? ""}{#if q.attachments.length}
+                    <span class="attached"><Icon name="file" size={12} label={T.attachments(q.attachments.length)} />{q.attachments.length}</span>{/if}</span>
               </button>
             </li>
           {/each}
@@ -499,7 +500,10 @@
               </Button>
             {/snippet}
             {#if stickers === null}
-              <Spinner size="sm" label={T.loading} />
+              <div class="stickers" aria-busy="true">
+                <span class="sr">{T.loading}</span>
+                {#each Array.from({ length: 8 }) as _, i (i)}<Skeleton width="4rem" height="4rem" />{/each}
+              </div>
             {:else if !stickers.length}
               <p class="menu-empty">{T.noStickers}</p>
             {:else}
@@ -556,7 +560,7 @@
     background: none;
     color: rgb(var(--ta-text-dim));
     font: inherit;
-    font-size: 0.8125rem;
+    font-size: var(--kon-text-sm);
     cursor: pointer;
   }
 
@@ -597,7 +601,7 @@
     display: flex;
     flex-direction: column;
     gap: 0.25rem;
-    font-size: 0.75rem;
+    font-size: var(--kon-text-xs);
     color: rgb(var(--ta-text-dim));
   }
 
@@ -615,7 +619,7 @@
     border: 1px solid rgb(var(--ta-info) / 0.5);
     border-radius: var(--ta-radius);
     background: rgb(var(--ta-info) / 0.08);
-    font-size: 0.875rem;
+    font-size: var(--kon-text-sm);
   }
 
   .translation p {
@@ -631,7 +635,7 @@
   .closed,
   .note-line {
     margin: 0;
-    font-size: 0.8125rem;
+    font-size: var(--kon-text-sm);
     color: rgb(var(--ta-warning));
   }
 
@@ -649,7 +653,7 @@
     border-left: 3px solid rgb(var(--ta-accent));
     border-radius: var(--ta-radius-sm);
     background: rgb(var(--ta-elevated));
-    font-size: 0.8125rem;
+    font-size: var(--kon-text-sm);
   }
 
   .replying-text {
@@ -661,11 +665,20 @@
   }
 
   .x {
+    display: inline-grid;
+    place-items: center;
     border: 0;
     background: none;
     color: inherit;
-    font-size: 1.125rem;
     cursor: pointer;
+  }
+
+  .attached {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.125rem;
+    margin-left: 0.25rem;
+    vertical-align: middle;
   }
 
   .uploading {
@@ -673,7 +686,7 @@
     align-items: center;
     gap: 0.375rem;
     margin: 0;
-    font-size: 0.8125rem;
+    font-size: var(--kon-text-sm);
     color: rgb(var(--ta-text-dim));
   }
 
@@ -726,7 +739,7 @@
     gap: 0.5rem;
     min-height: 3rem;
     padding: 0.5rem 0.75rem;
-    font-size: 0.875rem;
+    font-size: var(--kon-text-sm);
   }
 
   .dot {
@@ -788,13 +801,13 @@
 
   .shortcut {
     font-family: var(--ta-font-mono);
-    font-size: 0.75rem;
+    font-size: var(--kon-text-xs);
     color: rgb(var(--ta-accent-hover));
   }
 
   .menu-title {
     font-weight: 600;
-    font-size: 0.8125rem;
+    font-size: var(--kon-text-sm);
   }
 
   .menu-body {
@@ -802,14 +815,14 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-size: 0.75rem;
+    font-size: var(--kon-text-xs);
     color: rgb(var(--ta-text-dim));
   }
 
   .menu-empty {
     margin: 0;
     padding: 0.5rem;
-    font-size: 0.8125rem;
+    font-size: var(--kon-text-sm);
     color: rgb(var(--ta-text-dim));
   }
 
@@ -853,7 +866,7 @@
     border: 0;
     border-radius: var(--ta-radius-sm);
     background: none;
-    font-size: 1.25rem;
+    font-size: var(--kon-text-lg);
     cursor: pointer;
   }
 

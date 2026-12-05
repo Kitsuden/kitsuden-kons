@@ -25,6 +25,7 @@
   import Copilot from "./setup/Copilot.svelte";
   import InboxLink from "./setup/InboxLink.svelte";
   import Members from "./setup/Members.svelte";
+  import Operations from "./setup/Operations.svelte";
   import Teams from "./setup/Teams.svelte";
   import Templates from "./setup/Templates.svelte";
   import Webhook from "./setup/Webhook.svelte";
@@ -83,9 +84,10 @@
   });
 </script>
 
-<View>
+<View loads={[channelsLoad, membersLoad, teamsLoad]}>
   {#key koeBase}
     <InboxLink base={absoluteBase} />
+    <Operations {api} {members} />
     <Channels {api} {chatApi} base={absoluteBase} {channels} {teams} load={channelsLoad} />
     <Webhook {api} base={absoluteBase} />
     <Members {api} {members} {teams} load={membersLoad} reloadTeams={teamsLoad.load} />

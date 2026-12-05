@@ -227,7 +227,7 @@
       <Icon name="calendar" size={16} />
     </button>
     {#if open}
-      <div bind:this={panel} id={`${id}-panel`} role="dialog" aria-label={buttonLabel} popover="manual" class="ta-daterange-panel ta-daterange-panel--floating" out:scaleIn={{ duration: "fast", from: 0.98 }}>
+      <div bind:this={panel} id={`${id}-panel`} role="dialog" aria-label={buttonLabel} popover="manual" class="ta-daterange-panel ta-daterange-panel--floating" out:scaleIn={{ from: 0.98 }}>
         {@render content()}
       </div>
     {/if}
@@ -297,7 +297,7 @@
     border-radius: var(--ta-radius-lg);
     box-shadow: 0 12px 32px -8px rgb(0 0 0 / 0.45);
     font: inherit;
-    animation: ta-daterange-enter var(--ta-duration-fast, 120ms) var(--ta-ease-out, ease-out);
+    animation: ta-daterange-enter var(--ta-duration-enter, 200ms) var(--ta-ease-enter, ease-out);
   }
   @keyframes ta-daterange-enter {
     from { opacity: 0; transform: translateY(-2px) scale(0.98); }
@@ -323,10 +323,10 @@
   .ta-daterange-months { display: flex; flex-wrap: wrap; gap: 0.75rem; min-width: 0; }
   .ta-daterange-caption {
     margin: 0 0 0.25rem;
-    font-size: 0.6875rem;
-    font-weight: 600;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
+    font-size: var(--ta-text-xs, 0.75rem);
+    font-weight: var(--ta-weight-strong, 600);
+    letter-spacing: var(--ta-label-tracking, 0.04em);
+    text-transform: var(--ta-label-case, uppercase);
     color: rgb(var(--ta-text-dim));
   }
 

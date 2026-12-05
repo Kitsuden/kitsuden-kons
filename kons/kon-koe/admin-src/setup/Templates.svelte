@@ -27,6 +27,7 @@
   import { failed, toast } from "../ui/notify";
   import Panel from "../ui/Panel.svelte";
   import RowMenu from "../ui/RowMenu.svelte";
+  import { unsaved } from "../ui/unsaved.svelte";
 
   const { api, channels }: { api: Api; channels: Channel[] } = $props();
 
@@ -148,6 +149,8 @@
     toast.success(`${t.name} deleted`);
     await data.load();
   }
+  // Escape, the X or a click outside ask before throwing away what was typed.
+  const guard = unsaved(() => form, { open: () => open });
 </script>
 
 <Panel title="WhatsApp templates" description="Approved templates open conversations and answer after the 24-hour window.">
@@ -164,8 +167,11 @@
         options={whatsapp.map((c) => ({ value: c.id, label: c.display ? `${c.name} · ${c.display}` : c.name }))}
       />
     {/if}
-    <Button size="sm" variant="outline" loading={syncing} disabled={!channelId} onclick={sync}>Sync from Meta</Button>
-    <Button size="sm" disabled={!channelId} onclick={() => (open = true)}>New template</Button>
+    <!-- With no WhatsApp number there is nothing to sync or create: the empty state says what to do first. -->
+    {#if whatsapp.length}
+      <Button size="sm" variant="outline" loading={syncing} disabled={!channelId} onclick={sync}>Sync from Meta</Button>
+      <Button size="sm" disabled={!channelId} onclick={() => (open = true)}>New template</Button>
+    {/if}
   {/snippet}
   {#if !whatsapp.length}
     <EmptyState size="sm" level={null} title="No WhatsApp number connected" description="Templates belong to a WhatsApp Business Account: connect a number in Channels." />
@@ -214,7 +220,7 @@
   {/if}
 </Panel>
 
-<Dialog bind:open title="New template" description="Meta reviews it before it can be sent; it shows as In review until then." size="xl" closeLabel={CLOSE}>
+<Dialog bind:open canClose={guard.canClose} title="New template" description="Meta reviews it before it can be sent; it shows as In review until then." size="xl" closeLabel={CLOSE}>
   <FormGrid label="New template" onsubmit={create}>
     <Field label="Name" required error={errors.name}>
       <Input bind:value={form.name} spellcheck="false" autocomplete="off" placeholder="payment_reminder" />
@@ -294,13 +300,13 @@
 <style>
   .mono {
     font-family: var(--ta-font-mono);
-    font-size: 0.8125rem;
+    font-size: var(--kon-text-sm);
   }
 
   .detail {
     display: block;
     margin-top: 0.125rem;
-    font-size: 0.75rem;
+    font-size: var(--kon-text-xs);
     color: rgb(var(--ta-text-dim));
   }
 
@@ -333,7 +339,7 @@
   }
 
   .preview .footer {
-    font-size: 0.75rem;
+    font-size: var(--kon-text-xs);
     color: rgb(var(--ta-text-dim));
   }
 
@@ -347,7 +353,7 @@
     padding: 0.25rem 0.625rem;
     border: 1px solid rgb(var(--ta-border));
     border-radius: 999px;
-    font-size: 0.8125rem;
+    font-size: var(--kon-text-sm);
     color: rgb(var(--ta-accent-hover));
   }
 </style>

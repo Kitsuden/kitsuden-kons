@@ -98,7 +98,7 @@
     height: 1.375rem;
     padding: 0 0.3125rem;
     font-family: var(--ta-font-sans);
-    font-size: 0.6875rem;
+    font-size: var(--ta-text-xs, 0.75rem);
     font-weight: 500;
     line-height: 1;
     color: rgb(var(--ta-text-dim));
@@ -107,9 +107,9 @@
     border-bottom-width: 2px;
     border-radius: var(--ta-radius-sm);
   }
-  .ta-kbd--sm .ta-kbd-key { min-width: 1.125rem; height: 1.125rem; padding: 0 0.25rem; font-size: 0.625rem; }
+  .ta-kbd--sm .ta-kbd-key { min-width: 1.25rem; height: 1.25rem; padding: 0 0.25rem; font-size: var(--ta-text-xs, 0.75rem); }
 
-  .ta-kbd-sep { font-size: 0.6875rem; color: rgb(var(--ta-text-dim)); }
+  .ta-kbd-sep { font-size: var(--ta-text-xs, 0.75rem); color: rgb(var(--ta-text-dim)); }
 
   .ta-kbd-hidden {
     position: absolute;
