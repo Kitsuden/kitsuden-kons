@@ -8,7 +8,7 @@ admin views are configuration only.
 
 | Maturity | Category | Version | Mounted at | Requires |
 | --- | --- | --- | --- | --- |
-| beta | business | 1.2.1 | `/api/crm` | kon-media; core `auth` (kon-conta optional, for billing) |
+| beta | business | 1.3.0 | `/api/crm` | kon-media; core `auth` (kon-conta optional, for billing) |
 
 ## Install
 
@@ -326,6 +326,13 @@ Events, after the sync's transaction commits: `crm:message.received` (`messageId
 `ownerId`, `from`, `fromName`, `visibility`, `to`, `cc`, `subject`, `direction`, `at`,
 `mailboxAddresses`) and `crm:meeting.synced` (`eventId`, `visibility`, `mailboxId`, `ownerId`,
 `title`, `startsAt`, `endsAt`, `attendees`, `organizer`, `cancelled`, `mailboxAddresses`).
+
+## Completing contacts from another kon
+
+`crm.bridge.ts` exports `completeContact(db, { contactId, customFields })`, which other kons import at run
+time (kon-vlkr fills in an ID card's number, name and birth date). It merges the given custom fields into a
+contact that exists and never creates one, never touches the built-in columns, and says whether anything
+changed. The caller decides whether the change is allowed and runs it inside `asSystem`.
 
 ## Who can do what
 

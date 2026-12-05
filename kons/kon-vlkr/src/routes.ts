@@ -29,16 +29,32 @@
  *   everything else              → `operate` (admin): every job, live events, correction stats and
  *                                  export, training, analytics, models, workers.
  */
-import { can, withSavepoint, operationsRouter, type AuthzUser, type AnyOperation } from "@kitsuden/engine";
+import { asSystem, can, withSavepoint, operationsRouter, type AuthzUser, type AnyOperation } from "@kitsuden/engine";
 import type { KonContext } from "@kitsuden/shared";
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
 import { Hono, type Context } from "hono";
 import { z } from "@kitsuden/engine/zod";
 
+import { jobOptions, JOB_ID, verifySignature, VlkrError } from "./client";
+import {
+  badVlkrUrl,
+  connectionOf,
+  defaultCallbackUrl,
+  forgetConnection,
+  keyHeaders,
+  loadSettings,
+  newWebhookSecret,
+  sealSecret,
+  webhookSecrets,
+  type VlkrConnection,
+} from "./connection";
+import { availableTargets, DEFAULT_MAPS, TARGET_FIELDS, TARGETS } from "./destinations";
 import { KON_ID, ON_THE_DOCUMENT, OPERATORS_ONLY, registry, TEAM_ONLY } from "./operations";
 // Importing it registers the policy (deny-by-default).
 import { ownsOrOperates } from "./policy";
-import { vlkrDocuments } from "./schema";
+import { vlkrDestinations, vlkrDocuments, vlkrSettings } from "./schema";
+import { MAX_BYTES, submitDocument } from "./submit";
+import { followJob, queueSync, syncJob } from "./sync";
 
 const V1_ALLOWLIST = new Set([
   "read",
@@ -51,9 +67,6 @@ const V1_ALLOWLIST = new Set([
   "training",
   "analytics",
 ]);
-
-/** vlkr job ids (32-char hex). Nothing that forms another route. */
-const JOB_ID = /^[A-Za-z0-9_-]{1,64}$/;
 
 /**
  * Sub-route accepted for forwarding: clean segments, no `..`, no `%` escapes (a `%2f` would be
@@ -79,11 +92,6 @@ const DocumentChange = z
   })
   .strict();
 
-/** Read on every request (compatible with Secrets hot-inject). */
-export function vlkrBase(): string {
-  return (process.env.VLKR_URL ?? "http://vlkr:8015").replace(/\/+$/, "");
-}
-
 const HOP_BY_HOP = new Set(["connection", "keep-alive", "transfer-encoding", "upgrade", "host", "content-length"]);
 
 /**
@@ -101,14 +109,13 @@ const DO_NOT_FORWARD = new Set([
   "x-real-ip",
 ]);
 
-function forwardHeaders(c: { req: { raw: Request } }): Headers {
+function forwardHeaders(c: { req: { raw: Request } }, conn: VlkrConnection, extra: Record<string, string> = {}): Headers {
   const headers = new Headers();
   c.req.raw.headers.forEach((value, key) => {
     const k = key.toLowerCase();
     if (!HOP_BY_HOP.has(k) && !DO_NOT_FORWARD.has(k)) headers.set(key, value);
   });
-  const apiKey = process.env.VLKR_API_KEY;
-  if (apiKey) headers.set("x-api-key", apiKey);
+  for (const [k, v] of Object.entries({ ...keyHeaders(conn), ...extra })) headers.set(k, v);
   return headers;
 }
 
@@ -122,10 +129,10 @@ const HEADERS_WAIT_MS = 30_000;
 /** Biggest correction body the kon reads to check whose document it is. */
 const MAX_CORRECTION_BYTES = 256 * 1024;
 
-async function proxyTo(target: string, c: Context, body?: string): Promise<Response> {
+async function proxyTo(target: string, c: Context, conn: VlkrConnection, body?: string, extraHeaders?: Record<string, string>): Promise<Response> {
   const method = c.req.method;
   const control = new AbortController();
-  const init: RequestInit & { duplex?: "half" } = { method, headers: forwardHeaders(c), signal: control.signal };
+  const init: RequestInit & { duplex?: "half" } = { method, headers: forwardHeaders(c, conn, extraHeaders), signal: control.signal };
   if (body !== undefined) {
     init.body = body;
   } else if (method !== "GET" && method !== "HEAD") {
@@ -154,11 +161,9 @@ async function proxyTo(target: string, c: Context, body?: string): Promise<Respo
   return new Response(upstream.body, { status: upstream.status, headers: respHeaders });
 }
 
-async function fetchJson(url: string, timeoutMs = 5000): Promise<unknown | null> {
+async function fetchJson(url: string, conn: VlkrConnection, timeoutMs = 5000): Promise<unknown | null> {
   try {
-    const headers: Record<string, string> = {};
-    if (process.env.VLKR_API_KEY) headers["x-api-key"] = process.env.VLKR_API_KEY;
-    const r = await fetch(url, { headers, signal: AbortSignal.timeout(timeoutMs) });
+    const r = await fetch(url, { headers: keyHeaders(conn), signal: AbortSignal.timeout(timeoutMs) });
     if (!r.ok) return null;
     return await r.json();
   } catch {
@@ -185,6 +190,49 @@ const ListQuery = z
   .passthrough();
 /** A row of `vlkr_documents`. */
 const DocumentRecord = z.object({ id: z.string(), jobId: z.string() }).passthrough();
+
+/** Biggest webhook body read (vlkr's is a few hundred bytes). */
+const MAX_WEBHOOK_BYTES = 64 * 1024;
+
+const SubmitBody = z
+  .object({
+    filename: z.string().min(1).max(200).describe("The file's name"),
+    mime: z.string().regex(/^[a-z]+\/[A-Za-z0-9.+-]+$/, "a MIME type").max(100).describe("image/jpeg, application/pdf…"),
+    contentBase64: z.string().min(4).max(Math.ceil((MAX_BYTES * 4) / 3) + 4).describe("The file, base64"),
+    documentType: z.string().regex(/^[A-Za-z0-9_.-]{1,64}$/).optional().describe("vlkr recipe: cedula, factura, comprobante…"),
+    entityType: z.string().regex(/^[A-Za-z0-9_.-]{1,64}$/).optional().describe("Type of a record to link"),
+    entityId: z.string().min(1).max(64).optional().describe("Id of that record"),
+  })
+  .strict();
+
+const DestinationBody = z
+  .object({
+    documentType: z.string().regex(/^[A-Za-z0-9_.-]{1,64}$/).describe("vlkr recipe: cedula, factura, comprobante…"),
+    target: z.enum(TARGETS).describe("link | crm-contact | conta-payment | conta-expense"),
+    fieldMap: z.record(z.string().regex(/^[A-Za-z0-9_.-]{1,64}$/), z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,63}$/)).optional().describe("vlkr field → destination field"),
+    options: z
+      .object({
+        entityType: z.string().regex(/^[A-Za-z0-9_.-]{1,64}$/).optional(),
+        projectExternalRef: z.string().min(1).max(128).optional(),
+        category: z.string().min(1).max(64).optional(),
+      })
+      .strict()
+      .optional(),
+    onReview: z.enum(["wait", "skip"]).optional(),
+    enabled: z.boolean().optional(),
+    actingUserId: z.string().min(1).max(64).optional(),
+  })
+  .strict();
+
+const ConnectionBody = z
+  .object({
+    url: z.string().max(500).nullable().optional().describe("vlkr's address (http://vlkr:8015); null = VLKR_URL or the default"),
+    apiKey: z.string().trim().min(1).max(512).nullable().optional().describe("One of vlkr's VLKR_API_KEYS; write-only, stored sealed; null removes it"),
+    webhookEnabled: z.boolean().optional().describe("vlkr calls the kon back when a job is done or corrected (optional: the kon follows its jobs anyway)"),
+    callbackUrl: z.string().max(500).nullable().optional().describe("Public address of /api/vlkr/webhook; null = the site's API address"),
+    inputRetentionDays: z.number().int().min(0).max(3650).optional().describe("Days vlkr keeps the original once read; 0 = vlkr's own setting"),
+  })
+  .strict();
 
 /**
  * The usual router: the operations and, behind them, the legacy proxy. It is what `defineKonSdk`
@@ -226,7 +274,7 @@ function pieces(ctx: KonContext) {
    * Upsert of the mirror from a vlkr payload: a job summary (`GET v1/jobs/{id}`), a submission
    * answer (`{job_id, state}`) or a finished read (a result with `job_id`).
    */
-  async function syncJobRow(payload: Record<string, unknown>, createdBy?: string) {
+  async function syncJobRow(payload: Record<string, unknown>, createdBy?: string, sourceKind: "user" | "agent" = "user") {
     const jobId = payload.job_id;
     if (!jobId || typeof jobId !== "string" || !JOB_ID.test(jobId)) return;
     // The result is the payload itself (POST v1/read) or `payload.result` (GET v1/jobs/{id}).
@@ -251,6 +299,7 @@ function pieces(ctx: KonContext) {
       leftServer: bool(cost.left_server),
       error: str(payload.error),
       createdBy: createdBy ?? null,
+      sourceKind,
       updatedAt: new Date(),
     };
     // In a SAVEPOINT: a failure is logged and the request goes on (the job exists in vlkr), and
@@ -316,9 +365,10 @@ export function proxyVlkr(ctx: KonContext): Hono {
     const rest = url.pathname.slice(idx + "/studio".length).replace(/^\//, "");
     if (rest !== "" && !safeSubpath(rest)) return c.json({ error: "Route not allowed" }, 404);
     if (!(await can(user, "submit", {}, "vlkr"))) return c.json({ error: "Not authorized" }, 403);
-    const target = `${vlkrBase()}/studio/${rest}`;
+    const conn = await connectionOf(ctx);
+    const target = `${conn.base}/studio/${rest}`;
     try {
-      return await proxyTo(target, c);
+      return await proxyTo(target, c, conn);
     } catch (e) {
       logger.error("vlkr_unreachable", { target, error: String(e) });
       return c.json({ error: "vlkr unavailable" }, 502);
@@ -373,19 +423,41 @@ export function proxyVlkr(ctx: KonContext): Hono {
       return c.json({ error: "Not authorized" }, 403);
     }
 
-    const target = `${vlkrBase()}/v1/${subpath}${url.search}`;
+    // A submission carries the kon's job options (the webhook if on, the retention for the original)
+    // and says where it came from, as query parameters: the multipart body streams through untouched.
+    // The webhook secret goes as a header, never in the URL.
+    const conn = await connectionOf(ctx);
+    const search = new URLSearchParams(url.search);
+    let extraHeaders: Record<string, string> | undefined;
+    if (isSubmit) {
+      search.delete("callback_url");
+      search.delete("input_retention_days");
+      const options = jobOptions(conn);
+      for (const [k, v] of Object.entries(options.fields)) search.set(k, v);
+      extraHeaders = options.headers;
+      search.set("metadata", JSON.stringify({ source: user.role === "agent" ? "agent" : "user" }));
+    }
+    const query = search.toString();
+    const target = `${conn.base}/v1/${subpath}${query ? `?${query}` : ""}`;
     try {
       const isJobDetail = method === "GET" && /^jobs\/[A-Za-z0-9_-]+$/.test(subpath);
       if (isSubmit || isJobDetail || isCorrection) {
-        const upstream = await proxyTo(target, c, correctionBody);
+        const upstream = await proxyTo(target, c, conn, correctionBody, extraHeaders);
         const contentType = upstream.headers.get("content-type") ?? "";
         if (upstream.ok && contentType.includes("application/json")) {
           const text = await upstream.text();
           try {
             const payload = JSON.parse(text) as Record<string, unknown>;
-            if (isSubmit) await syncJobRow(payload, user.id);
-            else if (isJobDetail) await syncJobRow(payload);
-            else if (correctedJob) await markReviewed(correctedJob);
+            if (isSubmit) {
+              await syncJobRow(payload, user.id, user.role === "agent" ? "agent" : "user");
+              // The kon follows its own jobs (no webhook needed); `/v1/read` may already be done.
+              const id = typeof payload.job_id === "string" ? payload.job_id : null;
+              if (id) await (payload.state === "pending" || payload.state === "running" ? followJob(id) : queueSync(id, "submitted"));
+            } else if (isJobDetail) await syncJobRow(payload);
+            else if (correctedJob) {
+              await markReviewed(correctedJob);
+              await queueSync(correctedJob, `corrected:${Date.now()}`);
+            }
           } catch {
             /* non-JSON payload: forward as is */
           }
@@ -394,7 +466,7 @@ export function proxyVlkr(ctx: KonContext): Hono {
         return upstream;
       }
       // Everything else (documents, SSE /events, exports): pure streaming.
-      return await proxyTo(target, c);
+      return await proxyTo(target, c, conn);
     } catch (e) {
       // The detail (internal host, network error) goes to the log, not to the client.
       logger.error("vlkr_unreachable", { target, error: String(e) });
@@ -412,6 +484,7 @@ export function proxyVlkr(ctx: KonContext): Hono {
 export function vlkrOperations(ctx: KonContext): AnyOperation[] {
   const router = registry();
   const { dbInstance, user: userValue, documentByJob } = pieces(ctx);
+  const { logger } = ctx;
 
   router.get(
     "/documents",
@@ -520,6 +593,330 @@ export function vlkrOperations(ctx: KonContext): AnyOperation[] {
     }
   );
 
+  // ── Phase 1: webhook, sending from agents, applying ──────────────────────
+
+  router.post(
+    "/webhook",
+    {
+      id: "receive-vlkr-webhook",
+      summary: "vlkr webhook",
+      description:
+        "Optional (the kon follows its own jobs without it). When the webhook is on in the connection settings, vlkr calls it when a job is done or corrected (`callback_url` of every job the kon sends). The `x-vlkr-signature` header must be the HMAC-SHA256 of the body with the secret the kon sent with the job (or VLKR_WEBHOOK_SECRET); the body only names the job: the kon reads the job from vlkr in a queued sync. Public (vlkr is not a user).",
+      access: "public",
+      output: { schema: z.object({ ok: z.boolean() }) },
+      errors: ["KITSUDEN_E_BAD_REQUEST", "KITSUDEN_E_UNAUTHENTICATED", "KITSUDEN_E_PAYLOAD_TOO_LARGE"],
+      mcp: { exclude: "called by vlkr" },
+    },
+    async (c) => {
+      const length = Number(c.req.header("content-length") ?? "0");
+      if (length > MAX_WEBHOOK_BYTES) return c.json({ error: "too large" }, 413);
+      const raw = await c.req.text();
+      if (raw.length > MAX_WEBHOOK_BYTES) return c.json({ error: "too large" }, 413);
+      const signature = c.req.header("x-vlkr-signature");
+      if (!(await webhookSecrets(ctx)).some((secret) => verifySignature(raw, signature, secret))) {
+        return c.json({ error: "invalid signature" }, 401);
+      }
+      let body: { job_id?: unknown; event?: unknown };
+      try {
+        body = JSON.parse(raw) as typeof body;
+      } catch {
+        return c.json({ error: "invalid json" }, 400);
+      }
+      const jobId = body?.job_id;
+      if (typeof jobId !== "string" || !JOB_ID.test(jobId)) return c.json({ error: "job_id missing" }, 400);
+      const event = body.event === "corrected" ? "corrected" : "done";
+      await queueSync(jobId, event);
+      return c.json({ ok: true });
+    }
+  );
+
+  router.post(
+    "/documents",
+    {
+      id: "submit-document",
+      summary: "Send a document to vlkr",
+      description:
+        "Sends one file (base64, up to 20 MB) to vlkr with a recipe (`documentType`: cedula, factura, comprobante…) and records it in the mirror as yours, optionally linked to a record. Answers the job id at once; the result arrives through vlkr's webhook (or the resync schedule) and is announced as vlkr:document.read. Admin or editor, or an agent with the kon's scope.",
+      access: "session",
+      permission: TEAM_ONLY,
+      input: { body: SubmitBody },
+      output: { schema: z.object({ jobId: z.string(), created: z.boolean() }) },
+      errors: ["KITSUDEN_E_VALIDATION", "KITSUDEN_E_PAYLOAD_TOO_LARGE"],
+    },
+    async (c, input) => {
+      const user = userValue(c)!;
+      const body = input.body as z.infer<typeof SubmitBody>;
+      const bytes = Buffer.from(body.contentBase64, "base64");
+      if (!bytes.length) return c.json({ error: "Invalid data", issues: [{ field: "contentBase64", problem: "empty or not base64" }] }, 422);
+      if (bytes.length > MAX_BYTES) return c.json({ error: "File too large" }, 413);
+      try {
+        const r = await submitDocument(ctx, {
+          bytes,
+          filename: body.filename,
+          mime: body.mime,
+          documentType: body.documentType ?? null,
+          source: { kind: user.role === "agent" ? "agent" : "user" },
+          createdBy: user.id ?? null,
+          entity: body.entityType && body.entityId ? { type: body.entityType, id: body.entityId } : null,
+        });
+        return c.json(r, 201);
+      } catch (e) {
+        if (e instanceof VlkrError) {
+          logger.warn("vlkr_submit_failed", { error: e.message });
+          return c.json({ error: e.permanent ? "vlkr refused the document" : "vlkr unavailable" }, e.permanent ? 422 : 502);
+        }
+        throw e;
+      }
+    }
+  );
+
+  router.post(
+    "/documents/:jobId/sync",
+    {
+      id: "sync-document",
+      summary: "Bring a document up to date with vlkr",
+      description:
+        "Reads the job from vlkr now and does what the webhook would have done: updates the row, emits the events, applies the destinations and answers the koe contact (each once). With `reapply: true` (admin only) a document whose destinations failed or were skipped is applied again. Admin, or whoever sent it.",
+      access: "session",
+      permission: ON_THE_DOCUMENT,
+      input: { params: ParamJob, body: z.object({ reapply: z.boolean().optional() }).strict(), validatesHandler: true },
+      output: { schema: z.object({ found: z.boolean(), events: z.array(z.string()), applied: z.string().optional(), answered: z.boolean().optional() }) },
+      errors: ["KITSUDEN_E_NOT_FOUND"],
+    },
+    async (c, _input, h) => {
+      const user = userValue(c);
+      if (!user) return c.json({ error: "Authentication required" }, 401);
+      const jobId = c.req.param("jobId") ?? "";
+      if (!JOB_ID.test(jobId)) return c.json({ error: "not found" }, 404);
+      const doc = await documentByJob(jobId);
+      if (!doc || !(await h.can(doc, "edit")) || !(await ownsOrOperates(user, doc))) return c.json({ error: "not found" }, 404);
+      const parsed = z.object({ reapply: z.boolean().optional() }).strict().safeParse(await c.req.json().catch(() => ({})));
+      if (!parsed.success) return c.json({ error: "Invalid data", issues: parsed.error.issues.map((i) => ({ field: i.path.join("."), problem: i.message })) }, 422);
+      if (parsed.data.reapply) {
+        if (!(await can(user, "operate", {}, "vlkr"))) return c.json({ error: "Not authorized" }, 403);
+        await dbInstance
+          .update(vlkrDocuments)
+          .set({ applyState: "none", applyError: null, updatedAt: new Date() })
+          .where(and(eq(vlkrDocuments.jobId, jobId), inArray(vlkrDocuments.applyState, ["failed", "skipped"])));
+      }
+      try {
+        return c.json(await syncJob(ctx, jobId));
+      } catch (e) {
+        if (e instanceof VlkrError) return c.json({ error: "vlkr unavailable" }, 502);
+        throw e;
+      }
+    }
+  );
+
+  router.get(
+    "/destinations",
+    {
+      id: "list-destinations",
+      summary: "What happens to each document type once read (admin)",
+      description:
+        "The destinations per document type (link, crm-contact, conta-payment, conta-expense) with their field maps, plus the targets this installation offers (a target whose kon is not installed is not offered), what each target expects, and suggested maps for vlkr's built-in recipes. Admin only.",
+      access: "session",
+      permission: OPERATORS_ONLY,
+      output: { schema: z.object({ data: z.array(z.object({ id: z.string() }).passthrough()), targets: z.array(z.string()), fields: z.record(z.string(), z.string()), suggested: z.unknown() }) },
+    },
+    async (c) => {
+      const rows = await dbInstance.select().from(vlkrDestinations).orderBy(vlkrDestinations.documentType, vlkrDestinations.target);
+      return c.json({ data: rows, targets: await availableTargets(ctx), fields: TARGET_FIELDS, suggested: DEFAULT_MAPS });
+    }
+  );
+
+  router.put(
+    "/destinations",
+    {
+      id: "save-destination",
+      summary: "Create or change a destination (admin)",
+      description:
+        "One destination per document type and target. `fieldMap` maps vlkr fields to the target's (empty: the suggested map for built-in recipes). `onReview`: `wait` (apply once a person corrected it) or `skip`. `actingUserId` is recorded as the author of what it writes. A target whose kon is not installed is refused. Admin only.",
+      access: "session",
+      permission: OPERATORS_ONLY,
+      input: { body: DestinationBody },
+      output: { schema: z.object({ id: z.string() }).passthrough() },
+      errors: ["KITSUDEN_E_VALIDATION"],
+    },
+    async (c, input) => {
+      const user = userValue(c)!;
+      const b = input.body as z.infer<typeof DestinationBody>;
+      if (!(await availableTargets(ctx)).includes(b.target)) {
+        return c.json({ error: "Invalid data", issues: [{ field: "target", problem: `${b.target} is not available: its kon is not installed` }] }, 422);
+      }
+      const values = {
+        documentType: b.documentType.toLowerCase(),
+        target: b.target,
+        fieldMap: b.fieldMap ?? {},
+        options: b.options ?? {},
+        onReview: b.onReview ?? "wait",
+        enabled: b.enabled ?? true,
+        actingUserId: b.actingUserId ?? user.id ?? null,
+        createdBy: user.id ?? null,
+        updatedAt: new Date(),
+      };
+      const [row] = await dbInstance
+        .insert(vlkrDestinations)
+        .values(values)
+        .onConflictDoUpdate({
+          target: [vlkrDestinations.documentType, vlkrDestinations.target],
+          set: { fieldMap: values.fieldMap, options: values.options, onReview: values.onReview, enabled: values.enabled, actingUserId: values.actingUserId, updatedAt: values.updatedAt },
+        })
+        .returning();
+      return c.json(row);
+    }
+  );
+
+  router.delete(
+    "/destinations/:id",
+    {
+      id: "delete-destination",
+      summary: "Remove a destination (admin)",
+      description: "Removes one destination. Documents already applied keep what was written. Admin only.",
+      access: "session",
+      permission: OPERATORS_ONLY,
+      input: { params: z.object({ id: z.string().uuid().describe("destination id") }) },
+      output: { schema: z.object({ deleted: z.boolean() }) },
+    },
+    async (c, input) => {
+      const id = (input.params as { id: string }).id;
+      const rows = await dbInstance.delete(vlkrDestinations).where(eq(vlkrDestinations.id, id)).returning({ id: vlkrDestinations.id });
+      return c.json({ deleted: rows.length > 0 });
+    }
+  );
+
+  // ── The connection to vlkr (admin): where it is, its key, the webhook, the retention ──────
+
+  const connectionView = async () => {
+    const row = await loadSettings(ctx);
+    const conn = await connectionOf(ctx);
+    return {
+      url: conn.base,
+      urlSource: conn.source.url,
+      keySet: conn.apiKey !== null,
+      keySource: conn.source.key,
+      webhook: {
+        enabled: Boolean(row?.webhookEnabled),
+        source: conn.source.webhook,
+        url: conn.callback?.url ?? row?.callbackUrl ?? defaultCallbackUrl(ctx),
+        customUrl: row?.callbackUrl ?? null,
+      },
+      inputRetentionDays: conn.retentionDays,
+      secretsKey: Boolean((ctx as unknown as { secrets?: unknown }).secrets),
+      migrated: row !== null,
+    };
+  };
+  const ConnectionView = z.object({
+    url: z.string(),
+    urlSource: z.enum(["settings", "env", "default"]),
+    keySet: z.boolean(),
+    keySource: z.enum(["settings", "env", "none"]),
+    webhook: z.object({ enabled: z.boolean(), source: z.enum(["settings", "env", "off"]), url: z.string().nullable(), customUrl: z.string().nullable() }),
+    inputRetentionDays: z.number(),
+    secretsKey: z.boolean(),
+    migrated: z.boolean(),
+  });
+
+  router.get(
+    "/connection",
+    {
+      id: "get-connection",
+      summary: "The connection to vlkr (admin)",
+      description:
+        "Where vlkr is, whether a key is set and where each value comes from (the panel, the environment or the default), whether the optional webhook is on and its address, and how many days vlkr keeps originals. Never the key or the webhook secret. Admin only.",
+      access: "session",
+      permission: OPERATORS_ONLY,
+      output: { schema: ConnectionView },
+    },
+    async (c) => c.json(await connectionView())
+  );
+
+  router.put(
+    "/connection",
+    {
+      id: "save-connection",
+      summary: "Set the connection to vlkr (admin)",
+      description:
+        "Changes only what is given. `apiKey` is write-only and stored sealed with the installation's secrets key (null removes it; the environment's VLKR_API_KEY then applies). Changing `url` while a key is stored needs the key again, so a stored key never travels to a new address unasked. `webhookEnabled: true` makes the kon generate its own webhook secret and send it with each job: nothing to copy into vlkr, but vlkr must allow the callback's host (VLKR_WEBHOOK_ALLOWED_HOSTS). `inputRetentionDays` (0-3650; 0 = vlkr's own setting) is sent with each job. Admin only.",
+      access: "session",
+      permission: OPERATORS_ONLY,
+      input: { body: ConnectionBody },
+      output: { schema: ConnectionView },
+      errors: ["KITSUDEN_E_VALIDATION", "KITSUDEN_E_CONFLICT"],
+    },
+    async (c, input) => {
+      const user = userValue(c);
+      const b = input.body as z.infer<typeof ConnectionBody>;
+      const row = await loadSettings(ctx);
+      if (!row) return c.json({ error: "kon-vlkr has no settings row: run its migrations", code: "KITSUDEN_E_CONFLICT" }, 409);
+      const issues: Array<{ field: string; problem: string }> = [];
+      const patch: Partial<typeof vlkrSettings.$inferInsert> = { updatedAt: new Date(), updatedBy: user?.id ?? null };
+
+      if (b.url !== undefined) {
+        const url = b.url?.trim() ? b.url.trim().replace(/\/+$/, "") : null;
+        const bad = url ? badVlkrUrl(url) : null;
+        if (bad) issues.push({ field: "url", problem: bad });
+        else {
+          if (row.apiSecret && b.apiKey === undefined && url !== (row.url ?? null)) {
+            issues.push({ field: "apiKey", problem: "changing vlkr's address needs its key again" });
+          }
+          patch.url = url;
+        }
+      }
+      if (b.callbackUrl !== undefined) {
+        const url = b.callbackUrl?.trim() || null;
+        const bad = url ? badVlkrUrl(url) : null;
+        if (bad) issues.push({ field: "callbackUrl", problem: bad });
+        else patch.callbackUrl = url;
+      }
+      if (issues.length) return c.json({ error: "Invalid data", code: "KITSUDEN_E_VALIDATION", issues }, 422);
+
+      if (b.apiKey !== undefined) patch.apiSecret = b.apiKey ? sealSecret(ctx, b.apiKey) : null;
+      if (b.webhookEnabled !== undefined) {
+        patch.webhookEnabled = b.webhookEnabled;
+        if (b.webhookEnabled && !row.webhookSecret) patch.webhookSecret = sealSecret(ctx, newWebhookSecret());
+      }
+      if (b.inputRetentionDays !== undefined) patch.inputRetentionDays = b.inputRetentionDays;
+
+      await asSystem(() => dbInstance.update(vlkrSettings).set(patch).where(eq(vlkrSettings.id, 1)));
+      forgetConnection();
+      logger.info("vlkr_connection_saved", { by: user?.id ?? null, fields: Object.keys(b) });
+      return c.json(await connectionView());
+    }
+  );
+
+  router.post(
+    "/connection/check",
+    {
+      id: "check-connection",
+      summary: "Try the connection to vlkr (admin)",
+      description:
+        "Calls vlkr now: whether it answers its health check, and whether it accepts the key (a one-item job list). Says which part failed, never the key. Admin only.",
+      access: "session",
+      permission: OPERATORS_ONLY,
+      output: { schema: z.object({ reachable: z.boolean(), status: z.string().nullable(), keyAccepted: z.boolean().nullable(), problem: z.string().nullable() }) },
+    },
+    async (c) => {
+      const conn = await connectionOf(ctx);
+      let status: string | null = null;
+      try {
+        const r = await fetch(`${conn.base}/health`, { signal: AbortSignal.timeout(5000) });
+        status = r.ok ? (((await r.json()) as { status?: unknown })?.status as string | undefined) ?? "ok" : `HTTP ${r.status}`;
+      } catch {
+        return c.json({ reachable: false, status: null, keyAccepted: null, problem: `vlkr does not answer at ${conn.base}` });
+      }
+      let keyAccepted: boolean | null = null;
+      try {
+        const r = await fetch(`${conn.base}/v1/jobs?limit=1`, { headers: keyHeaders(conn), signal: AbortSignal.timeout(5000) });
+        keyAccepted = r.status === 401 || r.status === 403 ? false : r.ok ? true : null;
+      } catch {
+        keyAccepted = null;
+      }
+      const problem = keyAccepted === false ? (conn.apiKey ? "vlkr refuses the key" : "vlkr asks for a key") : null;
+      return c.json({ reachable: true, status, keyAccepted, problem });
+    }
+  );
+
   router.get(
     "/summary",
     {
@@ -536,11 +933,11 @@ export function vlkrOperations(ctx: KonContext): AnyOperation[] {
     },
     async (c) => {
       const days = Math.min(Math.max(Number.parseInt(c.req.query("days") ?? "7", 10) || 7, 1), 365);
-      const base = vlkrBase();
+      const conn = await connectionOf(ctx);
       const [analytics, corrections, pools] = await Promise.all([
-        fetchJson(`${base}/v1/analytics/summary?days=${days}`),
-        fetchJson(`${base}/v1/corrections/stats`),
-        fetchJson(`${base}/v1/pools`),
+        fetchJson(`${conn.base}/v1/analytics/summary?days=${days}`, conn),
+        fetchJson(`${conn.base}/v1/corrections/stats`, conn),
+        fetchJson(`${conn.base}/v1/pools`, conn),
       ]);
       return c.json({ analytics, corrections, pools });
     }
@@ -560,7 +957,7 @@ export function vlkrOperations(ctx: KonContext): AnyOperation[] {
       let ok = false;
       try {
         // The probe does not hand the server's key to anything: /health needs none.
-        const r = await fetch(`${vlkrBase()}/health`, { signal: AbortSignal.timeout(5000) });
+        const r = await fetch(`${(await connectionOf(ctx)).base}/health`, { signal: AbortSignal.timeout(5000) });
         const body = (await r.json()) as Record<string, unknown>;
         ok = r.ok && body?.status === "ok";
       } catch {

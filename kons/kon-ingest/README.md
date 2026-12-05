@@ -6,7 +6,7 @@ OCR) are an optional dependency or a sidecar, never inside the API.
 
 | Maturity | Category | Version | Mounted at | Requires |
 | --- | --- | --- | --- | --- |
-| experimental | documents | 0.2.2 | `/api/ingest` | — (pgvector in the database; the core's embeddings provider for search) |
+| experimental | documents | 0.2.3 | `/api/ingest` | — (pgvector in the database; the core's embeddings provider for search) |
 
 ## Install
 
@@ -20,8 +20,10 @@ so pass `--enable` or switch it on in the admin panel (**Kons**).
 - The first migration runs `CREATE EXTENSION IF NOT EXISTS vector`: the database needs pgvector available.
 - Search needs the core's embeddings provider; without one, `GET /api/ingest/chunks/search` answers 503.
 - PDF: `pnpm add unpdf` (optional peer dependency), or a vlkr server. With neither, PDF documents end `failed`.
-- Images and scanned PDFs: point `VLKR_URL` at the vlkr server (the same one kon-vlkr uses), or run
-  any OCR sidecar and set `OCR_SIDECAR_URL`. With neither, image documents end `failed`.
+- Images and scanned PDFs: with kon-vlkr installed and its connection set in its admin panel, nothing
+  to do: this kon reads through kon-vlkr's bridge and never sees vlkr's key. Without kon-vlkr, set
+  `VLKR_URL` (and `VLKR_API_KEY`), or run any OCR sidecar and set `OCR_SIDECAR_URL`. With none of
+  them, image documents end `failed`.
 
 ## What it adds
 
@@ -49,7 +51,7 @@ How a document is processed:
 | --- | --- |
 | `text/plain`, `text/markdown`, `text/csv`, `application/json` | as is |
 | `text/html` | tags, scripts and styles removed, entities decoded |
-| `application/pdf` (send `contentBase64`) | optional peer `unpdf`; a scan (no text layer) or no `unpdf` goes to vlkr when `VLKR_URL` is set |
+| `application/pdf` (send `contentBase64`) | optional peer `unpdf`; a scan (no text layer) or no `unpdf` goes to vlkr when there is one (kon-vlkr's connection, else `VLKR_URL`) |
 | `image/*` (send `contentBase64`) | `POST` of the bytes to `OCR_SIDECAR_URL` if set, else to vlkr's `/ocr?format=text`; both answer `{ "text": "..." }` (120 s timeout) |
 
 ```http
@@ -110,8 +112,8 @@ that does not exist.
 
 | Env var | Read by | Purpose |
 | --- | --- | --- |
-| `VLKR_URL` | `extract.ts` | The vlkr server. Images and scanned PDFs are read by its `/ocr?format=text`. |
-| `VLKR_API_KEY` | `extract.ts` | One of the vlkr server's keys, sent as `x-api-key` to vlkr only. |
+| `VLKR_URL` | `extract.ts` | The vlkr server, only when kon-vlkr is not installed or its address was never set: kon-vlkr's connection wins. Images and scanned PDFs are read by its `/ocr?format=text`. |
+| `VLKR_API_KEY` | `extract.ts` | One of the vlkr server's keys, sent as `x-api-key` to vlkr only. Same rule as `VLKR_URL`. |
 | `OCR_SIDECAR_URL` | `extract.ts` | Another OCR server for images, used instead of vlkr: receives the bytes (`POST`, `content-type` of the image) and answers `{ "text": "..." }`. |
 
 The embedding size is 1536 (the `chunk` model's `semantics.dimensions`). With a local embeddings model of

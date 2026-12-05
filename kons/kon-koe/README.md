@@ -5,7 +5,7 @@ first, and for teams that sell and collect over chat. Notes for coding agents: [
 
 | Maturity | Category | Version | Mounted at | Requires |
 | --- | --- | --- | --- | --- |
-| experimental | business | 0.3.0 | `/api/koe` | core `auth`; a secrets key for Meta channels; kon-chat optional (AI bots); the media sidecar optional (voice notes, stickers) |
+| experimental | business | 0.4.0 | `/api/koe` | core `auth`; a secrets key for Meta channels; kon-chat optional (AI bots); the media sidecar optional (voice notes, stickers) |
 
 koe (声, "voice") keeps one conversation per contact and channel, decides who answers it (a bot, the queue,
 one person), enforces each channel's service window and Meta's template rules on every message that goes
@@ -260,6 +260,21 @@ Events for rules and other kons are declared in `koe.events.ts` (`koe:message.re
 `koe:conversation.state_changed`, `koe:window.expiring`, `koe:sla.breached`, `koe:promise.broken`…). Rule
 steps: `kon-koe:send-message`, `send-template`, `assign`, `set-state`, `add-label`, `add-note`,
 `start-sequence`, `record-outcome`. Reports ship as `kon:kon-koe/<id>`.
+
+`koe:message.received` goes out before a contact's file is downloaded. `koe:media.ready` goes out once
+it is stored (once per file, only for files contacts send), with `mediaId`, `messageId`,
+`conversationId`, `contactId`, `kind` and `mime`. Other kons may listen to it only if named in
+`koe.events.ts` (`subscribers`; today `kon-vlkr`), and read the file in-process with `readMedia(mediaId)`
+from the kon's exports. No HTTP route serves it: the caller answers for showing the bytes only to who may
+see the conversation.
+
+kon-vlkr answers about the documents it read (an ID card, a receipt) through koe's queue
+`koe:document-replies`, open to kon-vlkr only (`koe.documents.ts`): a text for the contact, sent only while
+the bot holds the conversation (as the system when a handoff follows, as flows do), an internal note, and
+optionally a handoff to people. Once per document: the reply carries an idempotency key and the note is not
+written twice. The job also carries one line on what was read (IDs already masked); koe keeps it on the file
+(`koe_media.summary`, only for a file of that conversation), and the AI bot's transcript shows the photo as
+`[image: cedula received and read (…)]` instead of `[image]`, so the bot does not ask again for it.
 
 ## Tests
 

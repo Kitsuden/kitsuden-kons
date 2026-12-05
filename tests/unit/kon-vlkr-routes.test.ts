@@ -25,6 +25,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 
 import { createTestKonContext } from "../../.kitsuden/apps/api/src/lib/test-kon-context";
 import { registerVlkrPolicy } from "../../kons/kon-vlkr/src/policy";
+import { forgetConnection } from "../../kons/kon-vlkr/src/connection";
 import { createVlkrRouter } from "../../kons/kon-vlkr/src/routes";
 
 const MIGRATIONS = resolve(__dirname, "../../kons/kon-vlkr/migrations");
@@ -99,14 +100,16 @@ beforeEach(async () => {
   calls = [];
   process.env.VLKR_URL = VLKR;
   process.env.VLKR_API_KEY = "server-key";
+  forgetConnection();
   await client.exec("DELETE FROM vlkr_documents");
   await client.exec(
     "INSERT INTO vlkr_documents (job_id, filename, created_by, created_at) VALUES " +
       `('${ANA_JOB}', 'cedula-ana.jpg', 'u-ana', now() - interval '2 hours'), ` +
       `('${BEA_JOB}', 'factura-bea.pdf', 'u-bea', now() - interval '1 hour')`
   );
-  answer = (url) =>
-    url.endsWith("/v1/jobs") || url.endsWith("/v1/read")
+  // By path: the proxy adds `metadata` (and `callback_url`) to a submission's query.
+  answer = (url, init) =>
+    init?.method === "POST" && (new URL(url).pathname.endsWith("/v1/jobs") || new URL(url).pathname.endsWith("/v1/read"))
       ? jsonResponse({ job_id: NEW_JOB, state: "pending" }, 202)
       : jsonResponse({});
   vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -396,6 +399,7 @@ describe("the bridge", () => {
     expect(sent["x-trace"]).toBe("keep-me");
     expect(sent["x-api-key"]).toBe("server-key");
     delete process.env.VLKR_API_KEY;
+    forgetConnection();
     calls = [];
     await request("GET", "/v1/models", undefined, { "x-api-key": "client-key" });
     expect(calls[0]!.headers["x-api-key"]).toBeUndefined();

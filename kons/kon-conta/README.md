@@ -7,7 +7,7 @@ books in Kitsuden, whatever it sells.
 
 | Maturity | Category | Version | Mounted at | Requires |
 | --- | --- | --- | --- | --- |
-| beta | business | 1.2.0 | `/api/conta` | — (core `auth`) |
+| beta | business | 1.3.0 | `/api/conta` | — (core `auth`) |
 
 ## Install
 
@@ -253,8 +253,11 @@ Operations marked sensitive, which an admin can hold for human approval
 `settle-success-fee`, `reconcile-suggested-lines`, `reconcile-bank-line`, and every DELETE.
 
 Other kons call the ledger in process through `conta.bridge.ts` (`ensureProject`, `ensureClient`,
-`clientStatement`, `recordProjectWork`, `recordProjectExpense`, `applyContaPreset`): kon-crm and
-kon-payments do. With `externalRef`, a repeated call records once and answers `created: false`.
+`clientStatement`, `recordProjectWork`, `recordProjectExpense`, `applyContaPreset`,
+`findInvoiceForPayment`): kon-crm, kon-payments and kon-vlkr do. With `externalRef`, a repeated call
+records once and answers `created: false`. `findInvoiceForPayment` only reads: it names the issued
+invoice whose balance is exactly a payment's amount (a reference equal to an invoice number picks it),
+and a person records the payment, since `record-payment` is sensitive.
 
 The ledger can also listen, when it is asked to (`CONTA_FOLLOW_ODOO=true`). With kon-odoo
 installed, `conta.connected.ts` then keeps the books from what Odoo announces, with neither kon

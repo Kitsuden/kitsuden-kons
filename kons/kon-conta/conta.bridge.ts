@@ -319,6 +319,81 @@ export interface StatementInvoice {
   status: ReturnType<typeof invoiceDisplayStatus>;
 }
 
+export interface FindInvoiceForPaymentInput {
+  /** What was paid, decimal text or a number. */
+  amount: string | number;
+  /** The payment's reference (a transfer number, or the invoice number the payer wrote). */
+  reference?: string | null;
+  /** ISO 4217. Absent: any currency. */
+  currency?: string | null;
+  /** Only this client's invoices (its external reference in the calling kon). */
+  clientExternalRef?: string | null;
+}
+
+/** An open invoice a payment fits, for a person to confirm. */
+export interface PaymentMatch {
+  invoiceId: string;
+  number: string | null;
+  clientId: string;
+  currency: string;
+  balance: string;
+}
+
+/**
+ * Which open invoice does a payment pay? READS ONLY: it records nothing, because a payment is
+ * confirmed by a person (the `record-payment` operation is sensitive). An issued invoice fits when
+ * its balance is exactly the amount (and the currency and client, when given). A reference equal to
+ * an invoice's number picks that invoice; otherwise there must be exactly one that fits. Answers the
+ * match, or `null` with how many fitted (0: none, more than 1: ambiguous).
+ */
+export async function findInvoiceForPayment(
+  dbValue: unknown,
+  input: FindInvoiceForPaymentInput
+): Promise<{ match: PaymentMatch | null; candidates: number }> {
+  const db = dbValue as ContaDb;
+  let amount: Decimal;
+  try {
+    amount = d(input.amount);
+  } catch {
+    return { match: null, candidates: 0 };
+  }
+  if (!amount.isFinite() || amount.lte(0)) return { match: null, candidates: 0 };
+  let clientId: string | null = null;
+  if (input.clientExternalRef) {
+    const [client] = await db
+      .select({ id: counterparties.id })
+      .from(counterparties)
+      .where(eq(counterparties.externalRef, input.clientExternalRef))
+      .limit(1);
+    if (!client) return { match: null, candidates: 0 };
+    clientId = client.id;
+  }
+  const rows = await db
+    .select()
+    .from(invoices)
+    .where(
+      and(
+        eq(invoices.status, "issued"),
+        sql`${invoices.total} - ${invoices.amountPaid} = ${toDb(amount)}::numeric`,
+        input.currency ? eq(invoices.currency, input.currency.toUpperCase()) : undefined,
+        clientId ? eq(invoices.clientId, clientId) : undefined
+      )
+    )
+    .orderBy(desc(invoices.issueDate))
+    .limit(20);
+  const asMatch = (row: (typeof rows)[number]): PaymentMatch => ({
+    invoiceId: row.id,
+    number: row.number,
+    clientId: row.clientId,
+    currency: row.currency,
+    balance: toDb(d(row.total).minus(row.amountPaid)),
+  });
+  const reference = input.reference?.trim().toLowerCase();
+  const byNumber = reference ? rows.find((r) => r.number && r.number.toLowerCase() === reference) : undefined;
+  if (byNumber) return { match: asMatch(byNumber), candidates: rows.length };
+  return { match: rows.length === 1 ? asMatch(rows[0]!) : null, candidates: rows.length };
+}
+
 /** Records work on a project, as quantity times the resource's rate. It waits until an invoice bills it. */
 export function recordProjectWork(db: unknown, input: ProjectWorkInput) {
   return new BillingService(db as ContaDb).recordWorkEntry(input);
