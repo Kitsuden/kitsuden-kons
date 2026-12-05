@@ -3,6 +3,7 @@
   Multi-line text with the same states as Input.
 -->
 <script lang="ts">
+  import { useFieldLabel } from "$lib/internal/field";
   import { cn } from "$lib/utils";
 
   let {
@@ -24,9 +25,13 @@
     disabled?: boolean;
     [key: string]: unknown;
   } = $props();
+
+  // Inside a Field: named by the label text alone, unless it is given a name of its own.
+  const fieldLabel = useFieldLabel();
+  const labelledby = $derived(rest["aria-label"] || rest["aria-labelledby"] ? undefined : fieldLabel);
 </script>
 
-<textarea bind:this={ref} bind:value {rows} {disabled} class={cn("ta-textarea", mono && "ta-textarea--mono", className)} {...rest}></textarea>
+<textarea bind:this={ref} bind:value {rows} {disabled} class={cn("ta-textarea", mono && "ta-textarea--mono", className)} aria-labelledby={labelledby} {...rest}></textarea>
 
 <style>
   .ta-textarea {
@@ -58,7 +63,7 @@
     cursor: not-allowed;
   }
 
-  .ta-textarea--mono { font-family: var(--ta-font-mono); font-size: 0.75rem; line-height: 1.625; }
+  .ta-textarea--mono { font-family: var(--ta-font-mono); font-size: var(--ta-text-xs, 0.75rem); line-height: 1.625; }
 
   /* On touch screens: 16px so iOS does not zoom the page on focus, and 44px of height for the finger. */
   @media (pointer: coarse) {

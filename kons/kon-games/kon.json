@@ -77,12 +77,14 @@
         "id": "grid",
         "type": "grid",
         "title": "All Games",
+        "singularName": "game",
         "table": "games"
       },
       {
         "id": "kanban",
         "type": "kanban",
         "title": "By Status",
+        "singularName": "game",
         "table": "games",
         "groupBy": "status"
       },

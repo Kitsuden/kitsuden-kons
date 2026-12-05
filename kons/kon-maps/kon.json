@@ -35,6 +35,7 @@
         "id": "maps",
         "type": "grid",
         "title": "Maps",
+        "singularName": "map",
         "table": "game_maps",
         "icon": "Map"
       },
@@ -42,6 +43,7 @@
         "id": "markers",
         "type": "grid",
         "title": "Markers",
+        "singularName": "marker",
         "table": "map_markers",
         "icon": "MapPin"
       },
@@ -49,6 +51,7 @@
         "id": "categories",
         "type": "grid",
         "title": "Categories",
+        "singularName": "category",
         "table": "map_categories",
         "icon": "Tags"
       }

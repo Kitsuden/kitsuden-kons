@@ -8,7 +8,7 @@ admin views are configuration only.
 
 | Maturity | Category | Version | Mounted at | Requires |
 | --- | --- | --- | --- | --- |
-| beta | business | 1.2.1 | `/api/crm` | kon-media; core `auth` (kon-conta optional, for billing) |
+| beta | business | 1.3.0 | `/api/crm` | kon-media; core `auth` (kon-conta optional, for billing) |
 
 ## Install
 
@@ -378,10 +378,14 @@ is closed by default):
 | `CRM_PRESETS_DIR` | A folder with the installation's own preset files (`*.json`, same format as `presets/`); relative to the API's working directory. Unset: only the shipped presets |
 | `CRM_INBOUND_ALLOWED_SENDERS` | Comma-separated addresses or domains whose mail is accepted; empty rejects everything |
 | `MAILGUN_WEBHOOK_SIGNING_KEY` | Mailgun's signing key, for provider `mailgun` |
+| `CRM_INBOUND_MAILGUN_TOKEN` | The password in the Mailgun route URL (`https://crm:<token>@…`); provider `mailgun` is off without it, because Mailgun's signature covers no part of the email and the same key signs every other webhook of the account |
 | `CRM_INBOUND_POSTMARK_TOKEN` | The password in Postmark's inbound webhook URL, for provider `postmark` |
 | `CRM_INBOUND_SECRET` | HMAC-SHA256 secret over `<timestamp>.<body>`, for provider `generic` |
 
-A signature older than 15 minutes is refused, and the message must pass SPF or DKIM. Everything
+A signature older than 15 minutes is refused, and the From domain must vouch for the message: SPF
+passed for an envelope sender of that domain (or a subdomain), or DKIM passed and every signature is
+that domain's. On Postmark only the first `Received-SPF` counts, since a sender can write an
+`Authentication-Results` of its own. Everything
 else (entities, pipelines, scoring, evidence weights, access, forms) is data set through the API
 or the admin views **Score, evidence and access** (`admin/settings.js`) and **Setup**
 (`admin/setup.js`).

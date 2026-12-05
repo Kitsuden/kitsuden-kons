@@ -218,6 +218,7 @@
         "id": "projects",
         "type": "grid",
         "title": "Projects",
+        "singularName": "project",
         "table": "agile_projects",
         "icon": "FolderKanban"
       },
@@ -225,6 +226,7 @@
         "id": "issues",
         "type": "grid",
         "title": "Issues",
+        "singularName": "issue",
         "table": "agile_issues",
         "icon": "CircleDot"
       },
@@ -232,6 +234,7 @@
         "id": "intakes",
         "type": "grid",
         "title": "Intake Triage",
+        "singularName": "intake",
         "table": "agile_intakes",
         "icon": "Inbox",
         "rowActions": [
@@ -290,6 +293,7 @@
         "id": "cycles",
         "type": "grid",
         "title": "Sprints",
+        "singularName": "sprint",
         "table": "agile_cycles",
         "icon": "Timer"
       },
@@ -297,6 +301,7 @@
         "id": "modules",
         "type": "grid",
         "title": "Epics",
+        "singularName": "epic",
         "table": "agile_modules",
         "icon": "Component"
       }

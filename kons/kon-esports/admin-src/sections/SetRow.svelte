@@ -111,7 +111,7 @@
 
   .id {
     font-family: var(--ta-font-mono);
-    font-size: 0.8125rem;
+    font-size: var(--kon-text-sm);
     color: rgb(var(--ta-text));
     overflow-wrap: anywhere;
   }
@@ -131,13 +131,13 @@
   }
 
   .tbd {
-    font-size: 0.8125rem;
+    font-size: var(--kon-text-sm);
     text-align: center;
     color: rgb(var(--ta-text-dim));
   }
 
   .vs {
-    font-size: 0.75rem;
+    font-size: var(--kon-text-xs);
     color: rgb(var(--ta-text-dim));
   }
 

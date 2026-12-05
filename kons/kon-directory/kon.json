@@ -97,24 +97,28 @@
         "id": "grid-employees",
         "type": "grid",
         "title": "Employees",
+        "singularName": "employee",
         "table": "directory_employees"
       },
       {
         "id": "grid-departments",
         "type": "grid",
         "title": "Departments",
+        "singularName": "department",
         "table": "directory_departments"
       },
       {
         "id": "grid-positions",
         "type": "grid",
         "title": "Positions",
+        "singularName": "position",
         "table": "directory_positions"
       },
       {
         "id": "grid-organizations",
         "type": "grid",
         "title": "Organizations",
+        "singularName": "organization",
         "table": "directory_organizations"
       }
     ]

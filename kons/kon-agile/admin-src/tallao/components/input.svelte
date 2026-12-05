@@ -7,6 +7,7 @@
   runtime, but the prop is typed as a string.)
 -->
 <script lang="ts">
+  import { useFieldLabel } from "$lib/internal/field";
   import { cn } from "$lib/utils";
 
   let {
@@ -25,6 +26,10 @@
     disabled?: boolean;
     [key: string]: unknown;
   } = $props();
+
+  // Inside a Field: named by the label text alone, unless it is given a name of its own.
+  const fieldLabel = useFieldLabel();
+  const labelledby = $derived(rest["aria-label"] || rest["aria-labelledby"] ? undefined : fieldLabel);
 </script>
 
 <input
@@ -33,6 +38,7 @@
   {type}
   {disabled}
   class={cn("ta-input", className)}
+  aria-labelledby={labelledby}
   {...rest}
 />
 

@@ -27,6 +27,7 @@
   import Panel from "../ui/Panel.svelte";
   import RowMenu from "../ui/RowMenu.svelte";
   import { useWorkspace } from "../store.svelte";
+  import { unsaved } from "../ui/unsaved.svelte";
 
   const ws = useWorkspace();
 
@@ -106,9 +107,11 @@
     await ws.act(() => ws.api.del(`/fields/${seg(deleting!.id)}`), "Field deleted", "Could not delete the field");
     await data.load();
   }
+  // Escape, the X or a click outside ask before throwing away what was typed.
+  const guard = unsaved(() => form, { open: () => open });
 </script>
 
-<Panel title="Custom fields">
+<Panel title="Custom fields" description="Extra fields every issue of this project carries.">
   {#snippet status()}
     {#if data.ready}<Badge>{fields.length} {fields.length === 1 ? "field" : "fields"}</Badge>{/if}
   {/snippet}
@@ -162,7 +165,7 @@
   </DataTable>
 </Panel>
 
-<Dialog bind:open title={editing ? `Edit ${editing.name}` : "New field"} closeLabel={CLOSE} size="lg">
+<Dialog bind:open canClose={guard.canClose} title={editing ? `Edit ${editing.name}` : "New field"} closeLabel={CLOSE} size="lg">
   <FormGrid label={editing ? `Edit ${editing.name}` : "New field"} onsubmit={() => valid && !saving && save()}>
     <Field label="Name" required>
       <Input bind:value={form.name} maxlength={100} />
@@ -211,7 +214,5 @@
 
   code {
     white-space: nowrap;
-    font-family: var(--ta-font-mono);
-    font-size: 0.8125rem;
   }
 </style>

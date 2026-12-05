@@ -79,12 +79,14 @@
         "id": "grid",
         "type": "grid",
         "title": "Members",
+        "singularName": "member",
         "table": "members"
       },
       {
         "id": "tiers",
         "type": "grid",
         "title": "Plans",
+        "singularName": "plan",
         "table": "member_tiers"
       }
     ]

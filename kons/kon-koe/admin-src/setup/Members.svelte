@@ -14,6 +14,7 @@
   import { failed, toast } from "../ui/notify";
   import Panel from "../ui/Panel.svelte";
   import RowMenu from "../ui/RowMenu.svelte";
+  import { unsaved } from "../ui/unsaved.svelte";
 
   const {
     api,
@@ -104,6 +105,8 @@
     toast.success(`${m.displayName} removed from koe`);
     await Promise.all([load.load(), reloadTeams()]);
   }
+  // Escape, the X or a click outside ask before throwing away what was typed.
+  const guard = unsaved(() => form, { open: () => open });
 </script>
 
 <Panel title="Members" description="Kitsuden accounts that work in koe, with their role and how many conversations each takes at once.">
@@ -150,7 +153,7 @@
   </DataTable>
 </Panel>
 
-<Dialog bind:open title={editing ? `Edit ${editing.displayName}` : "Add a member"} size="lg" closeLabel={CLOSE}>
+<Dialog bind:open canClose={guard.canClose} title={editing ? `Edit ${editing.displayName}` : "Add a member"} size="lg" closeLabel={CLOSE}>
   <FormGrid label={editing ? "Edit member" : "Add a member"} onsubmit={save}>
     <Field label="Kitsuden account id" required error={errors.userId}>
       <Input bind:value={form.userId} disabled={!!editing} autocomplete="off" spellcheck="false" />
@@ -193,7 +196,7 @@
   .mono {
     margin-left: 0.25rem;
     font-family: var(--ta-font-mono);
-    font-size: 0.75rem;
+    font-size: var(--kon-text-xs);
     color: rgb(var(--ta-text-dim));
   }
 </style>

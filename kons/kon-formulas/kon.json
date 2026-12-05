@@ -25,6 +25,7 @@
         "id": "systems",
         "type": "grid",
         "title": "Systems",
+        "singularName": "system",
         "table": "formula_systems",
         "icon": "Sigma"
       }

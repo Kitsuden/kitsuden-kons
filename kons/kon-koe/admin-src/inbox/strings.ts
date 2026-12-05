@@ -150,6 +150,7 @@ export const T = {
   send: "Send",
   addNote: "Add note",
   attach: "Attach files",
+  attachments: (n: number) => `${n} ${n === 1 ? "attachment" : "attachments"}`,
   record: "Record a voice note",
   stopRecording: "Stop and send",
   cancelRecording: "Discard recording",

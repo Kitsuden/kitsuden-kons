@@ -24,6 +24,8 @@
     values are not known. It is listed as changed, and both sides read `redactedLabel`
     ("hidden") in italics, with no `<del>` / `<ins>` and no strike-through.
   - With no changes it shows `emptyText`. Same HTML on the server.
+  - Two changes may name the same field (a record's own field and a column, in a log): each
+    row is kept by its place, so neither breaks the list nor folds the other.
 -->
 <script lang="ts" module>
   export interface DiffChange {
@@ -149,7 +151,7 @@
   <p {...rest} class={cn("ta-diff-empty", className)}>{emptyText}</p>
 {:else if compact}
   <ul {...rest} class={cn("ta-diff ta-diff--compact", className)} aria-label={ariaLabel}>
-    {#each rows as row (row.change.field)}
+    {#each rows as row, i (`${i}:${row.change.field}`)}
       <li class={cn("ta-diff-line", `ta-diff-line--${row.kind}`)}>
         <span class="ta-diff-sign" aria-hidden="true">{SIGN[row.kind]}</span>
         <span class="ta-diff-field">{row.label}<span class="ta-diff-hidden">{" (" + (kindLabel(row.kind) || "=") + ")"}</span>:</span>
@@ -171,9 +173,9 @@
   </ul>
 {:else}
   <ul {...rest} class={cn("ta-diff", className)} aria-label={ariaLabel}>
-    {#each rows as row, i (row.change.field)}
+    {#each rows as row, i (`${i}:${row.change.field}`)}
       {@const long = isLong(row)}
-      {@const open = !long || !!expanded[row.change.field]}
+      {@const open = !long || !!expanded[`${i}:${row.change.field}`]}
       <li class={cn("ta-diff-item", `ta-diff-item--${row.kind}`)}>
         <div class="ta-diff-head">
           <span class="ta-diff-field">{row.label}</span>
@@ -223,7 +225,7 @@
             aria-expanded={open}
             aria-controls={`${id}-v${i}`}
             aria-label={`${open ? showLessLabel : showMoreLabel}: ${row.label}`}
-            onclick={() => (expanded[row.change.field] = !open)}
+            onclick={() => (expanded[`${i}:${row.change.field}`] = !open)}
           >
             {open ? showLessLabel : showMoreLabel}
           </button>
@@ -270,7 +272,7 @@
     align-items: center;
     gap: 0.25rem;
     flex-shrink: 0;
-    font-size: 0.75rem;
+    font-size: var(--ta-text-xs, 0.75rem);
     color: rgb(var(--ta-text-dim));
   }
   .ta-diff-sign {
@@ -281,8 +283,8 @@
     height: 1rem;
     flex-shrink: 0;
     font-family: var(--ta-font-mono);
-    font-size: 0.75rem;
-    font-weight: 700;
+    font-size: var(--ta-text-xs, 0.75rem);
+    font-weight: var(--ta-weight-bold, 700);
     line-height: 1;
     border-radius: 0.1875rem;
     color: rgb(var(--ta-text-dim));
@@ -312,10 +314,10 @@
   .ta-diff-side {
     display: block;
     margin-bottom: 0.125rem;
-    font-size: 0.6875rem;
+    font-size: var(--ta-text-xs, 0.75rem);
     font-weight: 500;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
+    letter-spacing: var(--ta-label-tracking, 0.04em);
+    text-transform: var(--ta-label-case, uppercase);
     color: rgb(var(--ta-text-dim));
   }
 
@@ -333,7 +335,7 @@
     position: absolute;
     left: 0;
     font-family: var(--ta-font-mono);
-    font-weight: 700;
+    font-weight: var(--ta-weight-bold, 700);
     color: rgb(var(--ta-text-dim));
   }
   .ta-diff del.ta-diff-text { text-decoration: line-through; text-decoration-color: rgb(var(--ta-danger) / 0.7); color: rgb(var(--ta-text-dim)); }
