@@ -5,6 +5,42 @@ its maturity in the table of the [README](README.md). This file records releases
 
 ## Unreleased
 
+- **kon-vlkr 2.1.0: documents through koe, and from documents to records.** The kon follows each
+  job it sends (`vlkr:sync` `follow` jobs from 3 seconds to 8 minutes), and a 5-minute `resync`
+  schedule catches the rest; the vlkr webhook (`POST /api/vlkr/webhook`) is optional. Each sync
+  updates the mirror and acts once per change: events `vlkr:document.read`, `.corrected`, `.applied` and
+  `.apply-failed` (ID numbers masked to their last 4 characters). The rule step
+  `kon-vlkr:read-media`, fired on `koe:media.ready`, reads the photo a contact sends and answers in
+  the conversation through koe: another photo when it is unreadable, then a person after
+  `maxAttempts`; notes for the team. Destinations per document type (`vlkr_destinations`, admin):
+  link to the koe contact, complete the CRM contact, suggest which open invoice a receipt pays (a
+  person records it), or record a supplier invoice as a project expense. Also `submitDocument()` for
+  other kons, the `vlkr:submit` queue, operations `submit-document`, `sync-document` and the
+  destinations, and rule steps `read-document` and `link-document`. The connection to vlkr is set in
+  the admin (view **VLKR connection**, operations `get-connection`, `save-connection`,
+  `check-connection`, table `vlkr_settings`, migration `0002_connection.sql`): address, key sealed
+  with the installation's secrets key, optional webhook with a secret the kon generates and sends
+  with each job, and how many days vlkr keeps the original (30, sent per job). `VLKR_URL`,
+  `VLKR_API_KEY`, `VLKR_CALLBACK_URL` and `VLKR_WEBHOOK_SECRET` remain only as a fallback. Other kons
+  read text through `vlkr.bridge.ts` (`vlkrReader()`), with this connection and never its key.
+
+- **kon-ingest 0.2.3: vlkr through kon-vlkr.** Images and scanned PDFs are read through kon-vlkr's
+  bridge when kon-vlkr runs and its connection is set, so the key lives only in kon-vlkr's panel.
+  Without kon-vlkr, `VLKR_URL` and `VLKR_API_KEY` work as before; `OCR_SIDECAR_URL` still wins.
+
+- **kon-koe 0.4.0: files for other kons.** `koe:media.ready` once a contact's file is stored (shared
+  with kon-vlkr) and `readMedia(mediaId)` to read it in-process. The queue `koe:document-replies`,
+  open to kon-vlkr only, sends its answer as the bot (as the system before a handoff), writes the note
+  and hands off, under koe's own rules. It also keeps one line on what was read on the file (migration
+  `0001_media_summary.sql`, column `koe_media.summary`): the AI bot reads "[image: cedula received and
+  read …]" instead of "[image]", IDs masked.
+
+- **kon-crm 1.3.0: `crm.bridge.ts`.** `completeContact()` merges custom fields into an existing
+  contact for other kons; it never creates one.
+
+- **kon-conta 1.3.0: `findInvoiceForPayment()`** in the bridge: which issued invoice a payment's amount
+  (and reference) fits. It only reads; a person records the payment.
+
 - **kon-wiki 1.4.0: typed relations between pages.** A `[[link]]` says one page mentions another; a
   relation says how: "Margit *drops* Talisman Pouch", "Pikachu *evolves into* Raichu". An admin
   declares each wiki's relation types with an inverse label (`PUT /wikis/:wiki/relation-types/:type`),

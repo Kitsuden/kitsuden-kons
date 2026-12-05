@@ -95,16 +95,21 @@ export interface Turn {
   content: string;
 }
 
-/** A message as text: media described, a voice note by its transcript when there is one. */
-function describe(m: Pick<Message, "kind" | "body">, transcript: string | null | undefined): string {
+/**
+ * A message as text: media described, a voice note by its transcript when there is one, a document by what was
+ * read in it (kon-vlkr's summary) when there is one.
+ */
+function describe(m: Pick<Message, "kind" | "body">, media: { transcript: string | null; summary: string | null } | undefined): string {
   const body = (m.body ?? "").trim();
   switch (m.kind) {
     case "voice":
     case "audio":
-      return transcript ? `[voice note] ${transcript.trim()}` : "[voice note]";
+      return media?.transcript ? `[voice note] ${media.transcript.trim()}` : "[voice note]";
     case "image":
-    case "video":
     case "document":
+      if (media?.summary) return `[${m.kind}: ${media.summary.trim()}]${body ? ` ${body}` : ""}`;
+      return body ? `[${m.kind}] ${body}` : `[${m.kind}]`;
+    case "video":
     case "sticker":
     case "location":
     case "contacts":
@@ -127,15 +132,18 @@ export async function transcriptOf(db: Db, conversationId: string, upTo?: Date):
     .limit(HISTORY_MESSAGES)) as Array<Pick<Message, "id" | "direction" | "kind" | "body" | "mediaId" | "status">>;
   rows.reverse();
   const mediaIds = rows.map((r) => r.mediaId).filter((id): id is string => !!id);
-  const transcripts = new Map<string, string | null>();
+  const media = new Map<string, { transcript: string | null; summary: string | null }>();
   if (mediaIds.length) {
-    for (const m of (await db.select({ id: koeMedia.id, transcript: koeMedia.transcript }).from(koeMedia).where(inArray(koeMedia.id, mediaIds))) as Array<{ id: string; transcript: string | null }>) {
-      transcripts.set(m.id, m.transcript);
+    for (const m of (await db
+      .select({ id: koeMedia.id, transcript: koeMedia.transcript, summary: koeMedia.summary })
+      .from(koeMedia)
+      .where(inArray(koeMedia.id, mediaIds))) as Array<{ id: string; transcript: string | null; summary: string | null }>) {
+      media.set(m.id, { transcript: m.transcript, summary: m.summary });
     }
   }
   return rows
     .filter((r) => r.direction === "in" || r.status !== "failed")
-    .map((r) => ({ role: r.direction === "in" ? ("user" as const) : ("assistant" as const), content: describe(r, r.mediaId ? transcripts.get(r.mediaId) : null) }));
+    .map((r) => ({ role: r.direction === "in" ? ("user" as const) : ("assistant" as const), content: describe(r, r.mediaId ? media.get(r.mediaId) : undefined) }));
 }
 
 /** The contact's unanswered messages are the question; what came before them, the history. */
@@ -339,7 +347,7 @@ export async function processBotTurn(ctx: KonContext, job: QueueJob<{ conversati
         botSlug: channel.botSlug,
         replyQueue: QUEUES.botReplies,
         ref: { conversationId: conversation.id, messageId: message.id },
-        message: question || describe(message, null),
+        message: question || describe(message, undefined),
         history,
         context,
         contact: { name: contact?.displayName ?? null, locale: contact?.locale ?? null },
