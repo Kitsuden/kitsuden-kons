@@ -2,8 +2,8 @@
   "$schema": "../../schemas/kon-schema.json",
   "id": "kon-wiki",
   "name": "Wiki",
-  "description": "Wikis with history, one per game (/<game>/wiki/): immutable revisions, diff, revert and [[wiki]] links with backlinks",
-  "version": "1.3.0",
+  "description": "Wikis with history, one per game (/<game>/wiki/): immutable revisions, diff, revert, [[wiki]] links with backlinks and typed relations between pages",
+  "version": "1.4.0",
   "sdk": 1,
   "type": "kon",
   "tier": "specialized",
@@ -30,6 +30,16 @@
       "name": "wiki_links",
       "label": "Links",
       "icon": "Link"
+    },
+    {
+      "name": "wiki_relation_types",
+      "label": "Relation types",
+      "icon": "Tags"
+    },
+    {
+      "name": "wiki_relations",
+      "label": "Relations",
+      "icon": "Network"
     }
   ],
   "admin": {

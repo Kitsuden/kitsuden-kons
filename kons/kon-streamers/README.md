@@ -33,6 +33,19 @@ it on in the admin panel (**Kons**). Restart the API afterwards.
 The kon does not call Twitch, YouTube or Kick itself. Live status comes in through
 `POST /api/streamers/sync/status`, sent by whatever job you run.
 
+## Limits
+
+- Beta. The tests check who may call the live-status sync, not what it writes.
+- No real-time status of its own: nothing here polls or listens to the platforms. Without your sync
+  job nobody is ever shown live, and a channel left out of a batch keeps its last status.
+- An update in a batch that omits `isLive` sets the streamer offline, and one that omits
+  `viewerCount` sets it to 0.
+- Follower counts are never synced: the sync writes only the live flag, viewers, title and
+  thumbnail. `followerCount` changes only when staff edit the streamer.
+- No history: only the current live values are kept, with no record of past streams or viewers.
+- Three platforms only (Twitch, YouTube, Kick, a Postgres enum). Sync takes at most 500 updates per
+  call; the live list gives at most 20 per page and the full list at most 200.
+
 ## HTTP API
 
 | Route | Who | What it does |

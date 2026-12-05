@@ -56,7 +56,12 @@ beforeAll(async () => {
   const ctx = createTestKonContext({ db: host.db as never, auth: auth as never });
   request = requestAs(host.mount(createBookingRouter(ctx)));
 
-  const first = await request("admin", "POST", "/rooms", { name: "Sala A", capacity: 6 });
+  // Open every day: the bookings below fall on whatever weekday the run lands on.
+  const first = await request("admin", "POST", "/rooms", {
+    name: "Sala A",
+    capacity: 6,
+    availableDays: [0, 1, 2, 3, 4, 5, 6],
+  });
   expect(first.status).toBe(201);
   roomId = (await json(first)).id;
   expect((await request("admin", "POST", "/rooms", { name: "Sala B", capacity: 4 })).status).toBe(

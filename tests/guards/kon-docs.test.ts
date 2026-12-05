@@ -4,7 +4,8 @@
  *
  * Each kon folder is published as it is, so it carries two documents:
  *
- *   · README.md — for a person deciding to install and use the kon;
+ *   · README.md — for a person deciding to install and use the kon, including its `## Limits`:
+ *     what it does not do, where it stops, which outside services it needs;
  *   · AGENTS.md — for AI agents: coding agents changing the kon, and agents calling it.
  *
  * This checks what can be checked mechanically: both exist with their sections, the README states
@@ -26,6 +27,7 @@ const kons = readdirSync(KONS, { withFileTypes: true })
 
 const README_SECTIONS = [
   "Install",
+  "Limits",
   "HTTP API",
   "Who can do what",
   "Configuration",
@@ -114,6 +116,16 @@ describe("kon docs", () => {
         expect(readme).toContain(manifest.maturity);
         if (manifest.mount?.path) expect(readme).toContain(manifest.mount.path);
         expect(readme).toMatch(/\]\(\.?\/?AGENTS\.md\)/);
+      });
+
+      it("README says what the kon does not do (## Limits has at least one bullet)", () => {
+        const start = readme.search(/^##\s+Limits\s*$/m);
+        expect(start, `${kon}/README.md: ## Limits`).toBeGreaterThanOrEqual(0);
+        const rest = readme.slice(start).split("\n").slice(1).join("\n");
+        const end = rest.search(/^##\s/m);
+        const body = end === -1 ? rest : rest.slice(0, end);
+        const bullets = body.split("\n").filter((l) => /^[-*]\s+\S/.test(l));
+        expect(bullets.length, `${kon}/README.md: ## Limits is empty`).toBeGreaterThan(0);
       });
 
       it("AGENTS.md has its sections", () => {
