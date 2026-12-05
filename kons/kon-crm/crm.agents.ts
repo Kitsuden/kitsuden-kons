@@ -209,6 +209,7 @@ export function agentOperations(routes: ReturnType<typeof registry>): void {
         "Agents this CRM ships as recipes: a deal brief before meetings, an after-meeting update a person approves, and a pipeline steward. Each has the body to create it (`agent`: name, scopes, system prompt), the settings to save on it (`settings`: filters and the share of runs to score), the approval mode and unattended behaviour to choose, its tool group and when to wake it. Nothing is created: a person creates the agent in Agents and decides its scopes. Requires CRM view access.",
       access: "session",
       permission: VIEW,
+      unpaginated: "The recipes shipped with the kon in agents/: a fixed catalogue of files.",
       output: { schema: z.object({}).passthrough() },
     },
     async (c) => c.json({ data: agentPresets().map(({ $comment: _comment, ...p }) => p) })

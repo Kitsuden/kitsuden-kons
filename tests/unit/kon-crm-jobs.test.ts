@@ -149,6 +149,14 @@ describe("list-stale-deals", () => {
     const res = await json(await request(VIEWER, "GET", "/stale-deals?days=365"));
     expect(res.data.map((d: { id: string; reasons: string[] }) => [d.id, d.reasons])).toEqual([["d1", ["over-stage-estimate"]]]);
   });
+
+  it("pages with limit and offset, and hasMore says whether more are left", async () => {
+    const first = await json(await request(VIEWER, "GET", "/stale-deals?days=14&limit=1"));
+    expect(first).toMatchObject({ hasMore: false });
+    expect(first.data.map((d: { id: string }) => d.id)).toEqual(["d1"]);
+    const past = await json(await request(VIEWER, "GET", "/stale-deals?days=14&limit=1&offset=1"));
+    expect(past).toMatchObject({ data: [], hasMore: false });
+  });
 });
 
 describe("schedule-recheck", () => {

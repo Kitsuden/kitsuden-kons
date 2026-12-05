@@ -1,0 +1,70 @@
+{
+  "$schema": "../../schemas/kon-schema.json",
+  "id": "kon-office",
+  "name": "Office",
+  "description": "Watch your agents work: each one drawn at a desk, with what it is doing now, what waits for approval and how its last runs went, live from the core",
+  "version": "0.1.0",
+  "sdk": 1,
+  "maturity": "experimental",
+  "category": "business",
+  "type": "kon",
+  "tier": "specialized",
+  "icon": "Building2",
+  "kitsuden": ">=0.9.0",
+  "mount": {
+    "path": "/api/office"
+  },
+  "tables": [
+    {
+      "name": "office_desks",
+      "label": "Office desks",
+      "icon": "Building2",
+      "searchableFields": [
+        "agentId"
+      ],
+      "filterableFields": [
+        "look"
+      ]
+    }
+  ],
+  "admin": {
+    "category": "tools",
+    "defaultView": "office",
+    "views": [
+      {
+        "id": "office",
+        "type": "element",
+        "title": "Office",
+        "icon": "Building2",
+        "element": "office-room",
+        "src": "admin/office-room.js"
+      },
+      {
+        "id": "desks",
+        "type": "element",
+        "title": "Desks",
+        "icon": "Monitor",
+        "element": "office-floor",
+        "src": "admin/office-floor.js"
+      },
+      {
+        "id": "seats",
+        "type": "grid",
+        "title": "Seats",
+        "icon": "List",
+        "table": "office_desks",
+        "titleField": "agent_id"
+      }
+    ]
+  },
+  "dependencies": {
+    "kons": [],
+    "core": [
+      "auth"
+    ]
+  },
+  "schema": {
+    "entry": null,
+    "strategy": "sql"
+  }
+}

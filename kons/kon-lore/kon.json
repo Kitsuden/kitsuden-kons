@@ -1,0 +1,97 @@
+{
+  "$schema": "../../schemas/kon-schema.json",
+  "id": "kon-lore",
+  "name": "Lore",
+  "description": "Worldbuilding data: typed entities (characters, places, factions, items, events) linked to kon-wiki pages and kon-maps markers, typed relations with a graph, and a timeline on an in-world calendar with eras",
+  "version": "0.1.0",
+  "sdk": 1,
+  "type": "kon",
+  "tier": "specialized",
+  "maturity": "experimental",
+  "icon": "Library",
+  "kitsuden": ">=0.9.0",
+  "tables": [
+    {
+      "name": "lore_worlds",
+      "label": "Worlds",
+      "icon": "Globe",
+      "searchableFields": ["name", "slug"]
+    },
+    {
+      "name": "lore_entities",
+      "label": "Entities",
+      "icon": "Users",
+      "searchableFields": ["name", "slug"],
+      "filterableFields": ["world_id", "type"]
+    },
+    {
+      "name": "lore_relation_types",
+      "label": "Relation types",
+      "icon": "GitBranch",
+      "searchableFields": ["slug", "label"],
+      "filterableFields": ["world_id"]
+    },
+    {
+      "name": "lore_relations",
+      "label": "Relations",
+      "icon": "Network",
+      "filterableFields": ["world_id", "type_id"]
+    },
+    {
+      "name": "lore_events",
+      "label": "Timeline events",
+      "icon": "CalendarDays",
+      "searchableFields": ["title"],
+      "filterableFields": ["world_id", "start_year"]
+    },
+    {
+      "name": "lore_event_entities",
+      "label": "Event entities",
+      "icon": "Link",
+      "filterableFields": ["event_id", "entity_id"]
+    }
+  ],
+  "admin": {
+    "category": "content",
+    "defaultView": "lore-console",
+    "views": [
+      {
+        "id": "lore-console",
+        "type": "element",
+        "title": "Worlds",
+        "element": "lore-console",
+        "src": "admin/lore-console.js"
+      },
+      {
+        "id": "grid-entities",
+        "type": "grid",
+        "title": "All entities",
+        "table": "lore_entities",
+        "singularName": "entity",
+        "icon": "Users"
+      },
+      {
+        "id": "grid-events",
+        "type": "grid",
+        "title": "All timeline events",
+        "table": "lore_events",
+        "singularName": "event",
+        "icon": "CalendarDays"
+      }
+    ]
+  },
+  "dependencies": {
+    "kons": [],
+    "core": [
+      "auth"
+    ]
+  },
+  "schema": {
+    "entry": null,
+    "strategy": "sql"
+  },
+  "mount": {
+    "path": "/api/lore"
+  },
+  "category": "content"
+}

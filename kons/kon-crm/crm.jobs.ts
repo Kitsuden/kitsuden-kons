@@ -64,6 +64,7 @@ const StaleQuery = z
     pipelineId: z.string().optional(),
     assignedTo: z.string().optional(),
     limit: z.string().optional().describe("1-200 (default 50)"),
+    offset: z.string().optional().describe("Rows to skip (default 0)"),
   })
   .passthrough();
 
@@ -285,7 +286,7 @@ export function jobOperations(routes: ReturnType<typeof registry>): void {
       id: "list-stale-deals",
       summary: "List open deals nobody is moving",
       description:
-        "Open deals with no activity for `days` (default 14), or longer in their stage than the stage's `estimatedDays`, the longest idle first. Each comes with `idleDays`, `daysInStage`, `estimatedDays` and `reasons` (`idle`, `over-stage-estimate`). Filters: `pipelineId`, `assignedTo`. No amounts. What to do about each is yours to propose: a task, a `schedule-recheck`, or a note for its owner. Requires CRM view access.",
+        "Open deals with no activity for `days` (default 14), or longer in their stage than the stage's `estimatedDays`, the longest idle first. Each comes with `idleDays`, `daysInStage`, `estimatedDays` and `reasons` (`idle`, `over-stage-estimate`). Filters: `pipelineId`, `assignedTo`. Pages with `limit` and `offset`; `hasMore` says there are more. No amounts. What to do about each is yours to propose: a task, a `schedule-recheck`, or a note for its owner. Requires CRM view access.",
       access: "session",
       permission: VIEW,
       input: { query: StaleQuery },
@@ -295,6 +296,7 @@ export function jobOperations(routes: ReturnType<typeof registry>): void {
       const db = dbDe(c);
       const days = clampInt(input.query.days, 14, 1, 365);
       const limit = clampInt(input.query.limit, 50, 1, 200);
+      const offset = clampInt(input.query.offset, 0, 0, 1_000_000);
       const lastTouch = sql`coalesce(${crmDeals.lastActivityAt}, ${crmDeals.createdAt})`;
       const enteredStage = sql`coalesce(${crmStageTransitions.enteredAt}, ${crmDeals.createdAt})`;
       const idle = sql<boolean>`${lastTouch} < now() - make_interval(days => ${days})`;
@@ -321,10 +323,13 @@ export function jobOperations(routes: ReturnType<typeof registry>): void {
         .leftJoin(crmPipelineStages, eq(crmPipelineStages.id, crmDeals.stageId))
         .leftJoin(crmStageTransitions, eq(crmStageTransitions.id, crmDeals.currentTransitionId))
         .where(and(...filters))
-        .orderBy(asc(lastTouch))
-        .limit(limit);
+        .orderBy(asc(lastTouch), asc(crmDeals.id))
+        .limit(limit + 1)
+        .offset(offset);
+      const hasMore = rows.length > limit;
       return c.json({
-        data: rows.map(({ idle: isIdle, overdue: isOverdue, ...r }) => ({
+        hasMore,
+        data: rows.slice(0, limit).map(({ idle: isIdle, overdue: isOverdue, ...r }) => ({
           ...r,
           idleDays: daysSince(r.lastActivityAt ?? r.createdAt),
           daysInStage: daysSince(r.enteredStageAt ?? r.createdAt),
