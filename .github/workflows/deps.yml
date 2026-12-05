@@ -1,0 +1,193 @@
+# Weekly update of the kons' npm dependencies, in place of Dependabot's npm updates.
+#
+# Dependabot cannot resolve this workspace: the root package.json links hono, zod,
+# drizzle, typescript, vitest and the @kitsuden/* packages from ./.kitsuden, a Kitsuden
+# checkout that is not in the repository (scripts/link-core.mjs). Without it pnpm gives
+# the links version 0.0.0, and every Dependabot npm run failed with
+# ERR_PNPM_NO_MATCHING_VERSION hono@0.0.0.
+#
+# `update` checks the core out the way ci.yml does and runs `pnpm update -r`, which
+# stays within the ranges each package.json declares. It writes the result as a patch
+# with a read-only token and runs no install scripts. `publish` holds the write token
+# and runs no package code: it applies the patch, pushes deps/weekly and opens or
+# refreshes its pull request. The pull request lists what is left outside the ranges
+# (usually majors) for a person to do.
+#
+# A pull request opened with GITHUB_TOKEN starts no workflow, so `publish` dispatches
+# CI and Security on the branch, and their checks land on its head commit. If the
+# repository does not let Actions open pull requests (Settings > Actions > General),
+# it opens an issue with the compare link instead.
+#
+# On a pull request that touches this workflow only `update` runs, as a dry run.
+name: Dependencies
+
+on:
+  schedule:
+    # Mondays 04:37 UTC, before the weekly Security (05:47) and CI (06:17) runs
+    - cron: "37 4 * * 1"
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/deps.yml
+      - scripts/deps-report.mjs
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deps-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    outputs:
+      changed: ${{ steps.diff.outputs.changed }}
+    steps:
+      - name: Checkout kitsuden-kons
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Checkout Kitsuden (the core the kons link to)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: Kitsuden/kitsuden
+          ref: main
+          path: .kitsuden
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 9.15.4
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+
+      # @kitsuden/shared builds with Bun.
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: 1.4.4
+
+      # link-core.mjs refuses a core whose @kitsuden/shared is not built.
+      - name: Install Kitsuden and build @kitsuden/shared
+        working-directory: .kitsuden
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm --filter @kitsuden/shared build
+
+      - name: Validate the core checkout
+        run: KITSUDEN_DIR=.kitsuden node scripts/link-core.mjs
+
+      # --ignore-scripts: the new versions are not trusted yet, and nothing here builds.
+      - name: Install kons
+        run: pnpm install --frozen-lockfile --ignore-scripts
+
+      - name: Update within the declared ranges
+        run: |
+          pnpm outdated -r --format json > "$RUNNER_TEMP/before.json" || true
+          pnpm update -r --ignore-scripts
+          pnpm outdated -r --format json > "$RUNNER_TEMP/after.json" || true
+          mkdir -p "$RUNNER_TEMP/deps"
+          node scripts/deps-report.mjs "$RUNNER_TEMP/before.json" "$RUNNER_TEMP/after.json" > "$RUNNER_TEMP/deps/body.md"
+
+      - name: Write the patch
+        id: diff
+        run: |
+          git diff --binary > "$RUNNER_TEMP/deps/update.patch"
+          if [ -s "$RUNNER_TEMP/deps/update.patch" ]; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          fi
+          {
+            cat "$RUNNER_TEMP/deps/body.md"
+            echo
+            echo "### Files changed"
+            echo
+            echo '```'
+            git diff --stat
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.diff.outputs.changed == 'true'
+        with:
+          name: deps-update
+          path: ${{ runner.temp }}/deps
+          retention-days: 7
+
+  publish:
+    needs: update
+    if: github.event_name != 'pull_request' && needs.update.outputs.changed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # push deps/weekly
+      pull-requests: write # open or refresh its pull request
+      issues: write # the fallback issue when Actions may not open pull requests
+      actions: write # dispatch CI and Security on deps/weekly
+    env:
+      BRANCH: deps/weekly
+    steps:
+      - name: Checkout kitsuden-kons
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: deps-update
+          path: ${{ runner.temp }}/deps
+
+      - name: Push deps/weekly and open its pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SERVER: ${{ github.server_url }}
+          DEPS: ${{ runner.temp }}/deps
+        run: |
+          set -euo pipefail
+          git apply --index "$DEPS/update.patch"
+          # Only manifests and the lockfile may change.
+          unexpected=$(git diff --cached --name-only | grep -vE '^(package\.json|pnpm-lock\.yaml|kons/[^/]+/package\.json)$' || true)
+          if [ -n "$unexpected" ]; then
+            echo "::error::The update touched files it should not: $unexpected"
+            exit 1
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$BRANCH"
+          git -c core.hooksPath=/dev/null commit -m "chore(deps): weekly update within the declared ranges"
+          auth="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          git -c "http.$SERVER/.extraheader=$auth" push --force "$SERVER/$REPO.git" "HEAD:refs/heads/$BRANCH"
+
+          gh workflow run ci.yml --repo "$REPO" --ref "$BRANCH"
+          gh workflow run security.yml --repo "$REPO" --ref "$BRANCH"
+
+          title="chore(deps): weekly update of the kons' dependencies"
+          pr=$(gh pr list --repo "$REPO" --head "$BRANCH" --state open --json number --jq '.[0].number // empty')
+          if [ -n "$pr" ]; then
+            gh pr edit "$pr" --repo "$REPO" --body-file "$DEPS/body.md"
+            echo "Refreshed pull request #$pr." >> "$GITHUB_STEP_SUMMARY"
+          elif gh pr create --repo "$REPO" --base main --head "$BRANCH" --title "$title" --body-file "$DEPS/body.md"; then
+            gh pr edit "$BRANCH" --repo "$REPO" --add-label dependencies || true
+          else
+            compare="$SERVER/$REPO/compare/main...$BRANCH?expand=1"
+            {
+              echo "Actions may not open pull requests in this repository, so open it from: $compare"
+              echo
+              cat "$DEPS/body.md"
+            } > "$RUNNER_TEMP/issue.md"
+            issue=$(gh issue list --repo "$REPO" --state open --search "in:title \"$title\"" --json number --jq '.[0].number // empty')
+            if [ -n "$issue" ]; then
+              gh issue edit "$issue" --repo "$REPO" --body-file "$RUNNER_TEMP/issue.md"
+            else
+              gh issue create --repo "$REPO" --title "$title" --body-file "$RUNNER_TEMP/issue.md"
+            fi
+            echo "::warning::Actions may not open pull requests here; opened an issue with $compare"
+          fi
