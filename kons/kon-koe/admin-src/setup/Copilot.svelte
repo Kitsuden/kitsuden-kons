@@ -67,7 +67,7 @@
       {dirty}
       {saving}
       disableWhenClean
-      saveLabel={agentId.trim() ? "Save" : "Turn off"}
+      saveLabel={dirty && !agentId.trim() ? "Turn off" : "Save"}
       savedText="No unsaved changes"
       onSave={save}
       onCancel={dirty ? () => (agentId = config?.agentId ?? "") : undefined}
@@ -81,6 +81,6 @@
   .warn {
     margin: 0;
     color: rgb(var(--ta-warning));
-    font-size: 0.8125rem;
+    font-size: var(--kon-text-sm);
   }
 </style>

@@ -100,9 +100,9 @@
   .ta-timeline-item--current .ta-timeline-dot { box-shadow: 0 0 0 3px rgb(var(--ta-bg)), 0 0 0 5px var(--ta-timeline-color); }
 
   .ta-timeline-body { min-width: 0; display: flex; flex-direction: column; gap: 0.125rem; }
-  .ta-timeline-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin: 0; font-size: 0.75rem; color: rgb(var(--ta-text-dim)); font-variant-numeric: tabular-nums; }
-  .ta-timeline-tag { padding: 0 0.375rem; font-size: 0.6875rem; font-weight: 500; color: rgb(var(--ta-text)); border: 1px solid rgb(var(--ta-border)); border-radius: 9999px; }
-  .ta-timeline-title { margin: 0; font-size: 0.875rem; font-weight: 600; overflow-wrap: anywhere; }
+  .ta-timeline-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin: 0; font-size: var(--ta-text-xs, 0.75rem); color: rgb(var(--ta-text-dim)); font-variant-numeric: tabular-nums; }
+  .ta-timeline-tag { padding: 0 0.375rem; font-size: var(--ta-text-xs, 0.75rem); font-weight: 500; color: rgb(var(--ta-text)); border: 1px solid rgb(var(--ta-border)); border-radius: 9999px; }
+  .ta-timeline-title { margin: 0; font-size: 0.875rem; font-weight: var(--ta-weight-strong, 600); overflow-wrap: anywhere; }
   .ta-timeline-link { position: relative; color: inherit; text-decoration: underline; text-decoration-color: rgb(var(--ta-muted)); text-underline-offset: 2px; }
   .ta-timeline-link:hover { text-decoration-color: currentColor; }
   .ta-timeline-link:focus-visible { outline: 2px solid rgb(var(--ta-accent) / 0.6); outline-offset: 2px; border-radius: 2px; }

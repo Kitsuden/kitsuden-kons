@@ -27,10 +27,12 @@ let request: ReturnType<typeof requestAs>;
 const json = (res: Response): Promise<any> => res.json();
 const KEY = "mailgun-test-signing-key";
 const POSTMARK = "postmark-test-token";
+const MAILGUN_ROUTE = "mailgun-route-test-token";
 const SECRET = "relay-test-secret";
 const ENV = {
   CRM_INBOUND_ALLOWED_SENDERS: "firm.example, partner@gmail.com",
   MAILGUN_WEBHOOK_SIGNING_KEY: KEY,
+  CRM_INBOUND_MAILGUN_TOKEN: MAILGUN_ROUTE,
   CRM_INBOUND_POSTMARK_TOKEN: POSTMARK,
   CRM_INBOUND_SECRET: SECRET,
 };
@@ -78,11 +80,16 @@ function mailgunForm(fields: Record<string, string>, opts: { timestamp?: number;
   const timestamp = String(opts.timestamp ?? Math.floor(Date.now() / 1000));
   const token = `tok-${Math.random().toString(36).slice(2)}`;
   const form = new FormData();
+  // By default the envelope sender and the DKIM signature are the From address's own, as for mail the
+  // team sends from its domain; a test that spoofs overrides them.
+  const fromAddress = parseAddresses(fields.from ?? "")[0]?.email ?? "";
   const all: Record<string, string> = {
     timestamp,
     token,
     signature: createHmac("sha256", opts.key ?? KEY).update(timestamp + token).digest("hex"),
     recipient: "crm@firm.example",
+    sender: fromAddress,
+    "message-headers": JSON.stringify([["DKIM-Signature", `v=1; a=rsa-sha256; d=${fromAddress.split("@")[1] ?? ""}; s=k1; b=x`]]),
     "X-Mailgun-Spf": "Pass",
     "X-Mailgun-Dkim-Check-Result": "Pass",
     Date: "Mon, 02 Nov 2026 10:00:00 -0500",
@@ -92,8 +99,16 @@ function mailgunForm(fields: Record<string, string>, opts: { timestamp?: number;
   return form;
 }
 
-const mailgun = (fields: Record<string, string>, opts?: { timestamp?: number; key?: string }) =>
-  request("anon", "POST", "/public/inbound/mailgun", mailgunForm(fields, opts));
+const basic = (pw: string) => ({ authorization: `Basic ${Buffer.from(`crm:${pw}`).toString("base64")}` });
+
+const mailgun = (fields: Record<string, string>, opts?: { timestamp?: number; key?: string; route?: string | null }) =>
+  request(
+    "anon",
+    "POST",
+    "/public/inbound/mailgun",
+    mailgunForm(fields, opts),
+    opts?.route === null ? {} : basic(opts?.route ?? MAILGUN_ROUTE)
+  );
 
 const activitiesOf = async (contactId: string) =>
   (await json(await request("admin", "GET", `/activities?contactId=${contactId}&type=email`))).data;
@@ -163,6 +178,16 @@ describe("Mailgun", () => {
     expect((await mailgun(fields)).status).toBe(404);
     expect((await request("anon", "POST", "/public/inbound/sendgrid", {})).status).toBe(404);
   });
+
+  it("a valid Mailgun signature is not enough without the route secret (audit 2026-11-19)", async () => {
+    // The account key also signs every other Mailgun webhook (kon-newsletter's): a signed triple seen
+    // there must not carry an email here.
+    const fields = { "Message-Id": "<m4@x>", from: "lia@firm.example", To: "ana@client.example", subject: "x" };
+    expect((await mailgun(fields, { route: null })).status).toBe(401);
+    expect((await mailgun(fields, { route: "wrong" })).status).toBe(401);
+    delete process.env.CRM_INBOUND_MAILGUN_TOKEN;
+    expect((await mailgun(fields)).status).toBe(404);
+  });
 });
 
 describe("what is turned away, with its reason", () => {
@@ -176,7 +201,21 @@ describe("what is turned away, with its reason", () => {
 
   it("a sender outside the team, or one whose domain did not vouch for it", async () => {
     expect(await json(await send("r2", { from: "spoof@evil.example" }))).toMatchObject({ outcome: "rejected", reason: expect.stringMatching(/not on the allowed senders/) });
-    expect(await json(await send("r3", { "X-Mailgun-Spf": "Fail", "X-Mailgun-Dkim-Check-Result": "Fail" }))).toMatchObject({ outcome: "rejected", reason: expect.stringMatching(/SPF and DKIM/) });
+    expect(await json(await send("r3", { "X-Mailgun-Spf": "Fail", "X-Mailgun-Dkim-Check-Result": "Fail" }))).toMatchObject({ outcome: "rejected", reason: expect.stringMatching(/did not vouch/) });
+  });
+
+  it("an SPF or DKIM pass for another domain does not vouch for the From address (audit 2026-11-19)", async () => {
+    const evilDkim = JSON.stringify([["DKIM-Signature", "v=1; d=evil.example; s=k; b=x"]]);
+    const both = JSON.stringify([["DKIM-Signature", "v=1; d=firm.example; s=k; b=x"], ["DKIM-Signature", "v=1; d=evil.example; s=k; b=y"]]);
+    // SPF passed for the attacker's envelope domain; no DKIM.
+    expect(await json(await send("a1", { sender: "bounce@evil.example", "X-Mailgun-Dkim-Check-Result": "Fail" }))).toMatchObject({ outcome: "rejected", reason: expect.stringMatching(/did not vouch/) });
+    // DKIM passed, but the signature is the attacker's domain.
+    expect(await json(await send("a2", { "X-Mailgun-Spf": "Fail", "message-headers": evilDkim }))).toMatchObject({ outcome: "rejected" });
+    // A forged firm.example signature next to a valid one of another domain: which passed is unknown.
+    expect(await json(await send("a3", { "X-Mailgun-Spf": "Fail", "message-headers": both }))).toMatchObject({ outcome: "rejected" });
+    // A subdomain of the From domain aligns (relaxed alignment), on either check.
+    expect(await json(await send("a4", { sender: "bounce@mail.firm.example", "X-Mailgun-Dkim-Check-Result": "Fail" }))).toMatchObject({ outcome: "recorded" });
+    expect(await json(await send("a5", { "X-Mailgun-Spf": "Fail" }))).toMatchObject({ outcome: "recorded" });
   });
 
   it("never creates a contact: unknown addresses are listed for a person", async () => {
@@ -188,9 +227,9 @@ describe("what is turned away, with its reason", () => {
 
   it("an admin sees each receipt and the setup, never the secrets; nobody else does", async () => {
     const list = await json(await request("admin", "GET", "/inbound-emails?status=rejected"));
-    expect(list.data.map((r: { subject: string }) => r.subject)).toEqual(expect.arrayContaining(["r1", "r2", "r3", "r4"]));
+    expect(list.data.map((r: { subject: string }) => r.subject)).toEqual(expect.arrayContaining(["r1", "r2", "r3", "r4", "a1", "a2", "a3"]));
     expect(list.setup).toEqual({ providers: ["mailgun", "postmark", "generic"], allowedSenders: 2, path: "/api/crm/public/inbound/<provider>" });
-    expect(JSON.stringify(list)).not.toMatch(new RegExp(`${KEY}|${POSTMARK}|${SECRET}`));
+    expect(JSON.stringify(list)).not.toMatch(new RegExp(`${KEY}|${POSTMARK}|${SECRET}|${MAILGUN_ROUTE}`));
     expect((await request("staff", "GET", "/inbound-emails")).status).toBe(403);
   });
 });
@@ -207,12 +246,39 @@ describe("Postmark and a relay of your own", () => {
       Date: "Tue, 03 Nov 2026 09:00:00 -0500",
       Headers: [
         { Name: "Message-ID", Value: "<pm1@firm.example>" },
-        { Name: "Received-SPF", Value: "Pass (sender SPF authorized) identity=mailfrom" },
+        { Name: "Received-SPF", Value: "Pass (sender SPF authorized) identity=mailfrom; client-ip=192.0.2.1; envelope-from=lia@firm.example; receiver=inbound" },
       ],
     };
-    const basic = (pw: string) => ({ authorization: `Basic ${Buffer.from(`crm:${pw}`).toString("base64")}` });
     expect((await request("anon", "POST", "/public/inbound/postmark", body, basic("wrong"))).status).toBe(401);
     expect(await json(await request("anon", "POST", "/public/inbound/postmark", body, basic(POSTMARK)))).toMatchObject({ outcome: "recorded" });
+  });
+
+  it("Postmark: SPF counts only for an envelope sender of the From domain, and a written dkim=pass counts for nothing (audit 2026-11-19)", async () => {
+    const base = {
+      FromFull: { Email: "lia@firm.example" },
+      ToFull: [{ Email: "ana@client.example" }],
+      OriginalRecipient: "crm@firm.example",
+      Subject: "Spoof",
+      TextBody: "Hello",
+    };
+    const unaligned = {
+      ...base,
+      Headers: [
+        { Name: "Message-ID", Value: "<pm2@x>" },
+        { Name: "Received-SPF", Value: "Pass (sender SPF authorized) identity=mailfrom; envelope-from=bounce@evil.example" },
+      ],
+    };
+    const written = {
+      ...base,
+      Headers: [
+        { Name: "Message-ID", Value: "<pm3@x>" },
+        { Name: "Received-SPF", Value: "Fail identity=mailfrom; envelope-from=lia@firm.example" },
+        { Name: "Authentication-Results", Value: "mx.example; dkim=pass header.d=firm.example" },
+      ],
+    };
+    for (const body of [unaligned, written]) {
+      expect(await json(await request("anon", "POST", "/public/inbound/postmark", body, basic(POSTMARK)))).toMatchObject({ outcome: "rejected" });
+    }
   });
 
   it("a relay signs timestamp and body, and must say the sender was vouched for", async () => {

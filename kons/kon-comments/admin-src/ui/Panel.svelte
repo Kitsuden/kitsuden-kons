@@ -17,7 +17,7 @@
   }: {
     title: string;
     description?: string;
-    /** Next to the title: a Badge with a count or a state. */
+    /** Next to the title: a Badge with a count or a state (live, unsaved, needs attention…). */
     status?: Snippet;
     actions?: Snippet;
     footer?: Snippet;
@@ -25,7 +25,7 @@
   } = $props();
 </script>
 
-<Card>
+<Card class="hud-panel">
   <CardHeader class="panel-header">
     <div class="heading">
       <div class="title">
@@ -43,6 +43,20 @@
 </Card>
 
 <style>
+  /* One primary action per section: while the section shows an empty state with its own button
+     ("New bot", "Connect channel"…), the header's filled button steps back to the secondary look,
+     so the same action is not offered twice in the accent colour. It stays where it is and works. */
+  :global(.hud-panel:has(.body .ta-empty--empty .ta-btn--primary) .panel-header .actions .ta-btn--primary) {
+    background: rgb(var(--ta-surface));
+    color: rgb(var(--ta-text));
+    border-color: rgb(var(--ta-border));
+  }
+  :global(
+      .hud-panel:has(.body .ta-empty--empty .ta-btn--primary) .panel-header .actions .ta-btn--primary:hover:not(:disabled)
+    ) {
+    background: rgb(var(--ta-text) / 0.06);
+  }
+
   :global(.ta-card-header.panel-header) {
     flex-wrap: wrap;
     align-items: flex-start;
@@ -64,7 +78,7 @@
   .description {
     margin: 0.25rem 0 0;
     max-width: 72ch;
-    font-size: 0.8125rem;
+    font-size: var(--kon-text-sm);
     color: rgb(var(--ta-text-dim));
   }
 

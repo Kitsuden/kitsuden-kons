@@ -27,6 +27,7 @@
   import Panel from "../ui/Panel.svelte";
   import RowMenu from "../ui/RowMenu.svelte";
   import { useWorkspace } from "../store.svelte";
+  import { unsaved } from "../ui/unsaved.svelte";
 
   const ws = useWorkspace();
 
@@ -49,7 +50,7 @@
 
   const columns: DataColumn<Intake>[] = [
     { key: "createdAt", header: "Proposed", sortable: true, value: (i) => moment(i.createdAt) },
-    { key: "title", header: "Intake", sortable: true, hideable: false },
+    { key: "title", header: "Intake", filter: "text", sortable: true, hideable: false },
     { key: "suggested", header: "Suggested", value: suggested },
     { key: "status", header: "Status", value: (i) => words(i.status) },
   ];
@@ -118,9 +119,11 @@
     );
     await data.load();
   }
+  // Escape, the X or a click outside ask before throwing away what was typed.
+  const guard = unsaved(() => approval, { open: () => approving });
 </script>
 
-<Panel title="Intakes">
+<Panel title="Intakes" description="What members and agents proposed: approve it as an issue, decline it or mark it a duplicate.">
   {#snippet status()}
     {#if data.ready}<Badge>{intakes.length} {words(shown).toLowerCase()}</Badge>{/if}
   {/snippet}
@@ -137,6 +140,8 @@
     loading={data.loading}
     error={data.error}
     onRetry={data.load}
+    densityToggle
+    columnChooser
   >
     {#snippet cell(i, col)}
       {#if col.key === "title"}
@@ -195,7 +200,7 @@
   </DataTable>
 </Panel>
 
-<Dialog bind:open={approving} title={`Approve ${target?.title ?? ""}`} closeLabel={CLOSE} size="lg">
+<Dialog bind:open={approving} canClose={guard.canClose} title={`Approve ${target?.title ?? ""}`} closeLabel={CLOSE} size="lg">
   <FormGrid label="Approve the intake" onsubmit={() => !saving && approve()}>
     <Field label="Issue name" class="wide">
       <Input bind:value={approval.name} maxlength={500} />
@@ -258,12 +263,12 @@
 
   .description {
     color: rgb(var(--ta-text-dim));
-    font-size: 0.8125rem;
+    font-size: var(--kon-text-sm);
     white-space: pre-wrap;
   }
 
   .source {
-    font-size: 0.75rem;
+    font-size: var(--kon-text-xs);
     color: rgb(var(--ta-text-dim));
   }
 
@@ -272,10 +277,5 @@
     display: inline-flex;
     align-items: center;
     gap: 0.5rem;
-  }
-
-  code {
-    font-family: var(--ta-font-mono);
-    font-size: 0.8125rem;
   }
 </style>

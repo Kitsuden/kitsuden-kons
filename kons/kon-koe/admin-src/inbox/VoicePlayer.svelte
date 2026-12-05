@@ -193,13 +193,13 @@
   .time {
     flex-shrink: 0;
     min-width: 2.5rem;
-    font-size: 0.75rem;
+    font-size: var(--kon-text-xs);
     font-variant-numeric: tabular-nums;
   }
 
   .transcript {
     margin-top: 0.25rem;
-    font-size: 0.8125rem;
+    font-size: var(--kon-text-sm);
   }
 
   .transcript p {
@@ -208,7 +208,7 @@
   }
 
   .dim {
-    font-size: 0.8125rem;
+    font-size: var(--kon-text-sm);
     opacity: 0.75;
   }
 

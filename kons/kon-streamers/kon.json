@@ -37,6 +37,7 @@
         "id": "streamers",
         "type": "grid",
         "title": "Streamers",
+        "singularName": "streamer",
         "table": "streamers"
       }
     ]

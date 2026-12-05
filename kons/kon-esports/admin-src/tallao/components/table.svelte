@@ -58,7 +58,7 @@
     padding: 0.25rem 0.375rem;
   }
   .ta-table--compact > :global(* > tr > th) {
-    font-size: 0.6875rem;
+    font-size: var(--ta-text-xs, 0.75rem);
     text-transform: none;
     letter-spacing: normal;
   }
