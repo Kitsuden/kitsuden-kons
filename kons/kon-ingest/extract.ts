@@ -7,12 +7,15 @@
  *   application/pdf   → `unpdf` (OPTIONAL dependency: `pnpm add unpdf`), imported
  *                        on use. Without it, the document fails with a clear message.
  *   image/*           → an OCR SIDECAR (`OCR_SIDECAR_URL`): `POST` of the bytes,
- *                        response `{ "text": "…" }`; without one, the vlkr server
- *                        (`VLKR_URL`, the same one kon-vlkr uses) through its
+ *                        response `{ "text": "…" }`; without one, vlkr through its
  *                        `POST /ocr?format=text`. Never inside the API: OCR engines
  *                        are heavy and their parsers, attack surface.
  *   scanned PDF       → when `unpdf` is missing or finds no text and vlkr is
  *                        configured, vlkr reads it (OCR included).
+ *
+ * Which vlkr: kon-vlkr's, through its bridge (`kon-vlkr/vlkr.bridge.ts`), when kon-vlkr runs here
+ * and its address was set in its panel: this kon never sees vlkr's key. Without kon-vlkr, the
+ * optional `VLKR_URL` and `VLKR_API_KEY` of this kon.
  */
 
 export class CannotExtract extends Error {
@@ -25,10 +28,40 @@ export class CannotExtract extends Error {
 /** Characters below which a PDF's text layer is taken as empty (a scan). */
 const MIN_PDF_TEXT = 25;
 
-/** The vlkr server, if configured: the same variables kon-vlkr reads. */
-function vlkrOcrUrl(): string | null {
+/** Something that turns a file's bytes into text through vlkr. */
+type Ocr = (type: string, bytes: Buffer) => Promise<string>;
+
+/** Path in a variable: a site without kon-vlkr still compiles and runs. */
+const VLKR_BRIDGE = "../kon-vlkr/vlkr.bridge";
+
+interface VlkrBridge {
+  vlkrReader(): Promise<{ readText(bytes: Uint8Array, mime: string): Promise<string> } | null>;
+}
+
+/** vlkr, if there is one: kon-vlkr's connection first, then this kon's own variables. */
+async function vlkrOcr(): Promise<Ocr | null> {
+  let bridge: VlkrBridge | null = null;
+  try {
+    bridge = (await import(/* @vite-ignore */ VLKR_BRIDGE)) as VlkrBridge;
+  } catch {
+    bridge = null; // kon-vlkr is not part of this site
+  }
+  const reader = bridge ? await bridge.vlkrReader() : null;
+  if (reader) {
+    return async (type, bytes) => {
+      try {
+        return await reader.readText(bytes, type);
+      } catch (e) {
+        // By name, not instanceof: the error is thrown by the copy of kon-vlkr that started, maybe not this one's.
+        if (e instanceof Error && e.name === "VlkrUnreadable") throw new CannotExtract(e.message);
+        throw e;
+      }
+    };
+  }
   const base = process.env.VLKR_URL?.trim();
-  return base ? `${base.replace(/\/+$/, "")}/ocr?format=text` : null;
+  if (!base) return null;
+  const url = `${base.replace(/\/+$/, "")}/ocr?format=text`;
+  return (type, bytes) => ocrText(url, type, bytes, process.env.VLKR_API_KEY);
 }
 
 /** POST the bytes to an OCR endpoint that answers `{ text }`. */
@@ -71,14 +104,14 @@ export async function extractText(mime: string, content: string): Promise<string
   if (type === "text/html") return textFromHtml(content);
   if (type === "application/pdf") {
     const bytes = Buffer.from(content, "base64");
-    const vlkr = vlkrOcrUrl();
+    const vlkr = await vlkrOcr();
     type Unpdf = { extractText(d: Uint8Array, o: { mergePages: true }): Promise<{ text: string }> };
     let unpdf: Unpdf | null = null;
     try {
       unpdf = (await import(/* optional */ "unpdf" as string)) as Unpdf;
     } catch {
       if (!vlkr) {
-        throw new CannotExtract("PDF needs the optional dependency 'unpdf' (pnpm add unpdf) or a vlkr server (VLKR_URL)");
+        throw new CannotExtract("PDF needs the optional dependency 'unpdf' (pnpm add unpdf) or vlkr (kon-vlkr's connection, or VLKR_URL)");
       }
     }
     if (unpdf) {
@@ -86,15 +119,15 @@ export async function extractText(mime: string, content: string): Promise<string
       // A text layer that says something is enough; an empty one is a scan.
       if (!vlkr || text.replace(/\s+/g, "").length >= MIN_PDF_TEXT) return text;
     }
-    return ocrText(vlkr!, type, bytes, process.env.VLKR_API_KEY);
+    return vlkr!(type, bytes);
   }
   if (type.startsWith("image/")) {
     const bytes = Buffer.from(content, "base64");
     const sidecar = process.env.OCR_SIDECAR_URL;
     if (sidecar) return ocrText(sidecar, type, bytes);
-    const vlkr = vlkrOcrUrl();
-    if (vlkr) return ocrText(vlkr, type, bytes, process.env.VLKR_API_KEY);
-    throw new CannotExtract("Images need an OCR server: set VLKR_URL (vlkr) or OCR_SIDECAR_URL");
+    const vlkr = await vlkrOcr();
+    if (vlkr) return vlkr(type, bytes);
+    throw new CannotExtract("Images need an OCR server: set up kon-vlkr's connection, VLKR_URL (vlkr) or OCR_SIDECAR_URL");
   }
   throw new CannotExtract(`Unsupported type: ${type}`);
 }

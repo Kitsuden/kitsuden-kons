@@ -41,7 +41,7 @@ import { adapterOf } from "./channels";
 import { GraphError, MAX_DOWNLOAD_BYTES } from "./channels/graph";
 import { webchatMessage } from "./channels/webchat";
 import { authOf, channelById } from "./koe.channels";
-import { dbOf, isString, newId, type Db } from "./koe.common";
+import { dbOf, emit, isString, koeContext, newId, type Db } from "./koe.common";
 import { applyMessage } from "./koe.inbound";
 import { requireMember, USE } from "./koe.policy";
 import { channelOf, publish, visitorChannel } from "./koe.realtime";
@@ -335,6 +335,75 @@ function mediaChanged(ctx: KonContext, m: Pick<Media, "id" | "conversationId" | 
   publish(ctx, channelOf.conversation(m.conversationId), { type: "media", conversationId: m.conversationId, mediaId: m.id, messageId: messageId ?? null, status: m.status });
 }
 
+/**
+ * `koe:media.ready`: a file a contact sent is stored and can be read (readMedia()). Only inbound files
+ * with their message: an agent's upload or a library file is not news. `koe:message.received` goes out
+ * before the download, without the file; this is the moment another kon (kon-vlkr) can act on it.
+ */
+export async function announceInboundMedia(ctx: KonContext, db: Db, media: Media, messageId: string | null | undefined): Promise<void> {
+  if (media.status !== "ready") return;
+  // Called from a queue job and from the public web chat route (an anonymous visitor): read as the system.
+  const row = await asSystem(() => one<{ id: string; direction: string; conversationId: string; channelId: string; channelKind: string; contactId: string }>(
+    db
+      .select({
+        id: koeMessages.id,
+        direction: koeMessages.direction,
+        conversationId: koeMessages.conversationId,
+        channelId: koeMessages.channelId,
+        channelKind: koeChannels.kind,
+        contactId: koeConversations.contactId,
+      })
+      .from(koeMessages)
+      .innerJoin(koeConversations, eq(koeConversations.id, koeMessages.conversationId))
+      .innerJoin(koeChannels, eq(koeChannels.id, koeMessages.channelId))
+      // A retried download job may not carry the message: the message that holds the file is the same.
+      .where(messageId ? eq(koeMessages.id, messageId) : eq(koeMessages.mediaId, media.id))
+      .limit(1)
+  ));
+  if (!row || row.direction !== "in") return;
+  emit(ctx, "media.ready", {
+    mediaId: media.id,
+    messageId: row.id,
+    conversationId: row.conversationId,
+    channelId: row.channelId,
+    channelKind: row.channelKind,
+    contactId: row.contactId,
+    kind: media.kind,
+    mime: media.mime,
+    filename: media.filename,
+    sizeBytes: media.sizeBytes,
+  });
+}
+
+/**
+ * A stored file and what koe knows of it, for other kons (kon-vlkr reads a contact's photo of an ID).
+ * Uses koe's own context: the caller's database handle and storage are not koe's. Null when the file
+ * does not exist or is not stored yet (`pending`, `failed`). In-process only: no HTTP route exposes it,
+ * and whoever calls it answers for showing the bytes only to who may see the conversation.
+ */
+export async function readMedia(mediaId: string): Promise<{
+  id: string;
+  conversationId: string | null;
+  kind: MediaKind;
+  mime: string;
+  filename: string | null;
+  sizeBytes: number | null;
+  sha256: string | null;
+  bytes: Buffer;
+} | null> {
+  if (typeof mediaId !== "string" || !mediaId) return null;
+  const ctx = koeContext();
+  const db = dbOf(ctx);
+  return asSystem(async () => {
+    const m = await one<Media>(db.select().from(koeMedia).where(eq(koeMedia.id, mediaId)).limit(1));
+    if (!m || m.status !== "ready" || !m.storageKey) return null;
+    const raw = await ctx.storage.get(m.storageKey);
+    if (!raw) return null;
+    const bytes = Buffer.isBuffer(raw) ? raw : Buffer.from(raw as Uint8Array);
+    return { id: m.id, conversationId: m.conversationId, kind: m.kind, mime: m.mime, filename: m.filename, sizeBytes: m.sizeBytes, sha256: m.sha256, bytes };
+  });
+}
+
 async function markFailed(ctx: KonContext, db: Db, media: Media, error: string, messageId?: string | null): Promise<void> {
   await db.update(koeMedia).set({ status: "failed", error: error.slice(0, 500) }).where(and(eq(koeMedia.id, media.id), eq(koeMedia.status, "pending")));
   ctx.logger.warn("koe: media failed", { mediaId: media.id, error: error.slice(0, 200) });
@@ -428,8 +497,10 @@ export async function processMedia(ctx: KonContext, job: QueueJob<{ mediaId?: st
     const patch: Partial<Media> = { storageKey: key, mime, sizeBytes: bytes.length, sha256: sha256Hex(bytes), status: "ready", error: null };
     if (media.kind === "sticker") patch.animated = webpInfo(bytes)?.animated ?? media.animated;
     if (media.kind === "voice") Object.assign(patch, await enrichVoice(ctx, media, bytes, mime));
-    await db.update(koeMedia).set(patch).where(and(eq(koeMedia.id, media.id), eq(koeMedia.status, "pending")));
+    const stored = (await db.update(koeMedia).set(patch).where(and(eq(koeMedia.id, media.id), eq(koeMedia.status, "pending"))).returning()) as Media[];
     mediaChanged(ctx, { ...media, status: "ready" }, messageId);
+    // Only the job that stored it announces it: a second run finds it no longer pending.
+    if (stored[0]) await announceInboundMedia(ctx, db, stored[0], messageId);
   });
 }
 
@@ -642,6 +713,7 @@ export async function attachStoredMedia(
     .where(eq(koeMedia.id, media.id))
     .returning()) as Media[];
   mediaChanged(ctx, row!, messageId);
+  await announceInboundMedia(ctx, db, row!, messageId);
   return row!;
 }
 
