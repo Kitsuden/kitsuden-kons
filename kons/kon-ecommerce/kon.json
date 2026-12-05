@@ -121,6 +121,7 @@
         "id": "products",
         "type": "grid",
         "title": "Products",
+        "singularName": "product",
         "table": "shop_products",
         "icon": "Package"
       },
@@ -128,6 +129,7 @@
         "id": "variants",
         "type": "grid",
         "title": "Variants",
+        "singularName": "variant",
         "table": "shop_variants",
         "icon": "Layers"
       },
@@ -135,6 +137,7 @@
         "id": "orders",
         "type": "grid",
         "title": "Orders",
+        "singularName": "order",
         "table": "shop_orders",
         "icon": "Receipt"
       },
@@ -142,6 +145,7 @@
         "id": "promotions",
         "type": "grid",
         "title": "Discount codes",
+        "singularName": "discount code",
         "table": "shop_promotions",
         "icon": "Sparkles"
       }

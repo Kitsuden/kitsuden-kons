@@ -129,7 +129,7 @@
   .ta-desc-pair:last-child { border-bottom: none; }
 
   .ta-desc-label {
-    font-size: 0.75rem;
+    font-size: var(--ta-text-xs, 0.75rem);
     font-weight: 500;
     color: rgb(var(--ta-text-dim));
   }

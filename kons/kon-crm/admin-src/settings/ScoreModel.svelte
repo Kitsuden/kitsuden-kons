@@ -170,39 +170,41 @@
   {/snippet}
   <Loadable load={data} errorTitle="The score rules did not load" lines={6}>
     {#if rules.length}
-      <Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead>Rule</TableHead>
-            <TableHead>Signal</TableHead>
-            <TableHead>Is</TableHead>
-            <TableHead>Value</TableHead>
-            <TableHead>Points</TableHead>
-            <TableHead><span class="sr-anchor"><span class="sr-only">Actions</span></span></TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {#each rules as rule (rule.key)}
+      <div class="rules">
+        <Table>
+          <TableHeader>
             <TableRow>
-              <TableCell><Input bind:value={rule.label} aria-label="Rule name" /></TableCell>
-              <TableCell>
-                <Select bind:value={rule.signal} options={signalOptions(rule.signal)} aria-label="Signal" />
-              </TableCell>
-              <TableCell><Select bind:value={rule.op} options={OPS} aria-label="Comparison" /></TableCell>
-              <TableCell><Input bind:value={rule.value} aria-label="Value" /></TableCell>
-              <TableCell><Input type="number" bind:value={rule.points} aria-label="Points" /></TableCell>
-              <TableCell>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  ariaLabel={`Remove rule ${rule.label || "without a name"}`}
-                  onclick={() => (rules = rules.filter((r) => r !== rule))}>Remove</Button
-                >
-              </TableCell>
+              <TableHead>Rule</TableHead>
+              <TableHead>Signal</TableHead>
+              <TableHead>Is</TableHead>
+              <TableHead>Value</TableHead>
+              <TableHead>Points</TableHead>
+              <TableHead><span class="sr-anchor"><span class="sr-only">Actions</span></span></TableHead>
             </TableRow>
-          {/each}
-        </TableBody>
-      </Table>
+          </TableHeader>
+          <TableBody>
+            {#each rules as rule (rule.key)}
+              <TableRow>
+                <TableCell><Input bind:value={rule.label} aria-label="Rule name" /></TableCell>
+                <TableCell>
+                  <Select bind:value={rule.signal} options={signalOptions(rule.signal)} aria-label="Signal" />
+                </TableCell>
+                <TableCell><Select bind:value={rule.op} options={OPS} aria-label="Comparison" /></TableCell>
+                <TableCell><Input bind:value={rule.value} aria-label="Value" /></TableCell>
+                <TableCell><Input type="number" bind:value={rule.points} aria-label="Points" /></TableCell>
+                <TableCell>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    ariaLabel={`Remove rule ${rule.label || "without a name"}`}
+                    onclick={() => (rules = rules.filter((r) => r !== rule))}>Remove</Button
+                  >
+                </TableCell>
+              </TableRow>
+            {/each}
+          </TableBody>
+        </Table>
+      </div>
       <div><Button size="sm" variant="outline" onclick={addRule}>Add rule</Button></div>
     {:else}
       <EmptyState
@@ -250,14 +252,30 @@
 </Panel>
 
 <style>
-  .mono :global(.ta-textarea) {
-    font-family: var(--ta-font-mono);
+  /* Fixed columns: the rule name and the signal are the long texts, so they get the room; the
+     comparison ("==", ">=") and the points are short. Under its minimum the table scrolls. */
+  .rules :global(table) {
+    table-layout: fixed;
+    min-width: 56rem;
+  }
+  .rules :global(th:nth-child(1)) {
+    width: 26%;
+  }
+  .rules :global(th:nth-child(2)) {
+    width: 34%;
+  }
+  .rules :global(th:nth-child(3)) {
+    width: 6rem;
+  }
+  .rules :global(th:nth-child(5)) {
+    width: 5.5rem;
+  }
+  .rules :global(th:nth-child(6)) {
+    width: 6.5rem;
   }
 
-  .sub {
-    margin: 0.5rem 0 0;
-    font-size: 0.875rem;
-    font-weight: 600;
+  .mono :global(.ta-textarea) {
+    font-family: var(--ta-font-mono);
   }
 
   /* Keeps the hidden text inside the table's scroll area: on its own it would widen the page. */

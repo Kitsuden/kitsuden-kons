@@ -83,9 +83,4 @@
 </Panel>
 
 <style>
-  .sub {
-    margin: 0.5rem 0 0;
-    font-size: 0.875rem;
-    font-weight: 600;
-  }
 </style>

@@ -26,6 +26,9 @@
   import Loadable from "../ui/Loadable.svelte";
   import { failed, toast } from "../ui/notify";
   import Panel from "../ui/Panel.svelte";
+  import BotFeedback from "./BotFeedback.svelte";
+  import BotHealth from "./BotHealth.svelte";
+  import BotSettings from "./BotSettings.svelte";
 
   const {
     api,
@@ -33,7 +36,11 @@
     apiBase,
     visitorId,
     onBack,
-  }: { api: Api; bot: Bot; apiBase: string; visitorId: string; onBack: () => void } = $props();
+    onChanged,
+  }: { api: Api; bot: Bot; apiBase: string; visitorId: string; onBack: () => void; onChanged: (bot: Bot) => void } = $props();
+
+  let editing = $state(false);
+  const AUDIENCE = { team: "Team", public: "Public", channel: "Customers, through koe" } as const;
 
   let docs = $state<KnowledgeDoc[]>([]);
   let doc = $state({ title: "", content: "" });
@@ -63,7 +70,7 @@
     const base = `${location.origin}${apiBase}/assistant`;
     return [
       { label: "Slug", value: bot.slug, mono: true },
-      { label: "Audience", value: bot.audience === "public" ? "Public" : "Team" },
+      { label: "Audience", value: AUDIENCE[bot.audience] ?? bot.audience },
       { label: "Tools", value: bot.toolset || "None" },
       { label: "Messages per day", value: bot.dailyLimit },
       bot.audience === "public"
@@ -72,12 +79,14 @@
             value: `<script src="${base}/public/widget.js" data-bot="${bot.slug}" defer><\/script>`,
             copy: true,
           }
-        : { label: "For the team", value: `POST ${base}/bots/${bot.slug}/chat`, copy: true },
+        : bot.audience === "channel"
+          ? { label: "Where it answers", value: "The koe channels that use it (koe, Channels)" }
+          : { label: "For the team", value: `POST ${base}/bots/${bot.slug}/chat`, copy: true },
     ];
   });
 
   const docColumns: DataColumn<KnowledgeDoc>[] = [
-    { key: "title", header: "Document", sortable: true, hideable: false },
+    { key: "title", header: "Document", filter: "text", sortable: true, hideable: false },
     { key: "chunkCount", header: "Chunks", sortable: true, align: "right" },
     { key: "embedded", header: "Search", sortable: true, value: (d) => (d.embedded ? "By meaning" : "By words") },
   ];
@@ -165,6 +174,11 @@
     answer = null;
   }
 
+  /** A conversation from a rating: the transcript says how many messages it has. */
+  function readById(id: string, label: string) {
+    read({ id, lastAt: label, messageCount: 0 });
+  }
+
   function read(c: Conversation) {
     reading = c;
     transcript = [];
@@ -186,8 +200,13 @@
   {#snippet status()}
     <Badge variant={bot.active ? "success" : "default"} dot>{bot.active ? "On" : "Off"}</Badge>
   {/snippet}
+  {#snippet actions()}
+    <Button size="sm" variant="outline" onclick={() => (editing = true)}>Settings</Button>
+  {/snippet}
   <DescriptionList ariaLabel={`About ${bot.name}`} items={about} copyLabel="Copy" copiedLabel="Copied" />
 </Panel>
+
+<BotHealth {api} {bot} />
 
 <Panel title="What it knows" description="Whoever may talk to this bot may read what it is taught.">
   {#snippet status()}
@@ -238,7 +257,7 @@
   </FormGrid>
 </Panel>
 
-<Panel title="Try it">
+<Panel title="Try it" description="A conversation with the bot as a visitor would have it.">
   {#snippet actions()}
     <Button size="sm" variant="outline" onclick={newConversation}>New conversation</Button>
   {/snippet}
@@ -271,7 +290,7 @@
   />
 </Panel>
 
-<Panel title="Conversations">
+<Panel title="Conversations" description="What visitors asked the bot, newest first.">
   {#snippet status()}
     {#if history.ready}<Badge>{conversations.length}</Badge>{/if}
   {/snippet}
@@ -285,6 +304,8 @@
     loading={history.loading}
     error={history.error}
     onRetry={history.load}
+    densityToggle
+    columnChooser
   >
     {#snippet cell(c, col)}
       {#if col.key === "lastAt"}
@@ -309,10 +330,14 @@
   </DataTable>
 </Panel>
 
+<BotFeedback {api} {bot} onRead={readById} />
+
+<BotSettings {api} {bot} bind:open={editing} onSaved={onChanged} />
+
 <Sheet
   bind:open={readingOpen}
   title={reading ? `${who(reading)}, ${at(reading)}` : "Conversation"}
-  description={reading ? `${reading.messageCount} messages` : undefined}
+  description={reading ? (reading.messageCount ? `${reading.messageCount} messages` : `${transcript.length} messages`) : undefined}
   closeLabel={CLOSE}
 >
   {#if reading && transcriptLoad}
@@ -353,12 +378,6 @@
 />
 
 <style>
-  .sub {
-    margin: 0.5rem 0 0;
-    font-size: 0.875rem;
-    font-weight: 600;
-  }
-
   .thread {
     display: flex;
     flex-direction: column;

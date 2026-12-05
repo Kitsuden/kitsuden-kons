@@ -44,7 +44,7 @@ import { and, asc, desc, eq, gt, inArray, lte, ne, sql } from "drizzle-orm";
 import { z } from "@kitsuden/engine/zod";
 
 import { channelById } from "./koe.channels";
-import { ASSISTANT_CHANNEL_QUEUE, dbOf, newId, QUEUES, type Db } from "./koe.common";
+import { ASSISTANT_CHANNEL_QUEUE, dbOf, knownOnlyThroughWebchat, newId, QUEUES, type Db } from "./koe.common";
 import { autoAssign, changeState, recordEvent, type Actor } from "./koe.conversations";
 import { runFlowTurn } from "./koe.flows";
 import { requireMember, CONFIGURE, USE } from "./koe.policy";
@@ -167,6 +167,14 @@ export async function storeContextOf(ctx: KonContext, db: Db, conversation: Pick
   const lines: string[] = [];
   const contact = await attemptSql(async () => one<Contact>(db.select().from(koeContacts).where(eq(koeContacts.id, conversation.contactId)).limit(1)), undefined);
   if (!contact) return "";
+  // A bot turn runs as the system, and the store data goes to whoever is chatting. An email or phone that
+  // only a web-chat visitor vouched for is not a key to anyone's orders or deals (audit 2026-11-19): such a
+  // contact gets its CRM record only through the link the team set.
+  const [claimedOnly] = await attemptSql(
+    async () => rowsOf(await db.execute(sql`SELECT ${knownOnlyThroughWebchat(contact.id)} AS claimed`)),
+    [{ claimed: true }]
+  );
+  const verified = !claimedOnly?.claimed;
 
   const who = [contact.displayName ? `Name: ${contact.displayName}` : "", contact.phone ? `Phone: ${contact.phone}` : "", contact.email ? `Email: ${contact.email}` : "", contact.locale ? `Locale: ${contact.locale}` : ""].filter(Boolean);
   if (who.length) lines.push(`Customer. ${who.join(". ")}.`);
@@ -190,7 +198,7 @@ export async function storeContextOf(ctx: KonContext, db: Db, conversation: Pick
 
   // kon-ecommerce: orders by the buyer's email, or by the phone on the shipping address.
   const phone = digits(contact.phone);
-  if ((contact.email || phone.length >= 6) && (await has(ctx, "shop_orders"))) {
+  if (verified && (contact.email || phone.length >= 6) && (await has(ctx, "shop_orders"))) {
     const orders = await attemptSql(
       async () =>
         rowsOf(
@@ -218,7 +226,7 @@ export async function storeContextOf(ctx: KonContext, db: Db, conversation: Pick
           await db.execute(sql`
             SELECT c.id, c.status::text AS status, c.job_title AS "jobTitle"
               FROM crm_contacts c
-             WHERE c.id = ${contact.crmContactId ?? ""} OR (${contact.email ?? ""} <> '' AND lower(c.email) = lower(${contact.email ?? ""}))
+             WHERE c.id = ${contact.crmContactId ?? ""} OR (${verified ? (contact.email ?? "") : ""} <> '' AND lower(c.email) = lower(${contact.email ?? ""}))
              ORDER BY (c.id = ${contact.crmContactId ?? ""}) DESC
              LIMIT 1`)
         ),

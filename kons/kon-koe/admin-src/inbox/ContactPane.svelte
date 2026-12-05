@@ -3,7 +3,7 @@
   labels and priority, the team's notes, and their other conversations.
 -->
 <script lang="ts">
-  import { Badge, Button, DescriptionList, Field, Input, Select, Skeleton, Switch } from "$lib/components";
+  import { Badge, Button, DescriptionList, Field, Icon, Input, Select, Skeleton, Switch } from "$lib/components";
   import { untrack } from "svelte";
 
   import { seg } from "../api";
@@ -217,7 +217,7 @@
           {#each conv.labels as l (l)}
             <span class="label">
               {l}
-              <button type="button" aria-label={T.removeLabel(l)} onclick={() => labels(conv.labels.filter((x) => x !== l))}>×</button>
+              <button type="button" aria-label={T.removeLabel(l)} onclick={() => labels(conv.labels.filter((x) => x !== l))}><Icon name="x" size={14} /></button>
             </span>
           {/each}
           <form
@@ -320,7 +320,7 @@
 
   .head h2 {
     margin: 0;
-    font-size: 0.9375rem;
+    font-size: var(--kon-text-md);
   }
 
   .head :global(.back) {
@@ -345,10 +345,8 @@
 
   h3 {
     margin: 0;
-    font-size: 0.75rem;
+    font-size: var(--kon-text-sm);
     font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
     color: rgb(var(--ta-text-dim));
   }
 
@@ -386,10 +384,12 @@
     border-radius: 999px;
     background: rgb(var(--ta-info) / 0.12);
     color: rgb(var(--ta-info));
-    font-size: 0.75rem;
+    font-size: var(--kon-text-xs);
   }
 
   .label button {
+    display: inline-grid;
+    place-items: center;
     width: 1.5rem;
     height: 1.5rem;
     border: 0;
@@ -410,7 +410,7 @@
 
   .add-label :global(.ta-input) {
     padding-block: 0.25rem;
-    font-size: 0.8125rem;
+    font-size: var(--kon-text-sm);
   }
 
   .plain {
@@ -431,7 +431,7 @@
 
   .consent-name {
     flex: 1;
-    font-size: 0.8125rem;
+    font-size: var(--kon-text-sm);
   }
 
   .note {
@@ -442,13 +442,13 @@
   }
 
   .note-head {
-    font-size: 0.6875rem;
+    font-size: var(--kon-text-xs);
     color: rgb(var(--ta-text-dim));
   }
 
   .note p {
     margin: 0.125rem 0 0;
-    font-size: 0.8125rem;
+    font-size: var(--kon-text-sm);
     white-space: pre-wrap;
     overflow-wrap: anywhere;
   }
@@ -476,7 +476,7 @@
     display: flex;
     align-items: center;
     gap: 0.375rem;
-    font-size: 0.8125rem;
+    font-size: var(--kon-text-sm);
   }
 
   .other-top .dim {
@@ -491,7 +491,7 @@
 
   .dim {
     margin: 0;
-    font-size: 0.75rem;
+    font-size: var(--kon-text-xs);
     color: rgb(var(--ta-text-dim));
   }
 

@@ -142,7 +142,7 @@
 
 <style>
   .ta-toggle-group { display: flex; flex-wrap: wrap; align-items: center; gap: 0.375rem; }
-  .ta-toggle-group-label { margin-right: 0.25rem; font-size: 0.75rem; font-weight: 500; color: rgb(var(--ta-text-dim)); }
+  .ta-toggle-group-label { margin-right: 0.25rem; font-size: var(--ta-text-xs, 0.75rem); font-weight: 500; color: rgb(var(--ta-text-dim)); }
   .ta-toggle-group-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 
   .ta-toggle-group-button {
@@ -161,7 +161,7 @@
     cursor: pointer;
     transition: color 0.15s, background-color 0.15s, border-color 0.15s;
   }
-  .ta-toggle-group-button--sm { padding: 0.25rem 0.625rem; font-size: 0.75rem; }
+  .ta-toggle-group-button--sm { padding: 0.25rem 0.625rem; font-size: var(--ta-text-xs, 0.75rem); }
   .ta-toggle-group-button:hover:not(:disabled) { color: rgb(var(--ta-text)); border-color: rgb(var(--ta-muted)); }
   .ta-toggle-group-button[aria-pressed="true"] {
     color: rgb(var(--ta-text));
@@ -230,7 +230,7 @@
     .ta-toggle-group--bare .ta-toggle-group-button:hover:not(:disabled) { transform: none; }
   }
   .ta-toggle-group-button--solid[aria-pressed="true"] .ta-toggle-group-count { color: inherit; }
-  .ta-toggle-group-count { font-size: 0.6875rem; font-variant-numeric: tabular-nums; color: rgb(var(--ta-text-dim)); }
+  .ta-toggle-group-count { font-size: var(--ta-text-xs, 0.75rem); font-variant-numeric: tabular-nums; color: rgb(var(--ta-text-dim)); }
 
   /* On touch screens: 16px so iOS does not zoom the page on focus, and 44px of height for the finger. */
   @media (pointer: coarse) {

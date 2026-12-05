@@ -24,7 +24,7 @@
   Toaster every result of an action goes to.
 -->
 <script lang="ts">
-  import { Button, ConfirmDialog, SelectionBar, Skeleton, Tabs } from "$lib/components";
+  import { Badge, Button, ConfirmDialog, SelectionBar, Skeleton, Tabs } from "$lib/components";
 
   import { createApi } from "./api";
   import { author } from "./format";
@@ -34,6 +34,7 @@
   import { CANCEL, CLOSE } from "./ui/labels";
   import Loadable from "./ui/Loadable.svelte";
   import { failed, toast } from "./ui/notify";
+  import { heldId, type Shortcut } from "./ui/keys";
   import Panel from "./ui/Panel.svelte";
   import View from "./ui/View.svelte";
 
@@ -65,6 +66,31 @@
     hidden: { title: "No hidden comments", description: "A comment you hide is listed here and can be approved again." },
   };
 
+  // Triage from the keyboard: j/k hold a comment (the View's row keys), then A, H, P or D.
+  function held(): QueueRow | undefined {
+    const id = heldId($host<HTMLElement>().shadowRoot);
+    return id ? q.rows.find((r) => r.id === id) : undefined;
+  }
+  function act(status: Status) {
+    const row = held();
+    if (row && row.status !== status && !q.busy) void q.moderate(row.id, status);
+  }
+  const keys: Shortcut[] = [
+    { key: "a", label: "Approve the held comment", run: () => act("published") },
+    { key: "h", label: "Hide the held comment", run: () => act("hidden") },
+    { key: "p", label: "Return the held comment to pending", run: () => act("pending") },
+    {
+      key: "d",
+      label: "Delete the held comment",
+      run: () => {
+        const row = held();
+        if (row) askDelete(row);
+      },
+    },
+  ];
+
+  const waiting = $derived(q.counts.pending ?? 0);
+
   /** The comment waiting for the delete confirmation. */
   let deleting = $state<QueueRow | null>(null);
   let confirmOpen = $state(false);
@@ -88,10 +114,13 @@
   }
 </script>
 
-<View>
-  <Panel title="Comments" description="From every article and page, newest first.">
-    {#snippet actions()}
-      <Button size="sm" variant="outline" onclick={() => void q.load()}>Reload</Button>
+<View loads={[q.state]} onRefresh={() => q.load()} autoRefresh={30} shortcuts={keys}>
+  <Panel
+    title="Comments"
+    description="From every article and page, newest first. Hold one with J/K, then A approves, H hides, D deletes."
+  >
+    {#snippet status()}
+      {#if waiting > 0}<Badge variant="warning" dot>{waiting} waiting</Badge>{/if}
     {/snippet}
     <Tabs items={tabs} bind:value={q.status} ariaLabel="Moderation state" onchange={(id) => q.show(id as Status)}>
       {#snippet children(active)}

@@ -85,6 +85,7 @@
         "id": "games",
         "type": "grid",
         "title": "Games",
+        "singularName": "game",
         "table": "cardsim_games",
         "icon": "Layers"
       },
@@ -92,6 +93,7 @@
         "id": "cards",
         "type": "grid",
         "title": "Cards",
+        "singularName": "card",
         "table": "cardsim_cards",
         "icon": "CreditCard"
       },
@@ -99,6 +101,7 @@
         "id": "sessions",
         "type": "grid",
         "title": "Sessions",
+        "singularName": "session",
         "table": "cardsim_sessions",
         "icon": "Play"
       },
@@ -106,6 +109,7 @@
         "id": "matches",
         "type": "grid",
         "title": "Matches",
+        "singularName": "match",
         "table": "cardsim_matches",
         "icon": "Swords"
       },
@@ -113,6 +117,7 @@
         "id": "ratings",
         "type": "grid",
         "title": "Standings",
+        "singularName": "standing",
         "table": "cardsim_ratings",
         "icon": "Trophy"
       },
@@ -120,6 +125,7 @@
         "id": "entries",
         "type": "grid",
         "title": "Published decks",
+        "singularName": "published deck",
         "table": "deckshow_entries",
         "icon": "Library"
       },
@@ -127,6 +133,7 @@
         "id": "datasets",
         "type": "grid",
         "title": "Datasets",
+        "singularName": "dataset",
         "table": "handlab_datasets",
         "icon": "Database"
       },
@@ -134,6 +141,7 @@
         "id": "hands-cards",
         "type": "grid",
         "title": "Cards",
+        "singularName": "card",
         "table": "handlab_cards",
         "icon": "CreditCard"
       },
@@ -141,6 +149,7 @@
         "id": "decks",
         "type": "grid",
         "title": "Decks",
+        "singularName": "deck",
         "table": "handlab_decks",
         "icon": "Package"
       }

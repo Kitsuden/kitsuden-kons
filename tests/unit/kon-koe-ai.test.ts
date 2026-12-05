@@ -253,6 +253,48 @@ describe("koe's AI bot through kon-assistant", () => {
     expect(context).not.toContain("CRM");
     expect(sentTexts()).toContain("Reply to: ¿Dónde está mi pedido?");
   });
+
+  it("a web-chat visitor who types a customer's email gets neither that contact nor its orders (audit 2026-11-19)", async () => {
+    const wc = await k.request("admin", "POST", "/channels", { kind: "webchat", name: "Web", botSlug: "tienda" });
+    expect(wc.status, await wc.clone().text()).toBe(201);
+    const key = (await json(wc)).data.externalId as string;
+    const before = runs.length;
+    const res = await k.request("anon", "POST", `/public/webchat/${key}/messages`, {
+      visitorId: "visitor-claims-ana-0000000000000",
+      clientMessageId: "msg-claim-1",
+      text: "¿Dónde está mi pedido?",
+      email: "ana@shop.test",
+    });
+    expect(res.status, await res.clone().text()).toBeLessThan(300);
+    await k.drain();
+
+    // The visitor got a contact of its own; Ana's (from the test above) is untouched and has no web-chat identity.
+    const identities = await k.rows<any>(
+      "SELECT i.contact_id, c.email FROM koe_identities i JOIN koe_channels ch ON ch.id = i.channel_id JOIN koe_contacts c ON c.id = i.contact_id WHERE ch.kind = 'webchat'"
+    );
+    expect(identities).toHaveLength(1);
+    expect(identities[0].contact_id).not.toBe("contact-ana");
+    expect(identities[0].email).toBeNull();
+
+    // A flow could still write the claimed email onto the visitor's contact: the bot must not key on it.
+    await k.rows("UPDATE koe_contacts SET email = 'ana@shop.test' WHERE id = $1", [identities[0].contact_id]);
+    await k.request("anon", "POST", `/public/webchat/${key}/messages`, {
+      visitorId: "visitor-claims-ana-0000000000000",
+      clientMessageId: "msg-claim-2",
+      text: "¿Y el tracking?",
+    });
+    await k.drain();
+    expect(runs.length).toBeGreaterThan(before);
+    for (const run of runs.slice(before)) {
+      expect(run.context ?? "").not.toContain("Order #1001");
+      expect(run.context ?? "").not.toContain("TRK-77");
+      expect(run.context ?? "").not.toContain("150.00 PEN");
+    }
+
+    // And a later WhatsApp customer with that email is not joined to the visitor's contact either.
+    const [joined] = await k.rows<any>("SELECT count(*)::int AS n FROM koe_identities WHERE contact_id = $1", [identities[0].contact_id]);
+    expect(joined.n).toBe(1);
+  });
 });
 
 describe("the copilot for people in the inbox", () => {

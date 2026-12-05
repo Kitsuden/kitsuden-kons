@@ -5,6 +5,7 @@
 
 import type { KonContext } from "@kitsuden/shared";
 import { createId } from "@paralleldrive/cuid2";
+import { sql, type SQL } from "drizzle-orm";
 
 export const KON_ID = "kon-koe";
 /** Event and channel prefix: `koe:conversation.created`, `kon:koe:inbox`. */
@@ -85,3 +86,17 @@ export function previewOf(kind: string, body: string | null | undefined): string
 export const STATUS_RANK: Record<string, number> = { received: 0, queued: 1, sent: 2, delivered: 3, read: 4, failed: 5 };
 
 export const isString = (v: unknown): v is string => typeof v === "string" && v.length > 0;
+
+/**
+ * Web chat takes a visitor's email or phone as typed: nobody checked it. A contact known ONLY through web
+ * chat (it has identities, all of them on web-chat channels) carries an email or phone that is a claim,
+ * and is neither joined to another channel's person by it nor used to look up that person's orders or
+ * deals (audit 2026-11-19). A contact with no identity was written by the team, and one with an identity
+ * on another channel came through a provider that vouches for the address (WhatsApp's number…).
+ */
+export function knownOnlyThroughWebchat(contactId: SQL | string): SQL {
+  const id = typeof contactId === "string" ? sql`${contactId}` : contactId;
+  return sql`(EXISTS (SELECT 1 FROM koe_identities i WHERE i.contact_id = ${id})
+    AND NOT EXISTS (SELECT 1 FROM koe_identities i JOIN koe_channels ch ON ch.id = i.channel_id
+                     WHERE i.contact_id = ${id} AND ch.kind <> 'webchat'))`;
+}

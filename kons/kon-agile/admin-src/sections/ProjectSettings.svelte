@@ -163,7 +163,7 @@
   }
 </script>
 
-<Panel title="Details">
+<Panel title="Details" description="Name, identifier and what the project is for.">
   <FormGrid label="Project details" onsubmit={saveDetails}>
     <Field label="Name" required error={savedDetails && !details.name.trim() ? "A project needs a name" : undefined}>
       <Input bind:value={details.name} maxlength={200} />
@@ -199,7 +199,7 @@
   />
 </Panel>
 
-<Panel title="Automation">
+<Panel title="Automation" description="What the project does by itself when an issue moves.">
   <FormGrid label="Project automation" onsubmit={saveAutomation}>
     <Field label="Estimate type">
       <Select bind:value={auto.estimateType} options={options(ESTIMATE_TYPES)} placeholder="None" />
@@ -260,7 +260,7 @@
   />
 </Panel>
 
-<Panel title="Archive">
+<Panel title="Archive" description="Archiving hides the project from lists and keeps all its history.">
   {#snippet status()}
     <Badge variant={ws.project?.isArchived ? "warning" : "success"} dot>{ws.project?.isArchived ? "Archived" : "Active"}</Badge>
   {/snippet}
@@ -282,9 +282,4 @@
 />
 
 <style>
-  .sub {
-    margin: 0.5rem 0 0;
-    font-size: 0.875rem;
-    font-weight: 600;
-  }
 </style>

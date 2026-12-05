@@ -161,8 +161,6 @@
   .sub {
     margin: 0;
     min-width: 0;
-    font-size: 0.875rem;
-    font-weight: 600;
     overflow-wrap: anywhere;
   }
 
@@ -174,7 +172,7 @@
 
   h4 {
     margin: 0.25rem 0 0;
-    font-size: 0.8125rem;
+    font-size: var(--kon-text-sm);
     font-weight: 600;
     color: rgb(var(--ta-text));
   }

@@ -58,7 +58,7 @@
     <Bots {api} hidden={current !== null} onOpen={open} onDeleted={(bot) => current?.id === bot.id && (current = null)} />
     {#if current}
       {#key opened}
-        <BotDetail {api} bot={current} apiBase={base} {visitorId} onBack={() => (current = null)} />
+        <BotDetail {api} bot={current} apiBase={base} {visitorId} onBack={() => (current = null)} onChanged={(b) => (current = b)} />
       {/key}
     {/if}
   {/key}

@@ -40,3 +40,7 @@ export { default as PageHeader } from "./page-header.svelte";
 export { default as EmptyState } from "./empty-state.svelte";
 export { default as SaveBar } from "./save-bar.svelte";
 export type { SaveBarAction } from "./save-bar.svelte";
+export { default as Kbd } from "./kbd.svelte";
+export { default as ShortcutList } from "./shortcut-list.svelte";
+export type { ShortcutItem } from "./shortcut-list.svelte";
+export { default as SyncStatus } from "./sync-status.svelte";

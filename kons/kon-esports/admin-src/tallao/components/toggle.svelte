@@ -64,7 +64,7 @@
     cursor: pointer;
     transition: color 0.15s, background-color 0.15s, border-color 0.15s;
   }
-  .ta-toggle--sm { padding: 0.25rem 0.625rem; font-size: 0.75rem; }
+  .ta-toggle--sm { padding: 0.25rem 0.625rem; font-size: var(--ta-text-xs, 0.75rem); }
   .ta-toggle:hover:not(:disabled) { color: rgb(var(--ta-text)); border-color: rgb(var(--ta-muted)); }
   .ta-toggle[aria-pressed="true"] {
     color: rgb(var(--ta-text));

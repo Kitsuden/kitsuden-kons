@@ -194,14 +194,8 @@
 <style>
   .lead {
     margin: 0;
-    font-size: 0.8125rem;
+    font-size: var(--kon-text-sm);
     color: rgb(var(--ta-text-dim));
-  }
-
-  .sub {
-    margin: 0.5rem 0 0;
-    font-size: 0.875rem;
-    font-weight: 600;
   }
 
   .now {
@@ -225,7 +219,6 @@
   }
 
   code {
-    font-size: 0.75rem;
     overflow-wrap: anywhere;
   }
 
@@ -234,7 +227,7 @@
     padding: 0.75rem;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
-    font-size: 0.75rem;
+    font-size: var(--kon-text-xs);
     background: rgb(var(--ta-surface));
     border: 1px solid rgb(var(--ta-border));
     border-radius: var(--ta-radius);

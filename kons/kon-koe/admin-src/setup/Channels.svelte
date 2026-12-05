@@ -29,6 +29,7 @@
   import { failed, toast } from "../ui/notify";
   import Panel from "../ui/Panel.svelte";
   import RowMenu from "../ui/RowMenu.svelte";
+  import { unsaved } from "../ui/unsaved.svelte";
 
   const {
     api,
@@ -306,6 +307,8 @@
     ...(form.flowId && !(flows ?? []).some((f) => f.id === form.flowId) ? [{ value: form.flowId, label: form.flowId }] : []),
   ]);
   const teamOptions = $derived([{ value: "", label: "No team (supervisors)" }, ...teams.map((t) => ({ value: t.id, label: t.name }))]);
+  // Escape, the X or a click outside ask before throwing away what was typed.
+  const guard = unsaved(() => form, { open: () => formOpen });
 </script>
 
 <Panel title="Channels" description="Each number, page, account or web chat that writes into koe, and what answers it first.">
@@ -367,7 +370,7 @@
   </DataTable>
 </Panel>
 
-<Dialog bind:open={formOpen} title={editing ? `Edit "${editing.name}"` : "Connect a channel"} size="xl" closeLabel={CLOSE}>
+<Dialog bind:open={formOpen} canClose={guard.canClose} title={editing ? `Edit "${editing.name}"` : "Connect a channel"} size="xl" closeLabel={CLOSE}>
   <FormGrid label={editing ? "Edit channel" : "Connect a channel"} onsubmit={save}>
     {#if !editing}
       <Field label="Kind" required>
@@ -500,14 +503,14 @@
 
   .mono {
     font-family: var(--ta-font-mono);
-    font-size: 0.75rem;
+    font-size: var(--kon-text-xs);
   }
 
   .detail {
     display: block;
     margin-top: 0.125rem;
     max-width: 24rem;
-    font-size: 0.75rem;
+    font-size: var(--kon-text-xs);
     color: rgb(var(--ta-text-dim));
   }
 
@@ -532,7 +535,7 @@
     border-radius: var(--ta-radius);
     background: rgb(var(--ta-bg));
     font-family: var(--ta-font-mono);
-    font-size: 0.75rem;
+    font-size: var(--kon-text-xs);
     white-space: pre-wrap;
     overflow-wrap: anywhere;
   }
@@ -543,7 +546,7 @@
   }
 
   .hint {
-    font-size: 0.8125rem;
+    font-size: var(--kon-text-sm);
     color: rgb(var(--ta-text-dim));
   }
 </style>

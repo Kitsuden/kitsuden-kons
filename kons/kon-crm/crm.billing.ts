@@ -124,6 +124,15 @@ async function projectFor(db: CrmDb, bridge: ContaBridge, deal: Deal) {
   });
 }
 
+/**
+ * The caller's `externalRef`, scoped to the deal. kon-conta keys replays on a ref that is unique across
+ * the whole ledger, so a bare ref chosen on one deal could take the place of another deal's (audit
+ * 2026-11-19): the same ref on two deals are two different entries.
+ */
+export function dealRef(dealId: string, externalRef: string | undefined): string | undefined {
+  return externalRef ? `crm:${dealId}:${externalRef}` : undefined;
+}
+
 export async function logDealWork(
   db: CrmDb,
   deal: Deal,
@@ -139,7 +148,7 @@ export async function logDealWork(
       unit: input.unit,
       description: input.description,
       date: input.date,
-      externalRef: input.externalRef,
+      externalRef: dealRef(deal.id, input.externalRef),
       createdBy: input.userId,
     });
   });
@@ -288,6 +297,7 @@ export function billingOperations(routes: ReturnType<typeof registry>): void {
         await projectFor(db, bridge, deal);
         return bridge.recordProjectExpense(db, {
           ...expense,
+          externalRef: dealRef(deal.id, expense.externalRef),
           amount: String(expense.amount),
           projectExternalRef: deal.id,
           paidFrom: fromClientFunds ? "client_funds" : undefined,

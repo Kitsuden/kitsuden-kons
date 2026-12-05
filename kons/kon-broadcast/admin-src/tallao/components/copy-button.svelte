@@ -1,8 +1,8 @@
 <!--
   CopyButton: a piece of text copied to the clipboard with one click.
 
-  For URLs, keys or commands someone pastes elsewhere. It shows the text (or `label`) in
-  monospace and, on copy, announces `copiedLabel` in an `aria-live` region for
+  For URLs, keys or commands someone pastes elsewhere. It shows the text in monospace (a
+  `label` in the UI's own font: it is words, not the data; `mono` overrides either way) and, on copy, announces `copiedLabel` in an `aria-live` region for
   `resetAfter` ms. Without the clipboard API (insecure context) it does nothing and does not fake it.
 -->
 <script lang="ts">
@@ -20,6 +20,8 @@
     /** How long the notice lasts, in ms. */
     resetAfter?: number;
     disabled?: boolean;
+    /** Monospace text. By default, only when it shows the text itself (no `label`). */
+    mono?: boolean;
     class?: string;
     onCopy?: (text: string) => void;
   }
@@ -31,6 +33,7 @@
     copiedLabel = "Copied",
     resetAfter = 1500,
     disabled = false,
+    mono,
     class: className = "",
     onCopy,
   }: Props = $props();
@@ -57,7 +60,7 @@
 
 <button
   type="button"
-  class={cn("ta-copy", copied && "ta-copy--done", className)}
+  class={cn("ta-copy", (mono ?? label === undefined) && "ta-copy--mono", copied && "ta-copy--done", className)}
   title={copyLabel}
   aria-label={`${copyLabel}: ${label ?? text}`}
   {disabled}
@@ -74,14 +77,17 @@
     max-width: 100%;
     padding: 0.25rem 0.5rem;
     font: inherit;
-    font-family: var(--ta-font-mono);
-    font-size: 0.75rem;
+    font-size: var(--ta-text-xs, 0.75rem);
     text-align: left;
     color: rgb(var(--ta-text-dim));
     background: rgb(var(--ta-surface));
     border: 1px solid rgb(var(--ta-border));
     border-radius: var(--ta-radius-sm);
     cursor: pointer;
+  }
+
+  .ta-copy--mono {
+    font-family: var(--ta-font-mono);
   }
 
   .ta-copy:hover:not(:disabled) {
