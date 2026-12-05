@@ -28,7 +28,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { createTestKonContext } from "../../.kitsuden/apps/api/src/lib/test-kon-context";
 import { configureQueue } from "../../.kitsuden/packages/engine/src/queue";
 import { signBody } from "../../kons/kon-vlkr/src/client";
-import { forgetConnection } from "../../kons/kon-vlkr/src/connection";
+import { forgetConnection, trimSlash } from "../../kons/kon-vlkr/src/connection";
 import { registerVlkrPolicy } from "../../kons/kon-vlkr/src/policy";
 import { createVlkrRouter } from "../../kons/kon-vlkr/src/routes";
 import { submitDocument } from "../../kons/kon-vlkr/src/submit";
@@ -358,5 +358,18 @@ describe("other kons read through kon-vlkr's bridge", () => {
     expect(reader).not.toBeNull();
     expect(await reader!.readText(Buffer.from("x"), "image/png")).toBe("Cedula 8-123-456");
     expect(calls[0]!.url).toBe(`${VLKR}/ocr?format=text`);
+  });
+});
+
+describe("trimSlash", () => {
+  it("drops every trailing slash, and only those, in linear time", () => {
+    expect(trimSlash("https://vlkr.example///")).toBe("https://vlkr.example");
+    expect(trimSlash("https://vlkr.example/a/b")).toBe("https://vlkr.example/a/b");
+    expect(trimSlash("///")).toBe("");
+    // The input CodeQL flagged for /\/+$/: a long run of "/" followed by something else.
+    const slow = `${"/".repeat(200_000)}x`;
+    const start = Date.now();
+    expect(trimSlash(slow)).toBe(slow);
+    expect(Date.now() - start).toBeLessThan(200);
   });
 });

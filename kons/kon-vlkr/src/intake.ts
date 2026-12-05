@@ -22,6 +22,7 @@
 import type { KonContext } from "@kitsuden/shared";
 import { and, desc, eq, gte, isNotNull } from "drizzle-orm";
 
+import { trimSlash } from "./connection";
 import { eventFields } from "./events";
 import { vlkrDocuments, type IntakeSettings, type VlkrDocument } from "./schema";
 
@@ -80,8 +81,8 @@ export interface KoeAnswer {
 const MAX_SUMMARY = 300;
 
 function studioLink(ctx: KonContext, jobId: string): string {
-  const site = (ctx.config as { siteUrl?: string } | undefined)?.siteUrl?.replace(/\/+$/, "") ?? "";
-  return `${site}/api/vlkr/studio/review/${jobId}`;
+  const site = (ctx.config as { siteUrl?: string } | undefined)?.siteUrl;
+  return `${site ? trimSlash(site) : ""}/api/vlkr/studio/review/${jobId}`;
 }
 
 /** What to tell the contact and the team about a document that is done (or failed). */

@@ -89,7 +89,12 @@ export async function loadSettings(ctx: KonContext): Promise<VlkrSettings | null
   }
 }
 
-const trimSlash = (u: string) => u.replace(/\/+$/, "");
+/** The address without its trailing slashes. A loop, not `/\/+$/`: that regex is quadratic on a long run of `/`. */
+export function trimSlash(u: string): string {
+  let end = u.length;
+  while (end > 0 && u.charCodeAt(end - 1) === 47) end--;
+  return u.slice(0, end);
+}
 const env = (name: string) => process.env[name]?.trim() || null;
 
 /** The site's API address + the webhook route (the origin kon-newsletter and kon-broadcast also use). */
