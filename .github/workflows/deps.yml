@@ -68,9 +68,12 @@ jobs:
         with:
           node-version: 22
 
-      - name: Install Kitsuden
+      # link-core.mjs refuses a core whose @kitsuden/shared is not built.
+      - name: Install Kitsuden and build @kitsuden/shared
         working-directory: .kitsuden
-        run: pnpm install --frozen-lockfile
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm --filter @kitsuden/shared build
 
       - name: Validate the core checkout
         run: KITSUDEN_DIR=.kitsuden node scripts/link-core.mjs
