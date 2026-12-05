@@ -14,6 +14,8 @@ export type Look = (typeof LOOKS)[number];
 
 /** Desks on the floor: seats 0..MAX_SEAT, row by row. */
 export const MAX_SEAT = 99;
+/** Desk rows kept at most: one per agent the team arranged. Bounds `GET /desks`, which the floor reads whole. */
+export const MAX_DESKS = 500;
 
 export const officeDesks = pgTable("office_desks", {
   agentId: varchar("agent_id", { length: 64 }).primaryKey(),

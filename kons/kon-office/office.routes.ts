@@ -20,13 +20,13 @@
 import { AppError, defineOperation, operationsRouter, type AnyOperation } from "@kitsuden/engine";
 import { z } from "@kitsuden/engine/zod";
 import type { KonContext } from "@kitsuden/shared";
-import { asc, eq } from "drizzle-orm";
+import { asc, eq, sql } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import type { Hono } from "hono";
 
 import { registerOfficePolicy } from "./office.policy";
 import * as schema from "./office.schema";
-import { LOOKS, MAX_SEAT, officeDesks } from "./office.schema";
+import { LOOKS, MAX_DESKS, MAX_SEAT, officeDesks } from "./office.schema";
 
 registerOfficePolicy();
 
@@ -106,6 +106,7 @@ export function officeOperations(ctx: KonContext): AnyOperation[] {
       access: "session",
       permission: { policy: { resource: RESOURCE, action: "view" } },
       mcp: PEOPLE_ONLY,
+      unpaginated: `One row per agent the team arranged, at most ${MAX_DESKS} (place-desk refuses a new one past that): the floor reads them whole.`,
       output: { schema: z.object({ docs: z.array(Desk) }) },
       handle: async () => {
         const rows = await db.select().from(officeDesks).orderBy(asc(officeDesks.seat), asc(officeDesks.agentId));
@@ -119,16 +120,20 @@ export function officeOperations(ctx: KonContext): AnyOperation[] {
       route: "/desks/:agentId",
       summary: "Seat an agent and choose its look",
       description:
-        "Sets the agent's desk and look. A desk another agent holds is swapped: that agent takes this one's old desk (or the next free one). Fields left out keep their value. Admin and editor only.",
+        "Sets the agent's desk and look. A desk another agent holds is swapped: that agent takes this one's old desk (or the next free one). Fields left out keep their value. At most 500 desks are kept: a new one past that is a 409. Admin and editor only.",
       access: "session",
       permission: { policy: { resource: RESOURCE, action: "update" } },
       mcp: PEOPLE_ONLY,
       input: { params: AgentParam, body: Place },
       output: { schema: Desk },
-      errors: ["KITSUDEN_E_NOT_FOUND"],
+      errors: ["KITSUDEN_E_NOT_FOUND", "KITSUDEN_E_CONFLICT"],
       handle: async ({ params, body }, { user }) => {
         if (!AGENT_ID.test(params.agentId)) throw AppError.notFound("Agent not found");
         const mine = await deskOf(params.agentId);
+        if (!mine) {
+          const [{ n }] = await db.select({ n: sql<number>`count(*)::int` }).from(officeDesks);
+          if (Number(n) >= MAX_DESKS) throw AppError.conflict(`At most ${MAX_DESKS} desks are kept: reset one first`);
+        }
         const seat = body.seat === undefined ? (mine?.seat ?? null) : body.seat;
         const look = body.look === undefined ? (mine?.look ?? null) : body.look;
         const now = new Date();

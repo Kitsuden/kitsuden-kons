@@ -135,4 +135,18 @@ describe("kon-office: desks", () => {
     expect((await request("staff", "DELETE", `/desks/${A}`)).status).toBe(204);
     expect((await desks()).some((d) => d.agentId === A)).toBe(false);
   });
+
+  it("keeps at most 500 desks: a new one past that is a 409, an existing one still moves", async () => {
+    const ids = Array.from({ length: 500 }, (_, i) => `bulk-${i}`);
+    try {
+      for (const id of ids.slice((await desks()).length)) {
+        expect((await request("staff", "PUT", `/desks/${id}`, { look: "cap" })).status).toBe(200);
+      }
+      expect((await desks()).length).toBe(500);
+      expect((await request("staff", "PUT", "/desks/one-too-many", { look: "cap" })).status).toBe(409);
+      expect((await request("staff", "PUT", `/desks/${ids[499]}`, { look: "bun" })).status).toBe(200);
+    } finally {
+      for (const id of ids) await request("staff", "DELETE", `/desks/${id}`);
+    }
+  }, 120_000);
 });
