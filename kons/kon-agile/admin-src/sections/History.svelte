@@ -1,6 +1,6 @@
 <!-- The project's history, newest first, a page at a time. -->
 <script lang="ts">
-  import { Badge, Button, Timeline, type TimelineItem } from "$lib/components";
+  import { Badge, Button, Timeline, type TimelineItem } from "tallao";
   import { untrack } from "svelte";
 
   import { seg } from "../api";

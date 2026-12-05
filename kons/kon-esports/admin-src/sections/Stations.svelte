@@ -1,6 +1,6 @@
 <!-- Stations: where each set is played. -->
 <script lang="ts">
-  import { Badge, Button, DataTable, EmptyState, Field, Input, Select, type DataColumn } from "$lib/components";
+  import { Badge, Button, DataTable, EmptyState, Field, Input, Select, type DataColumn } from "tallao";
 
   import { useBooth } from "../store.svelte";
   import type { Station } from "../types";

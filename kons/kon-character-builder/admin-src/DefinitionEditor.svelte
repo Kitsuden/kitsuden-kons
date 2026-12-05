@@ -24,7 +24,7 @@
   through tallao's ThemeScope (ui/View.svelte), which also holds the Toaster.
 -->
 <script lang="ts">
-  import { Alert, Badge, Button, Field, Input, SaveBar, Select } from "$lib/components";
+  import { Alert, Badge, Button, Field, Input, SaveBar, Select } from "tallao";
 
   import { createApi } from "./api";
   import { Editor, provideEditor } from "./editor.svelte";

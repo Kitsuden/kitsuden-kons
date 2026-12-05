@@ -7,7 +7,7 @@
   on any colour and the colour is never the only thing that tells the rows apart.
 -->
 <script lang="ts">
-  import { Badge, Button, DragBoard, DragItem, DropZone, EmptyState, Field, Input, Skeleton } from "$lib/components";
+  import { Badge, Button, DragBoard, DragItem, DropZone, EmptyState, Field, Input, Skeleton } from "tallao";
 
   import Chip from "./Chip.svelte";
   import type { Item, Tier, TierList } from "./types";

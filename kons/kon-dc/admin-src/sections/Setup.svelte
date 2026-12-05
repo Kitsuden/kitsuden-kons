@@ -5,7 +5,7 @@
 <script lang="ts">
   import { untrack } from "svelte";
 
-  import { Badge, Button, DescriptionList, type DescriptionItem } from "$lib/components";
+  import { Badge, Button, DescriptionList, type DescriptionItem } from "tallao";
 
   import { useApi, when } from "../context";
   import type { Status } from "../types";

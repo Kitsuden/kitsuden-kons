@@ -4,7 +4,7 @@
   of the row. A slot with no occupant is still to be decided and has no button.
 -->
 <script lang="ts">
-  import { Badge, Button, Select, Toggle } from "$lib/components";
+  import { Badge, Button, Select, Toggle } from "tallao";
 
   import { useBooth } from "../store.svelte";
   import type { BracketSet } from "../types";

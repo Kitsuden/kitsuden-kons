@@ -4,7 +4,7 @@
   the same line of time, a warning when someone else is writing, and the composer.
 -->
 <script lang="ts">
-  import { Alert, Badge, Button, DropdownMenu, EmptyState, Icon, MenuItem, MenuLabel, MenuSeparator, Skeleton } from "$lib/components";
+  import { Alert, Badge, Button, DropdownMenu, EmptyState, Icon, MenuItem, MenuLabel, MenuSeparator, Skeleton } from "tallao";
   import { tick } from "svelte";
 
   import { ApiError, seg } from "../api";

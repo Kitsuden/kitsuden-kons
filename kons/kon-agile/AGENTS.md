@@ -136,8 +136,8 @@ scrum master) and proposes everything else as an intake a person decides. Human 
 - A new operation an agent should use: add it to `AGENT_TOOLS` and update the expected list in
   `tests/unit/agile-operations-mcp.test.ts`, `kon.json` `mcp.tools` and `MCP_EXAMPLE.md`.
   Otherwise declare it with `declareOp` (REST only).
-- Admin panel: edit `admin-src/`, then `pnpm build:admin kon-agile` and `pnpm check:admin`. After
-  changing the tallao kit, `TALLAO_DIR=<tallao checkout> pnpm sync:tallao kon-agile`.
+- Admin panel: edit `admin-src/`, then `pnpm build:admin kon-agile` and `pnpm check:admin`.
+  tallao is the npm package (root devDependency, `catalog:` in `pnpm-workspace.yaml`); a newer tallao is a catalog bump, then `pnpm build:admin`.
 - New file at the kon's root: run `pnpm kon:sync` (it updates package.json `files` and kon.json).
 - Behaviour change: bump `version` in `package.json` and run `pnpm kon:sync`, which copies it to `kon.json`.
 - Operation ids and MCP tool names are part of the contract: do not rename them.

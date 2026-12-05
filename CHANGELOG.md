@@ -5,6 +5,11 @@ its maturity in the table of the [README](README.md). This file records releases
 
 ## Unreleased
 
+- **Admin views build with tallao 0.8.5 from npm.** The kons no longer carry a copy of tallao in
+  `admin-src/tallao/`: they import `"tallao"` and `"tallao/motion"`, a devDependency of the root
+  pinned by `catalog:` in `pnpm-workspace.yaml`, and `build:admin` bundles it into each
+  `admin/*.js`. `admin-src/tallao.json`, `scripts/sync-tallao.mjs` and `pnpm sync:tallao` are gone.
+
 - **kon-crm 1.3.0: agents with a job.** `get-deal-brief` (one read to prepare a meeting, with `attention`
   codes), `propose-deal-update` (a note, the next task, a stage move and observations in one sensitive
   bundle: one proposal, every part checked before anything is written), `list-stale-deals` and

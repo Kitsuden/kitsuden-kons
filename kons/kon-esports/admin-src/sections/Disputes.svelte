@@ -3,7 +3,7 @@
   the real row of the match.
 -->
 <script lang="ts">
-  import { Badge, Button, DescriptionList, type DescriptionItem } from "$lib/components";
+  import { Badge, Button, DescriptionList, type DescriptionItem } from "tallao";
 
   import { useBooth } from "../store.svelte";
   import type { Dispute, EvidenceItem } from "../types";

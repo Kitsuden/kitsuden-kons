@@ -1,6 +1,6 @@
 <!-- Where the team answers: the inbox is its own page, outside the admin. -->
 <script lang="ts">
-  import { Button, CopyButton } from "$lib/components";
+  import { Button, CopyButton } from "tallao";
 
   import Panel from "../ui/Panel.svelte";
 

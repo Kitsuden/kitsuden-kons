@@ -24,7 +24,7 @@
   Toaster every result of an action goes to.
 -->
 <script lang="ts">
-  import { Badge, Button, ConfirmDialog, SelectionBar, Skeleton, Tabs } from "$lib/components";
+  import { Badge, Button, ConfirmDialog, SelectionBar, Skeleton, Tabs } from "tallao";
 
   import { createApi } from "./api";
   import { author } from "./format";

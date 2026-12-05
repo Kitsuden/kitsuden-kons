@@ -2,7 +2,7 @@
   The view's single confirmation dialog (see ./confirm.svelte.ts). View draws it once.
 -->
 <script lang="ts">
-  import { ConfirmDialog } from "$lib/components";
+  import { ConfirmDialog } from "tallao";
 
   import { pendingConfirm, settleConfirm, type ConfirmOptions } from "./confirm.svelte";
   import { CANCEL, CLOSE } from "./labels";

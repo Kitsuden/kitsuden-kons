@@ -4,7 +4,7 @@
   GET /bots/:id/usage (admins).
 -->
 <script lang="ts">
-  import { Badge, Stat, UsageMeter } from "$lib/components";
+  import { Badge, Stat, UsageMeter } from "tallao";
   import { untrack } from "svelte";
 
   import { seg, type Api } from "../api";

@@ -18,7 +18,7 @@
     SortableList,
     Textarea,
     type JsonSchema,
-  } from "$lib/components";
+  } from "tallao";
 
   import type { StepEntry } from "../types";
   import { fromJson, toJson } from "../ui/settings";

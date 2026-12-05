@@ -7,7 +7,7 @@
   GET /reports/summary (supervisors and admins; for anyone else it says so instead of failing).
 -->
 <script lang="ts">
-  import { Alert, Badge, BarList, Stat, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "$lib/components";
+  import { Alert, Badge, BarList, Stat, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "tallao";
   import { untrack } from "svelte";
 
   import { ApiError, type Api } from "../api";

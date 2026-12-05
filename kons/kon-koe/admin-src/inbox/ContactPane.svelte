@@ -3,7 +3,7 @@
   labels and priority, the team's notes, and their other conversations.
 -->
 <script lang="ts">
-  import { Badge, Button, DescriptionList, Field, Icon, Input, Select, Skeleton, Switch } from "$lib/components";
+  import { Badge, Button, DescriptionList, Field, Icon, Input, Select, Skeleton, Switch } from "tallao";
   import { untrack } from "svelte";
 
   import { seg } from "../api";

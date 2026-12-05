@@ -59,8 +59,7 @@ to depth 3, one vote per account, and moderation by status (`published`, `pendin
 | `migrations/0001_comments.sql` | Creates both tables and their indexes. |
 | `migrations/0002_english_names.sql` | Renames stored scopes and tool names to English. |
 | `migrations/history.json` | Previous checksums of `0001_comments.sql` (comments translated). |
-| `admin-src/` | Svelte source of the Moderation view: `Moderation.svelte`, `store.svelte.ts`, `api.ts`, `format.ts`, `types.ts`, `ui/CommentItem.svelte`; the frame shared by every kon view, copied from kon-crm and kept identical (`ui/View.svelte`, `ui/Panel.svelte`, `ui/Loadable.svelte`, `ui/load.svelte.ts`, `ui/RowMenu.svelte`, `ui/FormGrid.svelte`, `ui/notify.ts`, `ui/labels.ts`); `views.json` (what to build), `tallao.json` (which tallao components to copy). |
-| `admin-src/tallao/` | Copied tallao components. Do not edit; run `pnpm sync:tallao`. |
+| `admin-src/` | Svelte source of the Moderation view: `Moderation.svelte`, `store.svelte.ts`, `api.ts`, `format.ts`, `types.ts`, `ui/CommentItem.svelte`; the frame shared by every kon view, copied from kon-crm and kept identical (`ui/View.svelte`, `ui/Panel.svelte`, `ui/Loadable.svelte`, `ui/load.svelte.ts`, `ui/RowMenu.svelte`, `ui/FormGrid.svelte`, `ui/notify.ts`, `ui/labels.ts`); `views.json` (what to build). tallao comes from npm (`import … from "tallao"`). |
 | `admin/moderation.js` | Built view (custom element `comments-moderation`). Generated; committed. |
 | `tsconfig.json` | Extends `../../tsconfig.kons.json`. |
 
@@ -92,8 +91,7 @@ to depth 3, one vote per account, and moderation by status (`published`, `pendin
 - **New file at the root:** run `pnpm kon:sync`.
 - **Behaviour change:** bump `version` in `package.json` and run `pnpm kon:sync`, which copies it to `kon.json`.
 - **Admin view:** edit `admin-src/`, then `pnpm build:admin kon-comments` to regenerate
-  `admin/moderation.js`, and `pnpm check:admin`. To change a tallao component, change tallao and run
-  `pnpm sync:tallao kon-comments`.
+  `admin/moderation.js`, and `pnpm check:admin`. tallao is the npm package (root devDependency, `catalog:` in `pnpm-workspace.yaml`); a newer tallao is a catalog bump, then `pnpm build:admin`.
 - Do not rename operation ids: they are MCP tool names and fine scopes stored in agent keys.
 
 ## Tests

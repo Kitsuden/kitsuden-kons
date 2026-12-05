@@ -23,7 +23,7 @@
     TreeView,
     type TabItem,
     type TreeNode,
-  } from "$lib/components";
+  } from "tallao";
 
   import {
     SECTIONS,

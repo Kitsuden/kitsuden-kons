@@ -4,7 +4,7 @@
   to the queue.
 -->
 <script lang="ts">
-  import { Badge, Button, ConfirmDialog, DataTable, Dialog, EmptyState, Field, Input, Select, Switch, type DataColumn } from "$lib/components";
+  import { Badge, Button, ConfirmDialog, DataTable, Dialog, EmptyState, Field, Input, Select, Switch, type DataColumn } from "tallao";
 
   import { seg, type Api } from "../api";
   import type { Member, MemberRole, Team } from "../types";

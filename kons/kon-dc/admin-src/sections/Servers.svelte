@@ -25,7 +25,7 @@
     Textarea,
     type DataColumn,
     type TabItem,
-  } from "$lib/components";
+  } from "tallao";
 
   import { useApi, when } from "../context";
   import type { Guild, ModuleState, Panel as PanelRow, SlashCommand } from "../types";

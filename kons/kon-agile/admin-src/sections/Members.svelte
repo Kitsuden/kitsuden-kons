@@ -4,7 +4,7 @@
   changed from the row's menu by posting the member again.
 -->
 <script lang="ts">
-  import { Badge, Button, Checkbox, ConfirmDialog, DataTable, EmptyState, Field, Input, Select, type DataColumn } from "$lib/components";
+  import { Badge, Button, Checkbox, ConfirmDialog, DataTable, EmptyState, Field, Input, Select, type DataColumn } from "tallao";
 
   import { seg } from "../api";
   import { day, options, words } from "../format";
