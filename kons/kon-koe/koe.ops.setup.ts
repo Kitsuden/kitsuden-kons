@@ -48,7 +48,7 @@ const ChannelFields = z.object({
   display: z.string().trim().max(200).nullable().optional(),
   accessToken: z.string().min(10).max(2000).optional().describe("System user token (WhatsApp) or page token. Stored sealed, never returned"),
   appSecret: z.string().min(10).max(500).optional().describe("The Meta app's secret, to check webhook signatures. Stored sealed"),
-  botSlug: z.string().max(60).nullable().optional().describe("The kon-chat bot that answers in the `bot` state"),
+  botSlug: z.string().max(60).nullable().optional().describe("The kon-assistant bot that answers in the `bot` state"),
   defaultTeamId: z.string().max(100).nullable().optional(),
   settings: Settings.optional(),
   status: z.enum(["active", "disabled"]).optional(),

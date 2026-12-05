@@ -14,7 +14,7 @@
  *   window    koe.window.ts: 24 h, templates, human-agent tag, free entry — computed, never stored
  *   live      koe.realtime.ts (kon:koe:* channels, authorized per conversation) + koe.notify.ts (web push)
  *   media     koe.media.ts (download before URLs expire, voice notes, stickers, quick replies)
- *   bots      koe.bot.ts (flows without AI, or a kon-chat bot through a queue; relay to people)
+ *   bots      koe.bot.ts (flows without AI, or a kon-assistant bot through a queue; relay to people)
  *   rules     koe.automation.ts (events, rule steps, campaigns, sequences, sales and collections, sweep)
  *
  * Every queue handler is idempotent: the Postgres queue delivers at least once.
@@ -90,7 +90,8 @@ export function registerKoeQueues(ctx: KonContext): void {
   );
   queue.handle(QUEUES.media, (job) => processMedia(ctx, job as never), { concurrency: 2 });
   queue.handle(QUEUES.bot, (job) => processBotTurn(ctx, job as never), { concurrency: 4 });
-  queue.handle(QUEUES.botReplies, (job) => processBotReply(ctx, job as never), { concurrency: 4 });
+  // Opened to kon-assistant, which answers here for channel bots (and to kon-chat, its name before 2.0).
+  queue.handle(QUEUES.botReplies, (job) => processBotReply(ctx, job as never), { concurrency: 4, senders: ["kon-assistant", "kon-chat"] });
   queue.handle(QUEUES.notify, (job) => processNotify(ctx, job as never), { concurrency: 4 });
   queue.handle(QUEUES.automation, (job) => processAutomation(ctx, job as never), { concurrency: 2 });
   // kon-vlkr's answers about documents contacts sent (koe.documents.ts): only kon-vlkr may queue them.

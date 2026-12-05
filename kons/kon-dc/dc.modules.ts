@@ -2010,7 +2010,7 @@ export function blueprintModule(row: { id: string; name: string; description: st
 
 /**
  * Anyone in a Discord server can type to the bot, so the agent runs with NO tools (`allowedTools: []`):
- * like a public kon-chat bot, it answers from its prompt and model only. The model and the key are the
+ * like a public kon-assistant bot, it answers from its prompt and model only. The model and the key are the
  * agent's: an Anthropic, OpenAI or Gemini key of the owner, or a local Ollama.
  */
 export async function askAgent(

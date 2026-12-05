@@ -1,0 +1,9 @@
+{
+  "renamed": {
+    "0000_initial.sql": "kon-chat/0000_initial.sql",
+    "0001_agents_in_rls.sql": "kon-chat/0001_agents_in_rls.sql",
+    "0002_fine_scopes_in_rls.sql": "kon-chat/0002_fine_scopes_in_rls.sql",
+    "0003_channel_bots.sql": "kon-chat/0003_channel_bots.sql",
+    "0004_passage_model_and_reindex.sql": "kon-chat/0004_passage_model_and_reindex.sql"
+  }
+}

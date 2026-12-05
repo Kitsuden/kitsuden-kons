@@ -98,6 +98,16 @@ importers:
         specifier: ^5.9.3
         version: 5.9.3
 
+  kons/kon-assistant:
+    dependencies:
+      '@paralleldrive/cuid2':
+        specifier: ^3.3.0
+        version: 3.3.0
+    devDependencies:
+      typescript:
+        specifier: ^5.7.0
+        version: 5.9.3
+
   kons/kon-autobattler:
     dependencies:
       '@paralleldrive/cuid2':
@@ -162,16 +172,6 @@ importers:
       '@kitsuden/kon-formulas':
         specifier: workspace:*
         version: link:../kon-formulas
-      typescript:
-        specifier: ^5.7.0
-        version: 5.9.3
-
-  kons/kon-chat:
-    dependencies:
-      '@paralleldrive/cuid2':
-        specifier: ^3.3.0
-        version: 3.3.0
-    devDependencies:
       typescript:
         specifier: ^5.7.0
         version: 5.9.3
@@ -297,6 +297,8 @@ importers:
 
   kons/kon-listings: {}
 
+  kons/kon-lore: {}
+
   kons/kon-maps:
     dependencies:
       '@paralleldrive/cuid2':
@@ -324,6 +326,8 @@ importers:
         version: 5.9.3
 
   kons/kon-odoo: {}
+
+  kons/kon-office: {}
 
   kons/kon-payments:
     devDependencies:
