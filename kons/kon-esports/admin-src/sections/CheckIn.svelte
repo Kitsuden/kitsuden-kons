@@ -30,7 +30,7 @@
   const minutes = $derived(data && data.countdown !== null ? Math.ceil(data.countdown / 60) : null);
 </script>
 
-<Panel title="Check-in">
+<Panel title="Check-in" description="Who has confirmed they are here. Who did not, can be dropped before the bracket.">
   {#snippet status()}
     {#if phase}<Badge variant={phase.variant} dot>{phase.label}</Badge>{/if}
   {/snippet}
@@ -39,7 +39,7 @@
       <div class="figures">
         <Gauge label="Checked in" value={data.summary.checkedIn} max={data.summary.total} size={150} />
         <div class="stats">
-          <Stat label="Registered" value={data.summary.total} />
+          <Stat label="Registered" value={data.summary.total} rolling />
           {#if minutes !== null}
             <Stat label={data.state === "scheduled" ? "Opens in" : "Closes in"} value={`${minutes} min`} />
           {/if}
@@ -154,9 +154,6 @@
     display: flex;
     align-items: center;
     gap: 0.5rem;
-    margin: 0.5rem 0 0;
-    font-size: 0.875rem;
-    font-weight: 600;
   }
 
   .people {
@@ -175,7 +172,7 @@
   .quiet {
     margin: 0;
     max-width: 72ch;
-    font-size: 0.8125rem;
+    font-size: var(--kon-text-sm);
     color: rgb(var(--ta-text-dim));
   }
 

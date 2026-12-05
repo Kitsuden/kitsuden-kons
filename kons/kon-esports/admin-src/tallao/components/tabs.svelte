@@ -226,7 +226,7 @@
   .ta-tab-count {
     min-width: 1.25rem;
     padding: 0 0.35rem;
-    font-size: 0.6875rem;
+    font-size: var(--ta-text-xs, 0.75rem);
     line-height: 1.25rem;
     text-align: center;
     border-radius: 9999px;

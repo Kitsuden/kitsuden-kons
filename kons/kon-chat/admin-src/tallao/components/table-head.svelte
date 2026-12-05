@@ -17,10 +17,10 @@
   .ta-table-th {
     padding: 0.625rem 1rem;
     text-align: left;
-    font-size: 0.75rem;
+    font-size: var(--ta-text-xs, 0.75rem);
     font-weight: 500;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
+    text-transform: var(--ta-label-case, uppercase);
+    letter-spacing: var(--ta-label-tracking, 0.05em);
     color: rgb(var(--ta-text-dim));
     white-space: nowrap;
   }

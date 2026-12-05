@@ -110,13 +110,11 @@
 
   .sub {
     margin: 0;
-    font-size: 0.875rem;
-    font-weight: 600;
   }
 
   .unchanged {
     margin: 0;
-    font-size: 0.8125rem;
+    font-size: var(--kon-text-sm);
     color: rgb(var(--ta-text-dim));
   }
 </style>

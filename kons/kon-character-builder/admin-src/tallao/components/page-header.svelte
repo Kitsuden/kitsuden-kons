@@ -124,7 +124,7 @@
     margin: 0;
     min-width: 0;
     font-size: 1.5rem;
-    font-weight: 600;
+    font-weight: var(--ta-weight-strong, 600);
     line-height: 1.25;
     letter-spacing: -0.015em;
     overflow-wrap: anywhere;

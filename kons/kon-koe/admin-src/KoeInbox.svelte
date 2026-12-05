@@ -17,7 +17,7 @@
   back. Every visible word is in inbox/strings.ts.
 -->
 <script lang="ts">
-  import { Button, EmptyState, Popover, Spinner, Switch, ThemeScope, Toaster } from "$lib/components";
+  import { Button, EmptyState, Popover, Skeleton, Switch, ThemeScope, Toaster } from "$lib/components";
   import { toast } from "$lib/toast.svelte";
   import { onDestroy, onMount, tick } from "svelte";
 
@@ -185,7 +185,18 @@
 
 <ThemeScope class="koe-inbox">
   {#if !inbox || inbox.auth === "loading"}
-    <div class="center" aria-busy="true"><Spinner label={T.loading} /></div>
+    <!-- The inbox's own shape while it starts: the bar, the list of conversations and a thread. -->
+    <div class="boot" role="status" aria-busy="true" aria-label={T.loading}>
+      <div class="boot-bar"><Skeleton width="8rem" height="1.25rem" /></div>
+      <div class="boot-body">
+        <div class="boot-list">
+          {#each Array.from({ length: 6 }) as _, i (i)}
+            <div class="boot-row"><Skeleton shape="circle" height="2rem" /><Skeleton lines={2} /></div>
+          {/each}
+        </div>
+        <div class="boot-thread"><Skeleton width="40%" height="1.25rem" /><Skeleton lines={4} /></div>
+      </div>
+    </div>
   {:else if inbox.auth === "signed-out"}
     <div class="center"><EmptyState size="md" level={1} title={T.signedOutTitle} description={T.signedOutBody} actionLabel={T.reload} onAction={() => location.reload()} /></div>
   {:else if inbox.auth === "not-member"}
@@ -276,8 +287,61 @@
   }
 
   :global(.koe-inbox) {
+    /* The type scale of the kon views (ui/View.svelte), here without View. */
+    --kon-text-xs: 0.75rem;
+    --kon-text-sm: 0.875rem;
+    --kon-text-md: 1rem;
+    --kon-text-lg: 1.25rem;
+    --kon-text-xl: 1.5rem;
     height: 100%;
     background: rgb(var(--ta-bg));
+  }
+
+  .boot {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-height: 0;
+  }
+  .boot-bar {
+    display: flex;
+    align-items: center;
+    min-height: 3rem;
+    padding: 0.25rem 0.75rem;
+    border-bottom: 1px solid rgb(var(--ta-border));
+  }
+  .boot-body {
+    display: grid;
+    grid-template-columns: minmax(16rem, 22rem) 1fr;
+    flex: 1;
+    min-height: 0;
+  }
+  .boot-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    padding: 0.75rem;
+    border-right: 1px solid rgb(var(--ta-border));
+  }
+  .boot-row {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    align-items: center;
+    gap: 0.625rem;
+  }
+  .boot-thread {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    padding: 1rem;
+  }
+  @media (max-width: 720px) {
+    .boot-body {
+      grid-template-columns: 1fr;
+    }
+    .boot-thread {
+      display: none;
+    }
   }
 
   .center {
@@ -307,7 +371,7 @@
 
   h1 {
     margin: 0;
-    font-size: 1rem;
+    font-size: var(--kon-text-md);
   }
 
   .grow {
@@ -318,7 +382,7 @@
     display: inline-flex;
     align-items: center;
     gap: 0.3rem;
-    font-size: 0.75rem;
+    font-size: var(--kon-text-xs);
     color: rgb(var(--ta-text-dim));
   }
 
@@ -422,7 +486,7 @@
 
   .dim {
     margin: 0;
-    font-size: 0.8125rem;
+    font-size: var(--kon-text-sm);
     color: rgb(var(--ta-text-dim));
   }
 
@@ -439,7 +503,7 @@
     background: none;
     color: rgb(var(--ta-text-dim));
     font: inherit;
-    font-size: 0.75rem;
+    font-size: var(--kon-text-xs);
     cursor: pointer;
   }
 
@@ -457,7 +521,7 @@
     grid-template-columns: auto 1fr;
     gap: 0.25rem 0.75rem;
     margin: 0.375rem 0 0;
-    font-size: 0.8125rem;
+    font-size: var(--kon-text-sm);
   }
 
   .keys dt,
@@ -470,6 +534,6 @@
     border: 1px solid rgb(var(--ta-border));
     border-radius: 0.25rem;
     font-family: var(--ta-font-mono);
-    font-size: 0.75rem;
+    font-size: var(--kon-text-xs);
   }
 </style>

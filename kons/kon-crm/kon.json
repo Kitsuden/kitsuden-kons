@@ -95,6 +95,7 @@
         "id": "contacts",
         "type": "grid",
         "title": "Contacts",
+        "singularName": "contact",
         "icon": "Users",
         "table": "crm_contacts"
       },
@@ -102,6 +103,7 @@
         "id": "companies",
         "type": "grid",
         "title": "Companies",
+        "singularName": "company",
         "icon": "Building2",
         "table": "crm_companies"
       },
@@ -109,6 +111,7 @@
         "id": "deals",
         "type": "kanban",
         "title": "Deals",
+        "singularName": "deal",
         "icon": "Kanban",
         "table": "crm_deals",
         "groupBy": "status"
@@ -117,6 +120,7 @@
         "id": "activities",
         "type": "grid",
         "title": "Activities",
+        "singularName": "activity",
         "icon": "Activity",
         "table": "crm_activities"
       }

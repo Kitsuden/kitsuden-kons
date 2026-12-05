@@ -25,6 +25,7 @@
   import RowMenu from "../ui/RowMenu.svelte";
   import Swatch from "../ui/Swatch.svelte";
   import { useWorkspace } from "../store.svelte";
+  import { unsaved } from "../ui/unsaved.svelte";
 
   const ws = useWorkspace();
 
@@ -117,9 +118,11 @@
     await ws.act(() => ws.api.del(`/initiatives/${seg(deleting!.id)}`), "Initiative deleted", "Could not delete the initiative");
     await data.load();
   }
+  // Escape, the X or a click outside ask before throwing away what was typed.
+  const guard = unsaved(() => form, { open: () => open });
 </script>
 
-<Panel title="Initiatives">
+<Panel title="Initiatives" description="Goals above the epics, with the epics that serve each one.">
   {#snippet status()}
     {#if data.ready}<Badge>{initiatives.length} {initiatives.length === 1 ? "initiative" : "initiatives"}</Badge>{/if}
   {/snippet}
@@ -170,7 +173,7 @@
   </DataTable>
 </Panel>
 
-<Dialog bind:open title={editing ? `Edit ${editing.name}` : "New initiative"} closeLabel={CLOSE} size="lg">
+<Dialog bind:open canClose={guard.canClose} title={editing ? `Edit ${editing.name}` : "New initiative"} closeLabel={CLOSE} size="lg">
   <FormGrid label={editing ? `Edit ${editing.name}` : "New initiative"} onsubmit={() => form.name.trim() && !saving && save()}>
     <Field label="Name" required>
       <Input bind:value={form.name} maxlength={200} />

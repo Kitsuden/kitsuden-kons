@@ -11,7 +11,7 @@
   const nothing = $derived(booth.setsEmpty);
 </script>
 
-<Panel title="Sets">
+<Panel title="Sets" description="The matches being played or waiting, with their station.">
   {#snippet status()}
     {#if booth.loads.sets.ready}<Badge>{booth.openSets.length} open</Badge>{/if}
   {/snippet}

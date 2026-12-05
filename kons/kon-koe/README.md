@@ -68,7 +68,9 @@ Meta's rules (window lengths, tags, sizes, prices) change. They are data in `koe
   Web push carries no content: the service worker asks for the notice with the person's session.
 - **Bots**: a flow without AI (menus, questions, branches, handoff) or a kon-chat bot through a queue, with
   the conversation's history and store context (the contact, open payment promises, recent kon-ecommerce
-  orders, kon-crm deals when installed). A bot that cannot help hands off with a summary.
+  orders, kon-crm deals when installed). A bot that cannot help hands off with a summary. A web-chat
+  visitor's email is never proof of who it is: web chat starts its own contact, and a contact known only
+  through web chat gets no orders or deals by email or phone, only the CRM record the team linked.
 - **Automation**: rule steps for the core's rule engine, campaigns of templates (consent required, paced,
   quiet hours, cost estimate, approval), sequences that stop when the contact answers, SLAs, reminders before
   a window closes, auto-resolve, payment promises and outcomes for collections, and reports.

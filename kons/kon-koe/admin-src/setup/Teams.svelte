@@ -13,6 +13,7 @@
   import { failed, toast } from "../ui/notify";
   import Panel from "../ui/Panel.svelte";
   import RowMenu from "../ui/RowMenu.svelte";
+  import { unsaved } from "../ui/unsaved.svelte";
 
   const {
     api,
@@ -152,6 +153,8 @@
     toast.success(`${t.name} deleted`);
     await Promise.all([load.load(), reloadMembers()]);
   }
+  // Escape, the X or a click outside ask before throwing away what was typed.
+  const guard = unsaved(() => form, { open: () => open });
 </script>
 
 <Panel title="Teams" description="Who answers what: each team has its queue, hours, SLAs and people.">
@@ -194,7 +197,7 @@
   </DataTable>
 </Panel>
 
-<Dialog bind:open title={editing ? `Edit ${editing.name}` : "New team"} size="xl" closeLabel={CLOSE}>
+<Dialog bind:open canClose={guard.canClose} title={editing ? `Edit ${editing.name}` : "New team"} size="xl" closeLabel={CLOSE}>
   <FormGrid label={editing ? "Edit team" : "New team"} onsubmit={save}>
     <Field label="Name" required error={errors.name}>
       <Input bind:value={form.name} autocomplete="off" />
@@ -265,7 +268,7 @@
   .mono {
     margin-left: 0.25rem;
     font-family: var(--ta-font-mono);
-    font-size: 0.75rem;
+    font-size: var(--kon-text-xs);
     color: rgb(var(--ta-text-dim));
   }
 
@@ -278,7 +281,7 @@
 
   .group legend {
     padding: 0 0.25rem;
-    font-size: 0.75rem;
+    font-size: var(--kon-text-xs);
     font-weight: 500;
     color: rgb(var(--ta-text-dim));
   }

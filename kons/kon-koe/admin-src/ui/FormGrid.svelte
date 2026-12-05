@@ -1,7 +1,13 @@
 <!--
-  A short form inside a section (the "add one" under a table): labelled fields in a grid that
-  wraps to one column on a narrow screen, and its buttons at the end with the primary one last.
-  Enter in a field submits it.
+  A form's fields: labelled fields in a grid that wraps to one column on a narrow screen, and
+  its buttons at the end with the primary one last. Enter in a field submits it.
+
+  Where a form goes, the same in every kon:
+  - Creating a record: a "New …" button in the section header opens a Dialog with this form
+    (guarded by `unsaved`); the empty state offers the same button.
+  - Settings of the section itself, and one- or two-field quick adds or checks ("Add a station",
+    "Try on a contact"): inline in the section, under what they change.
+  - Reading a record without leaving the list: a Sheet, with no form in it.
 -->
 <script lang="ts">
   import type { Snippet } from "svelte";

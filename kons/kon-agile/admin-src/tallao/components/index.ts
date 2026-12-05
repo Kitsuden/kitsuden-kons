@@ -51,5 +51,10 @@ export type { FilterChipValue, FilterOption, FilterType } from "./filter-chip.sv
 export { default as EmptyState } from "./empty-state.svelte";
 export { default as SaveBar } from "./save-bar.svelte";
 export type { SaveBarAction } from "./save-bar.svelte";
+export { default as Kbd } from "./kbd.svelte";
+export { default as ShortcutList } from "./shortcut-list.svelte";
+export type { ShortcutItem } from "./shortcut-list.svelte";
+export { default as SyncStatus } from "./sync-status.svelte";
+export { default as RollingCounter } from "./rolling-counter.svelte";
 export { default as DateRangePicker } from "./date-range-picker.svelte";
 export type { DateRange, DateRangePreset } from "./date-range-picker.svelte";

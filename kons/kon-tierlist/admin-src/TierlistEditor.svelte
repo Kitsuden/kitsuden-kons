@@ -42,6 +42,7 @@
   import { createLoad } from "./ui/load.svelte";
   import { failed, toast } from "./ui/notify";
   import Panel from "./ui/Panel.svelte";
+  import type { Shortcut } from "./ui/keys";
   import View from "./ui/View.svelte";
 
   interface ViewContext {
@@ -110,6 +111,10 @@
   }
 
   const data = createLoad(load);
+
+  // R reads the open list again (or everything when none is open); N opens the new list form.
+  const refresh = () => (slug ? open(slug) : data.load());
+  const keys: Shortcut[] = [{ key: "n", label: "New tier list", run: () => void toggleNew(true) }];
 
   /** Opens a list; `false` when it could not be read (the one on screen stays). */
   async function open(s: string | null): Promise<boolean> {
@@ -468,13 +473,12 @@
   }
 </script>
 
-<View>
-  <Panel title="Tier list">
+<View loads={[data]} onRefresh={refresh} shortcuts={keys}>
+  <Panel title="Tier list" description="Pick a list, place its chips on the board, then publish it as a page.">
     {#snippet status()}
       {#if list?.manual}<Badge dot>Ordered by the team</Badge>{/if}
     {/snippet}
     {#snippet actions()}
-      <Button variant="secondary" disabled={!slug} onclick={() => void open(slug)}>Reload</Button>
       <Button variant="secondary" onclick={() => void toggleNew(true)}>New tier list</Button>
       {#if list}
         <Button loading={publishing} onclick={publish}>Publish as page</Button>
@@ -620,19 +624,13 @@
 
   .hint {
     margin: 0;
-    font-size: 0.8125rem;
+    font-size: var(--kon-text-sm);
     color: rgb(var(--ta-text-dim));
-  }
-
-  .sub {
-    margin: 0.5rem 0 0;
-    font-size: 0.875rem;
-    font-weight: 600;
   }
 
   .lost {
     margin: 0;
-    font-size: 0.875rem;
+    font-size: var(--kon-text-sm);
     color: rgb(var(--ta-text));
   }
 </style>
