@@ -1,17 +1,14 @@
-# Security and version updates. The workflows pin actions by commit, so this is
-# what moves them. Grouped and capped so a burst of updates does not flood CI.
+# Version updates of the GitHub Actions. The workflows pin actions by commit, so this is
+# what moves them. Grouped so a burst of updates does not flood CI.
+#
+# No npm entry: Dependabot cannot resolve this workspace, because the root package.json
+# links hono, zod, drizzle, typescript and the @kitsuden/* packages from ./.kitsuden, a
+# Kitsuden checkout that only exists where scripts/link-core.mjs or CI made it. Every
+# npm run failed (ERR_PNPM_NO_MATCHING_VERSION hono@0.0.0). The npm dependencies move
+# with .github/workflows/deps.yml instead, and OSV-Scanner in security.yml blocks HIGH
+# or CRITICAL advisories in pnpm-lock.yaml.
 version: 2
 updates:
-  - package-ecosystem: npm
-    directory: /
-    schedule:
-      interval: weekly
-    open-pull-requests-limit: 3
-    groups:
-      minor-and-patch:
-        update-types: ["minor", "patch"]
-    labels: ["dependencies"]
-
   - package-ecosystem: github-actions
     directory: /
     schedule:

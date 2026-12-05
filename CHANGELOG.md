@@ -5,6 +5,14 @@ its maturity in the table of the [README](README.md). This file records releases
 
 ## Unreleased
 
+- **Weekly npm updates from a workflow, not Dependabot.** Dependabot's npm runs failed every week
+  (`ERR_PNPM_NO_MATCHING_VERSION hono@0.0.0`) because the workspace links hono, zod, typescript and
+  the `@kitsuden/*` packages from `./.kitsuden`, a core checkout Dependabot does not have.
+  `.github/workflows/deps.yml` checks the core out as CI does, runs `pnpm update -r` within the
+  declared ranges, and pushes `deps/weekly` with a pull request. The pull request lists the majors
+  still to do (`scripts/deps-report.mjs`) and starts CI and Security on the branch. Dependabot keeps
+  the GitHub Actions.
+
 - **kon-vlkr 2.0.0 (new): everything about documents and OCR, through vlkr.** It replaces
   kon-vekstudio and kon-ocr-training, which are removed. The kon forwards vlkr's contract under
   `/api/vlkr/v1` (read, jobs, SSE events, corrections, recipes, training, analytics) and VLKR Studio
