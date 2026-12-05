@@ -21,6 +21,15 @@ its maturity in the table of the [README](README.md). This file records releases
     looks up orders and CRM deals by email or phone only for contacts known through a channel that vouches
     for the address. Contacts already joined this way are not split.
 
+- kon-dc 0.6.0: feeds for Steam game news, Kick going live, and TikTok, X and Instagram through an
+  RSSHub bridge; statistics channels (`stat-channels`: members, humans, bots, online, boosts, a
+  role, YouTube subscribers, Bluesky followers); `/search` and `/youtube` (`search`); AI characters
+  that answer through a webhook (`ai-characters`); `role_add` and `role_remove` blueprint
+  triggers read from the audit log; and the server's custom emojis from the panel
+  (`GET/POST /guilds/:guildId/emojis`, `DELETE …/emojis/:emojiId`).
+  Live panels can be taken down (`DELETE /guilds/:guildId/panels/:messageId`): the message is
+  deleted in Discord and no longer redrawn.
+
 - **kon-vlkr 2.0.0 (new): everything about documents and OCR, through vlkr.** It replaces
   kon-vekstudio and kon-ocr-training, which are removed. The kon forwards vlkr's contract under
   `/api/vlkr/v1` (read, jobs, SSE events, corrections, recipes, training, analytics) and VLKR Studio

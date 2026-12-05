@@ -317,6 +317,64 @@ export const dcGuildPlans = pgTable("dc_guild_plans", {
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
+/** Watchtower (0013): what is wrong in a server, and why. */
+export const HEALTH_AREAS = ["connection", "commands", "events", "permissions", "feeds", "schedule", "ai", "sync", "panels", "modules"] as const;
+export type HealthArea = (typeof HEALTH_AREAS)[number];
+
+export const dcProblems = pgTable(
+  "dc_problems",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    guildId: varchar("guild_id", { length: 20 })
+      .notNull()
+      .references(() => dcGuilds.id, { onDelete: "cascade" }),
+    area: varchar("area", { length: 16 }).$type<HealthArea>().notNull(),
+    source: varchar("source", { length: 120 }).notNull(),
+    cause: varchar("cause", { length: 32 }).notNull(),
+    message: varchar("message", { length: 500 }).notNull(),
+    hint: varchar("hint", { length: 300 }),
+    detail: jsonb("detail").$type<Record<string, unknown>>().notNull().default({}),
+    count: integer("count").notNull().default(1),
+    firstAt: timestamp("first_at", { withTimezone: true }).notNull().defaultNow(),
+    lastAt: timestamp("last_at", { withTimezone: true }).notNull().defaultNow(),
+    resolvedAt: timestamp("resolved_at", { withTimezone: true }),
+  },
+  (t) => [unique("dc_problems_key").on(t.guildId, t.area, t.source, t.cause)]
+);
+
+export const dcHealth = pgTable(
+  "dc_health",
+  {
+    guildId: varchar("guild_id", { length: 20 })
+      .notNull()
+      .references(() => dcGuilds.id, { onDelete: "cascade" }),
+    hour: integer("hour").notNull(),
+    area: varchar("area", { length: 16 }).notNull(),
+    ok: integer("ok").notNull().default(0),
+    failed: integer("failed").notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.guildId, t.hour, t.area] })]
+);
+
+export const dcGatewayWorkers = pgTable("dc_gateway_workers", {
+  workerId: varchar("worker_id", { length: 80 }).primaryKey(),
+  kind: varchar("kind", { length: 8 }).$type<"go" | "api">().notNull(),
+  version: varchar("version", { length: 40 }).notNull().default(""),
+  shardCount: integer("shard_count").notNull(),
+  shards: jsonb("shards")
+    .$type<Array<{ id: number; status: "ready" | "connecting" | "blocked" | "stopped"; latencyMs: number | null; reconnects: number; guilds: number | null; problem: string | null }>>()
+    .notNull()
+    .default([]),
+  forwarded: bigint("forwarded", { mode: "number" }).notNull().default(0),
+  dropped: bigint("dropped", { mode: "number" }).notNull().default(0),
+  pending: integer("pending").notNull().default(0),
+  lastBatchOkAt: timestamp("last_batch_ok_at", { withTimezone: true }),
+  reportedAt: timestamp("reported_at", { withTimezone: true }).notNull().defaultNow(),
+  /** A branded bot's session: the one server it serves; null for the installation's bot. */
+  guildId: varchar("guild_id", { length: 20 }),
+});
+
+export type DcProblem = InferSelectModel<typeof dcProblems>;
 export type DcItem = InferSelectModel<typeof dcItems>;
 export type DcProfile = InferSelectModel<typeof dcProfiles>;
 export type DcSchedule = InferSelectModel<typeof dcSchedules>;

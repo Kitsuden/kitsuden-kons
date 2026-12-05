@@ -13,6 +13,7 @@
     ConfirmDialog,
     DataTable,
     Dialog,
+    EmptyState,
     SchemaForm,
     Select,
     type DataColumn,
@@ -27,6 +28,7 @@
   import RowMenu, { type RowAction } from "../ui/RowMenu.svelte";
   import { createLoad } from "../ui/load.svelte";
   import { failed, toast } from "../ui/notify";
+  import { unsaved } from "../ui/unsaved.svelte";
 
   const api = useApi();
 
@@ -156,9 +158,11 @@
     epic: "error",
     legendary: "warning",
   };
+  // Escape, the X or a click outside ask before throwing away what was typed.
+  const guard = unsaved(() => value, { open: () => formOpen });
 </script>
 
-<Panel title="Item catalog">
+<Panel title="Item catalog" description="The items the bot can give, sell or award.">
   {#snippet status()}
     <Badge>{items.length}</Badge>
   {/snippet}
@@ -177,6 +181,18 @@
     onRetry={list.load}
     emptyText={scope === "global" ? "No global items yet: badges and backgrounds go here" : "No items in this server yet"}
   >
+    {#snippet empty()}
+      <EmptyState
+        size="sm"
+        level={null}
+        title={scope === "global" ? "No global items yet" : "No items in this server yet"}
+        description={scope === "global"
+          ? "Badges and backgrounds every server can use go here."
+          : "Items members can buy, earn or trade in this server go here."}
+        actionLabel="New item"
+        onAction={() => open(null)}
+      />
+    {/snippet}
     {#snippet cell(i, col)}
       {#if col.key === "name"}
         <span class="name">{i.emoji ? `${i.emoji} ` : ""}{i.name}</span> <code>{i.item}</code>
@@ -198,7 +214,7 @@
   </DataTable>
 </Panel>
 
-<Dialog bind:open={formOpen} title={editing ? `Edit ${editing.name}` : "New item"} closeLabel={CLOSE} size="lg">
+<Dialog bind:open={formOpen} canClose={guard.canClose} title={editing ? `Edit ${editing.name}` : "New item"} closeLabel={CLOSE} size="lg">
   {#if formError}<Alert variant="error" title="Not saved">{formError}</Alert>{/if}
   {#if formOpen}
     <SchemaForm {schema} bind:value submitLabel="Save" onsubmit={save} />
@@ -221,7 +237,6 @@
   }
 
   code {
-    font-size: 0.75rem;
     color: rgb(var(--ta-text-dim));
   }
 </style>
