@@ -87,6 +87,21 @@ A campaign created with `scheduledAt` is sent by a scheduler that runs every 30 
 campaign is prepared (status `scheduled`) and its time has come. With several API processes only
 one wins the `scheduled` to `sending` transition.
 
+## Limits
+
+- Beta. The tests cover sign-up, opt-in, unsubscribe, webhook signatures, the generic transport and
+  paging; preparing and sending a campaign, and the scheduler, have no test.
+- Sending runs inside the API process. An error marks the campaign `failed`, but if the process
+  dies mid-send it stays `sending`: the scheduler only picks `scheduled` campaigns and a new send
+  answers 409, so nothing resumes it. The unsent deliveries stay `pending`.
+- No route edits, cancels or deletes a campaign (the `canceled` status exists, nothing sets it), and
+  none creates a newsletter, a segment or a member: those are rows you add yourself.
+- No import or export of members. Every address comes in through the public double opt-in sign-up.
+- Bounces and complaints are read only from Mailgun, Resend, SES and Postmark webhooks. Postal has a
+  transport but no feedback adapter, so bounces from a Postal server are never seen.
+- A campaign is one subject and one HTML body, so one language per campaign. The confirmation and
+  welcome e-mails ship in English and Spanish only.
+
 ## HTTP API
 
 Public routes (no session; the token or the provider signature authenticates):

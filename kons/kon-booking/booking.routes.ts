@@ -49,6 +49,7 @@ import { z } from "@kitsuden/engine/zod";
 
 import { rlsContext, dbDe, userOf } from "./booking.context";
 import type { BookingDb } from "./booking.db";
+import { minutesOf, opensOn, outsideOpeningHours } from "./booking.hours";
 import { isStaff, registerBookingPolicy } from "./booking.policy";
 import { MANAGES_ROOMS, MANAGES_ROOMS_IN_HANDLER, KON_ID, registry } from "./operations";
 import {
@@ -895,7 +896,7 @@ export function bookingOperations(ctx: KonContext): AnyOperation[] {
       id: "list-room-slots",
       summary: "Bookable time slots of a room for one day",
       description:
-        "Slots every 30 minutes within the room's opening hours (UTC; 08:00-18:00 by default) for `date` (YYYY-MM-DD, today by default), each lasting `duration` minutes (15-1440, 60 by default), marked available or not. Says nothing about who booked. Public.",
+        "Slots every 30 minutes within the room's opening hours (UTC; the whole day when the room has none) for `date` (YYYY-MM-DD, today by default), each lasting `duration` minutes (15-1440, 60 by default). Only slots create-reservation would accept are listed; each is marked unavailable when it overlaps a booking or a blackout period. A closed day has no slots. Says nothing about who booked. Public.",
       access: "public",
       unpaginated: "The slots of one room for one day: at most 48 half-hour steps.",
       input: {
@@ -942,43 +943,52 @@ export function bookingOperations(ctx: KonContext): AnyOperation[] {
       // hours are read in UTC, like all the dates the API returns.
       const requestedDate = new Date(`${date}T00:00:00.000Z`);
       const dayStart = new Date(requestedDate);
-      const dayEnd = new Date(requestedDate);
-      dayEnd.setUTCHours(23, 59, 59, 999);
-      const closing = new Date(requestedDate);
+      const dayEnd = new Date(requestedDate.getTime() + 24 * 60 * 60 * 1000);
 
-      const existingBookings = await takenSlots(db, id, dayStart, dayEnd);
+      // A day the room does not open has no slots at all.
+      if (!opensOn(room, requestedDate.getUTCDay())) {
+        return c.json({ roomId: id, date, durationMinutes: duration, slots: [] });
+      }
 
+      // The window a slot can reach: a slot starting late in the day may end the next.
+      const reach = new Date(dayEnd.getTime() + duration * 60 * 1000);
+      const existingBookings = await takenSlots(db, id, dayStart, reach);
+      // Blackouts carry no personal data (check-availability shows their dates to anyone).
+      const blackouts = await db
+        .select({ startDate: blackoutDates.startDate, endDate: blackoutDates.endDate })
+        .from(blackoutDates)
+        .where(
+          and(
+            eq(blackoutDates.roomId, id),
+            overlaps(blackoutDates.startDate, blackoutDates.endDate, dayStart, reach)
+          )
+        );
+
+      // Every 30 minutes from opening (00:00 with no hours) until closing (24:00 with no hours),
+      // keeping only the slots that create-reservation would take: the same rule, in one place.
       const slots: Array<{ start: string; end: string; available: boolean }> = [];
       const slotDuration = 30;
-      const startHour = room.availableFrom
-        ? Number.parseInt(room.availableFrom.split(":")[0], 10)
-        : 8;
-      const endHour = room.availableUntil
-        ? Number.parseInt(room.availableUntil.split(":")[0], 10)
-        : 18;
-      closing.setUTCHours(endHour, 0, 0, 0);
+      const firstMinute = room.availableFrom ? minutesOf(room.availableFrom) : 0;
+      const lastMinute = room.availableUntil ? minutesOf(room.availableUntil) : 24 * 60;
+      const clashes = (spans: Array<{ start: Date; end: Date }>, s: Date, e: Date) =>
+        spans.some((span) => s < span.end && e > span.start);
+      const busy = [
+        ...existingBookings.map((b) => ({
+          start: new Date(b.startTime),
+          end: new Date(b.endTime),
+        })),
+        ...blackouts.map((b) => ({ start: new Date(b.startDate), end: new Date(b.endDate) })),
+      ];
 
-      for (let hour = startHour; hour < endHour; hour++) {
-        for (let minute = 0; minute < 60; minute += slotDuration) {
-          const slotStart = new Date(requestedDate);
-          slotStart.setUTCHours(hour, minute, 0, 0);
-          const slotEnd = new Date(slotStart.getTime() + duration * 60 * 1000);
-
-          const hasConflict = existingBookings.some((booking) => {
-            const bs = new Date(booking.startTime);
-            const be = new Date(booking.endTime);
-            return slotStart < be && slotEnd > bs;
-          });
-
-          // It must end within THAT day's hours (instants, not `getHours()`).
-          if (slotEnd.getTime() <= closing.getTime()) {
-            slots.push({
-              start: slotStart.toISOString(),
-              end: slotEnd.toISOString(),
-              available: !hasConflict,
-            });
-          }
-        }
+      for (let minute = firstMinute; minute < lastMinute; minute += slotDuration) {
+        const slotStart = new Date(requestedDate.getTime() + minute * 60 * 1000);
+        const slotEnd = new Date(slotStart.getTime() + duration * 60 * 1000);
+        if (outsideOpeningHours(room, slotStart, slotEnd)) continue;
+        slots.push({
+          start: slotStart.toISOString(),
+          end: slotEnd.toISOString(),
+          available: !clashes(busy, slotStart, slotEnd),
+        });
       }
 
       return c.json({ roomId: id, date, durationMinutes: duration, slots });
@@ -1133,7 +1143,7 @@ export function bookingOperations(ctx: KonContext): AnyOperation[] {
       id: "create-reservation",
       summary: "Book a room",
       description:
-        "Books a room in the caller's name (the user comes from the session, the price from the room). Confirmed at once, or pending when the room requires approval. 404 if the room does not exist or is inactive; 409 if it is not available, overlaps another booking or a blackout; 422 for past times or limits of the room (duration, advance days, capacity).",
+        "Books a room in the caller's name (the user comes from the session, the price from the room). Confirmed at once, or pending when the room requires approval. 404 if the room does not exist or is inactive; 409 if it is not available, overlaps another booking or a blackout; 422 for past times or limits of the room (duration, advance days, capacity, opening days and hours in UTC).",
       access: "session",
       input: { body: CreateBooking },
       output: { status: 201, schema: Row },
@@ -1180,6 +1190,8 @@ export function bookingOperations(ctx: KonContext): AnyOperation[] {
           `Booking is only possible with ${room.advanceBookingDays} days of notice`
         );
       }
+      const closed = outsideOpeningHours(room, startTime, endTime);
+      if (closed) throw AppError.validation(closed);
       if (body.expectedAttendees && body.expectedAttendees > room.capacity) {
         throw AppError.validation(`The room holds ${room.capacity} people`);
       }

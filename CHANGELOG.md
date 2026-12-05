@@ -13,6 +13,16 @@ its maturity in the table of the [README](README.md). This file records releases
   still to do (`scripts/deps-report.mjs`) and starts CI and Security on the branch. Dependabot keeps
   the GitHub Actions.
 
+- **kon-wiki 1.4.0: typed relations between pages.** A `[[link]]` says one page mentions another; a
+  relation says how: "Margit *drops* Talisman Pouch", "Pikachu *evolves into* Raichu". An admin
+  declares each wiki's relation types with an inverse label (`PUT /wikis/:wiki/relation-types/:type`),
+  so the target page reads "*dropped by* Margit". The team sets a page's outgoing relations as a list
+  (`PUT /wikis/:wiki/pages/:slug/relations`), with the same permission as editing the page.
+  `get-page` adds `relations: { out, in }`, and `GET /wikis/:wiki/relations` lists every edge for a
+  graph, filtered by `type` or `page`. Relations live next to the content, not inside it: `[[…]]` is
+  still the only syntax in the text, so the public sites render pages exactly as before. Migration
+  0005 adds `wiki_relation_types` and `wiki_relations`; nothing existing changes.
+
 - **Security: the open findings of the 2026-11-19 audit in kon-conta, kon-crm and kon-koe.**
   - **kon-conta 1.2.1:** an `externalRef` replay of work, an expense or a client-funds payment matches only
     on its own project. The ref is unique across the ledger, and a CRM editor could read another
@@ -207,6 +217,38 @@ its maturity in the table of the [README](README.md). This file records releases
 - `pnpm sync:tallao` follows every import of a component (`$lib/motion`, `$lib/toast.svelte`,
   `$lib/components/…`, `internal/*.svelte`) and takes `"modules"` in `admin-src/tallao.json` for
   tallao's other entry points.
+
+- **Every kon README has a `## Limits` section: what the kon does not do.** Three to six plain
+  bullets per kon, each read from its code, migrations or `kon.json`: maturity and what is not
+  tested, outside services it needs, hard caps, missing features. The `kon-docs` guard requires the
+  section and fails when it has no bullet.
+
+- **kon-booking 1.2.0: a booking must fit the room's opening days and hours.** The slot list read
+  `availableDays`, `availableFrom` and `availableUntil`; creating a booking did not, so a room open
+  Monday to Friday, 08:00 to 18:00 took a booking at 03:00 on a Sunday. Now that is a 422, in UTC
+  like the slot list, and a day the room does not open lists no slots. With hours set a booking fits
+  inside one day's hours; an empty `availableDays` and null hours restrict nothing, as before.
+  The slot list now follows that same rule: a room with no hours lists the whole UTC day (it listed
+  08:00 to 18:00 and then took bookings at any hour), an opening at 08:30 starts the list at 08:30,
+  and a slot that overlaps a blackout period is marked unavailable (it showed as free and the
+  booking was refused with a 409).
+
+- **kon-dms 2.1.1: folders nest at most `maxDepth` (5) deep.** `kon.json` declared the depth and no
+  code enforced it; a sixth level is now a 422. The `retentionDays: 365` it also declared is
+  removed: nothing ever pruned the audit log, and it still keeps every entry.
+
+- **kon-games 2.2.1: deleting a game clears the cached collections.** The delete took the game's
+  collection entries with it, but the two-minute cache of the collections list kept showing it.
+
+- **Docs that said what the code does not:** kon-autobattler's description no longer promises a TFT
+  set (none ships); kon-broadcast's README lists `STARTGG_TOKEN`; kon-collection's README names its
+  real security test file.
+
+- **`pnpm api:lint` clean on Windows.** kon-chat's and kon-koe's widget descriptions no longer embed
+  a literal `<script>` tag (Spectral's `no-script-tags-in-markdown`); they say how to load the
+  script instead. The contract script writes the spec under the long form of the temp folder: given
+  an 8.3 short name (`C:/Users/LONGNA~1/…`), Spectral could not match the spec's own references and
+  reported the `Problem` schema as unused.
 
 ## 0.9.0-beta — first public release
 

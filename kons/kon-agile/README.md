@@ -107,6 +107,21 @@ intakes, agent work and cost, issues (archive, restore, delete) and history. Dai
 board belongs to a frontend or to MCP. It is written in Svelte 5 in `admin-src/` with a copy of
 the tallao components (`admin-src/tallao/`, listed in `admin-src/tallao.json`).
 
+## Limits
+
+- Maturity is `beta`. The suites cover the HTTP API, row security and the MCP operations; the
+  administration panel (`admin-src/`) has no tests.
+- It does not run agents. Work waits in the queue until an outside runner reads it; schedules fire
+  from a one-minute timer and no more often than every 15 minutes.
+- It sends no email. Notifications stay inside the kon; mail or webhooks only happen if someone sets
+  up core rules on its events, and the kon never learns an address.
+- GitHub only, and one way: it receives signed `pull_request` webhooks and writes nothing back to
+  GitHub. Connecting a repository fails without a secrets key on the server.
+- Search uses Postgres's `simple` configuration: no stemming and no language rules, so words must
+  match as written (plus a substring match on key and title).
+- No import from or export to other trackers. Cost is in USD only (`hourlyRateUsd`); a bulk change
+  takes at most 100 issues and an issue list page at most 200.
+
 ## HTTP API
 
 Every route needs a session. "Member" means any role in the project; "writer" an owner or

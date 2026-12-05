@@ -28,7 +28,7 @@ export type Declaration = Omit<KonOperation, "method" | "route" | "handle">;
  * `c.req.param("…")` is `string` — as when each route typed its own — and not
  * `string | undefined`. What is validated is in `input.params`.
  */
-export type KonPath = "/:wiki/:slug/:from/:to/:number";
+export type KonPath = "/:wiki/:slug/:from/:to/:number/:type";
 
 /** A handler of the old kind, with the validated input and the operation's context. */
 export type Handler = (
@@ -73,6 +73,13 @@ export const onThePage = {
 } as const;
 export const onTheWikis = {
   policy: { resource: "wiki-space", action: "create", inHandler: true },
+} as const;
+/** A wiki's own settings, such as its relation types: admin, like creating it. */
+export const onTheSpace = {
+  policy: { resource: "wiki-space", action: "update", inHandler: true },
+} as const;
+export const onTheSpaceDelete = {
+  policy: { resource: "wiki-space", action: "delete", inHandler: true },
 } as const;
 
 // ── Common schemas ───────────────────────────────────────────────────────────

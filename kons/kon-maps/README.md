@@ -49,6 +49,22 @@ kon-cardsim, kon-wiki, kon-autobattler), so a site asks each one for a game's th
 - **Set it:** `game` in the body of `PUT /api/maps/maps`. Left out, the game stays as it was; `null` clears it.
 - It is optional, and nothing checks that the game exists: kon-games does not have to be installed.
 
+## Limits
+
+- Beta. No route edits, moves or deletes a marker or a category, and none deletes a map; rewriting a
+  map changes its definition and leaves its markers as they were. A wrong marker is fixed by a site
+  admin through the core's `/api/items/<table>` (the admin panel's table views).
+- Importing appends. Markers have no key of their own beyond a generated id, so importing the same
+  batch twice stores every marker twice. One import takes at most 5,000 markers.
+- No drafts or private maps: there is no owner column and no row security, so a saved map is public
+  at once to anyone, signed in or not.
+- Reading a map returns all of its markers in one response, with no paging; `?cluster=` groups them
+  on the server but still reads every row.
+- The kon stores the image's URL only. It does not upload, host, tile or resize map images, and it
+  ships no viewer.
+- The tables have no foreign keys: a map row removed by hand leaves its categories and markers
+  behind.
+
 ## HTTP API
 
 | Method and path | Who | What it does |
