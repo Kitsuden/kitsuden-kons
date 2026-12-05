@@ -47,6 +47,13 @@ func (f *Forwarder) SetEvents(events []string) {
 	f.filter.Store(&m)
 }
 
+// Pending is how many events wait in the buffer.
+func (f *Forwarder) Pending() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return len(f.buf)
+}
+
 // Push is called from shard read loops. It never blocks.
 func (f *Forwarder) Push(e GatewayEventEnvelope) {
 	if !(*f.filter.Load())[e.T] {

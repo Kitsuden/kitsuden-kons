@@ -229,7 +229,11 @@ importers:
         specifier: ^4.0.18
         version: 4.1.12(@types/node@22.20.5)
 
-  kons/kon-dc: {}
+  kons/kon-dc:
+    dependencies:
+      re2js:
+        specifier: 2.10.0
+        version: 2.10.0
 
   kons/kon-directory:
     devDependencies:
@@ -1353,6 +1357,10 @@ packages:
   randexp@0.4.6:
     resolution: {integrity: sha512-80WNmd9DA0tmZrw9qQa62GPPWfuXJknrmVmLcxvq4uZBdYqb1wYoKTmnlGUchvVWe0XiLupYkBoXVOxz3C8DYQ==}
     engines: {node: '>=0.12'}
+
+  re2js@2.10.0:
+    resolution: {integrity: sha512-/P6FNnLbHjXJMRF1dPoZoVTyHvFcuVhbDpzml9DPMlbeErYlZ18GueAaG9GhYhAm/9AN7i7Y6crmDrLX0DeJ4Q==}
+    engines: {node: '>=20.0.0'}
 
   readable-stream@2.3.8:
     resolution: {integrity: sha512-8p0AUk4XODgIewSi0l8Epjs+EVnWiK7NoDIEGU0HhE7+ZyY8D1IMY7odu5lRrFXGg71L15KG8QrPmum45RTtdA==}
@@ -2739,6 +2747,8 @@ snapshots:
     dependencies:
       discontinuous-range: 1.0.0
       ret: 0.1.15
+
+  re2js@2.10.0: {}
 
   readable-stream@2.3.8:
     dependencies:

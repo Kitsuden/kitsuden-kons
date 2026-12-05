@@ -7,6 +7,7 @@
 -->
 <script lang="ts">
   import { useLabels } from "$lib/i18n";
+  import { useFieldLabel } from "$lib/internal/field";
   import { cn } from "$lib/utils";
 
   import Icon from "./icon.svelte";
@@ -45,6 +46,13 @@
     [key: string]: unknown;
   } = $props();
 
+  // Inside a Field: named by the label text alone, unless it is
+  // given a name of its own.
+  const fieldLabel = useFieldLabel();
+  const labelledby = $derived(
+    ariaLabel || rest["aria-label"] || rest["aria-labelledby"] ? (rest["aria-labelledby"] as string | undefined) : fieldLabel
+  );
+
   function clear() {
     value = "";
     oninput?.("");
@@ -66,6 +74,7 @@
     type="search"
     class={cn("ta-search-field", inputClass)}
     aria-label={ariaLabel ?? placeholder}
+    aria-labelledby={labelledby}
     autocomplete="off"
     spellcheck="false"
     oninput={() => oninput?.(value)}

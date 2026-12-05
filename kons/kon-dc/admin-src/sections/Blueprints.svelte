@@ -18,6 +18,7 @@
     ConfirmDialog,
     DataTable,
     Dialog,
+    EmptyState,
     Field,
     Input,
     SchemaForm,
@@ -35,6 +36,7 @@
   import { createLoad, message } from "../ui/load.svelte";
   import { failed, toast } from "../ui/notify";
   import { formable, fromJson, toJson } from "../ui/settings";
+  import { unsaved } from "../ui/unsaved.svelte";
 
   const api = useApi();
 
@@ -174,6 +176,8 @@
     if (!parsed.ok) installError = parsed.error;
     else void install(parsed.value);
   }
+  // Escape, the X or a click outside ask before throwing away what was typed.
+  const guard = unsaved(() => [installValue, installJson, installName], { open: () => installOpen });
 </script>
 
 {#if editorFor}
@@ -181,7 +185,7 @@
     <BlueprintEditor blueprint={editorFor.blueprint} draft={editorFor.draft ?? null} onclose={closeEditor} />
   {/key}
 {:else}
-<Panel title="Blueprints">
+<Panel title="Blueprints" description="Reusable bot designs: the modules and settings a server starts with.">
   {#snippet status()}
     <Badge>{blueprints.length}</Badge>
   {/snippet}
@@ -199,6 +203,16 @@
     onRetry={list.load}
     emptyText="No blueprints yet"
   >
+    {#snippet empty()}
+      <EmptyState
+        size="sm"
+        level={null}
+        title="No blueprints yet"
+        description="A blueprint is a bot of your own: its commands, panels and triggers. Start one, then publish it to a server."
+        actionLabel="New blueprint"
+        onAction={() => edit(null)}
+      />
+    {/snippet}
     {#snippet cell(b, col)}
       {#if col.key === "status"}
         <Badge variant={b.status === "published" ? "success" : "default"}>{b.status === "published" ? "Published" : "Draft"}</Badge>
@@ -214,7 +228,7 @@
   </DataTable>
 </Panel>
 
-<Panel title="Describe a bot">
+<Panel title="Describe a bot" description="Say what the bot should do in words; a blueprint is drafted from it.">
   <form
     class="describe"
     onsubmit={(e) => {
@@ -232,7 +246,7 @@
   </form>
 </Panel>
 
-<Panel title="Templates">
+<Panel title="Templates" description="Ready-made blueprints to start from.">
   <Loadable load={templatesLoad} empty={templates.length === 0} emptyTitle="No templates" errorTitle="The templates did not load">
     <div class="templates">
       {#each templates as t (t.id)}
@@ -267,7 +281,7 @@
 
 {/if}
 
-<Dialog bind:open={installOpen} title={installing ? `Install ${installing.name}` : "Install"} closeLabel={CLOSE} size="lg">
+<Dialog bind:open={installOpen} canClose={guard.canClose} title={installing ? `Install ${installing.name}` : "Install"} closeLabel={CLOSE} size="lg">
   <div class="dialog-stack">
   {#if installing}
     <Field label="Name">
@@ -316,7 +330,7 @@
 
   .quiet {
     margin: 0 0 0.5rem;
-    font-size: 0.8125rem;
+    font-size: var(--kon-text-sm);
     color: rgb(var(--ta-text-dim));
   }
 
@@ -357,16 +371,12 @@
 
   details summary {
     cursor: pointer;
-    font-size: 0.8125rem;
+    font-size: var(--kon-text-sm);
   }
 
   pre {
     max-height: 16rem;
     overflow: auto;
-    font-size: 0.75rem;
-  }
-
-  code {
-    font-size: 0.75rem;
+    font-size: var(--kon-text-xs);
   }
 </style>

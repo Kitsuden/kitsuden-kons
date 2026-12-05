@@ -22,6 +22,8 @@
 
 import { z } from "@kitsuden/engine/zod";
 
+import { SafePattern } from "./dc.regex";
+
 /** Version of the blueprint format. Bumped only for a change old blueprints cannot be read with. */
 export const BLUEPRINT_FORMAT = 1;
 
@@ -263,6 +265,8 @@ export const PERMISSIONS = {
   manage_messages: 1n << 13n,
   manage_nicknames: 1n << 27n,
   manage_roles: 1n << 28n,
+  /** Emojis, stickers and soundboard sounds (Discord's "Manage Expressions"). */
+  manage_expressions: 1n << 30n,
   manage_events: 1n << 33n,
   manage_threads: 1n << 34n,
   kick_members: 1n << 1n,
@@ -913,7 +917,12 @@ export type BlueprintCommand = z.infer<typeof BlueprintCommand>;
 
 // ── Triggers, modals, panels ────────────────────────────────────────────────────────────────────
 
-export const BLUEPRINT_TRIGGERS = ["member_join", "member_leave", "message", "reaction_add", "kon_event", "schedule", "item_used", "voice_join", "voice_leave", "reaction_remove"] as const;
+/**
+ * `role_add` / `role_remove` run when a member gets or loses a role, by anyone (a moderator, a
+ * role menu, another bot). They read Discord's audit log as it happens: the bot needs View Audit
+ * Log, and the worker the Guild Moderation intent.
+ */
+export const BLUEPRINT_TRIGGERS = ["member_join", "member_leave", "message", "reaction_add", "kon_event", "schedule", "item_used", "voice_join", "voice_leave", "reaction_remove", "role_add", "role_remove"] as const;
 
 export const WEEKDAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] as const;
 
@@ -948,17 +957,21 @@ export const BlueprintTrigger = z
     /** For `kon_event`: the event of another kon (`broadcast:match:updated`). */
     event: KonEventName.optional(),
     /**
-     * Plain text matching only (no regular expressions: a blueprint is data anyone may import, and a
-     * crafted pattern would hang the API). `contains`/`startsWith` need the privileged Message
-     * Content intent.
+     * `contains`/`startsWith` are plain text, case-insensitive. `regex` is an RE2 pattern (dc.regex.ts,
+     * case-insensitive, at most 200 characters): allowed although a blueprint is data anyone may
+     * import, because RE2 matches in linear time (no lookarounds, no backreferences) and a pattern
+     * that does not compile is refused when the blueprint is validated. All three need the
+     * privileged Message Content intent.
      */
     match: z
       .object({
         contains: z.string().min(1).max(100).optional(),
         startsWith: z.string().min(1).max(100).optional(),
+        regex: SafePattern.optional().describe("message: an RE2 regular expression found anywhere in the text, case-insensitive"),
         channelId: Snowflake.optional(),
         emoji: z.string().min(1).max(64).optional(),
         item: z.string().regex(/^[a-z0-9_-]{1,64}$/).optional().describe("item_used: only this item"),
+        roleId: Snowflake.optional().describe("role_add / role_remove: only this role"),
       })
       .strict()
       .optional(),
@@ -971,8 +984,9 @@ export const BlueprintTrigger = z
   .refine((t) => (t.on === "schedule") === !!t.schedule, { message: "`schedule` is required with on: schedule, and only there" })
   .refine((t) => !t.match?.emoji || t.on === "reaction_add" || t.on === "reaction_remove", { message: "`emoji` only applies to reaction_add and reaction_remove" })
   .refine((t) => !t.match?.item || t.on === "item_used", { message: "`item` only applies to item_used" })
-  .refine((t) => !(t.match?.contains || t.match?.startsWith) || t.on === "message", {
-    message: "`contains` and `startsWith` only apply to message",
+  .refine((t) => !t.match?.roleId || t.on === "role_add" || t.on === "role_remove", { message: "`roleId` only applies to role_add and role_remove" })
+  .refine((t) => !(t.match?.contains || t.match?.startsWith || t.match?.regex) || t.on === "message", {
+    message: "`contains`, `startsWith` and `regex` only apply to message",
   })
   .refine((t) => (t.on === "kon_event") === !!t.event, { message: "`event` is required with kon_event, and only there" })
   .refine((t) => !t.event?.startsWith(BLUEPRINT_EVENT_PREFIX), {
@@ -1222,6 +1236,11 @@ export const GatewayEventEnvelope = z
     shard: z.tuple([z.number().int().min(0), z.number().int().min(1)]).describe("[shard id, shard count]"),
     receivedAt: z.string().describe("RFC 3339, when the worker read it"),
     d: z.record(z.string(), z.unknown()),
+    bot: z
+      .string()
+      .regex(/^\d{15,20}$/)
+      .optional()
+      .describe("The application id of the bot whose session read it (from its READY). Absent from older workers. The kon keeps a server's events only from that server's bot: its own (branded) bot when it has one, else the installation's"),
   })
   .strict();
 export type GatewayEventEnvelope = z.output<typeof GatewayEventEnvelope>;
@@ -1243,6 +1262,57 @@ export const GatewayIngestResult = z
   .strict();
 export type GatewayIngestResult = z.output<typeof GatewayIngestResult>;
 
+/** One shard as its worker sees it now. */
+export const GatewayShardState = z
+  .object({
+    id: z.number().int().min(0),
+    status: z
+      .enum(["ready", "connecting", "blocked", "stopped"])
+      .describe("ready: connected and identified · connecting: (re)connecting · blocked: Discord refused the intents, waiting for a config change · stopped: closed for good (a bad token)"),
+    latencyMs: z.number().int().min(0).nullable().describe("Last heartbeat round trip to Discord; null before the first ACK"),
+    reconnects: z.number().int().min(0).describe("Since the worker started"),
+    guilds: z.number().int().min(0).nullable().describe("Servers in its READY; null before it"),
+    problem: z.string().max(300).nullable().describe("Why it is blocked or stopped"),
+  })
+  .strict();
+export type GatewayShardState = z.output<typeof GatewayShardState>;
+
+/** A branded bot's session (kon-dc-ee): one server, one shard, its own application and token. */
+export const GatewayBrandedSession = z
+  .object({
+    guildId: z.string().regex(/^\d{15,20}$/).describe("The one server the bot serves"),
+    applicationId: z.string().regex(/^\d{15,20}$/),
+    shard: GatewayShardState,
+    forwarded: z.number().int().min(0).describe("Events this session handed to the worker's buffer"),
+  })
+  .strict();
+export type GatewayBrandedSession = z.output<typeof GatewayBrandedSession>;
+
+/** The largest Postgres `integer`: `shard_count` and `pending` are stored in one, and a larger number was a 500. */
+const PG_INT_MAX = 2_147_483_647;
+
+/** `POST /api/dc/gateway/state`: the worker says how its connection is, every 30 s. */
+export const GatewayStateReport = z
+  .object({
+    contract: z.literal(GATEWAY_CONTRACT_VERSION),
+    workerId: z.string().min(1).max(80).describe("One per worker process (host and pid): several workers may each hold some shards"),
+    kind: z.enum(["go", "api"]).describe("go: the gateway/ worker · api: DISCORD_GATEWAY=worker inside the API image"),
+    version: z.string().max(40),
+    shardCount: z.number().int().min(1).max(PG_INT_MAX),
+    shards: z.array(GatewayShardState).max(1024),
+    forwarded: z.number().int().min(0),
+    dropped: z.number().int().min(0),
+    pending: z.number().int().min(0).max(PG_INT_MAX).describe("Events waiting in the worker's buffer"),
+    lastBatchOkAt: z.string().nullable().describe("RFC 3339, the last batch the kon accepted; null before the first"),
+    branded: z
+      .array(GatewayBrandedSession)
+      .max(1000)
+      .optional()
+      .describe("The sessions this worker holds for servers' own (branded) bots, one shard each. Absent from workers without them"),
+  })
+  .strict();
+export type GatewayStateReport = z.output<typeof GatewayStateReport>;
+
 /**
  * The gateway contract as JSON Schema (draft 2020-12), keyed by the file name it is committed under in
  * `gateway/contract/`. The input side of each schema: what goes over the wire.
@@ -1253,6 +1323,7 @@ export function gatewayContractJsonSchemas(): Record<string, unknown> {
     "gateway-config": z.toJSONSchema(GatewayConfig, opts),
     "gateway-event-batch": z.toJSONSchema(GatewayEventBatch, opts),
     "gateway-ingest-result": z.toJSONSchema(GatewayIngestResult, opts),
+    "gateway-state-report": z.toJSONSchema(GatewayStateReport, opts),
   };
 }
 

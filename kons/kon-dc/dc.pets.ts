@@ -8,6 +8,12 @@
  *                                 it, or costs coins
  *   /pet status [member]          an embed with the bars, the level and the mood
  *   /pet rename <name>            /pet release (with a confirm button)
+ *   /pet capsule                  hatches a species from the built-in capsule table (common …
+ *                                 legendary), paid with the capsule item (a catalog item of kind
+ *                                 `pet`) or coins. A member has ONE pet: with a pet already, the
+ *                                 capsule stays shut and nothing is taken
+ *   /pet prestige                 at the prestige level: back to level 1, one more star, coins once
+ *                                 and, for good, more XP per action for each star
  *
  * The three bars fall with time, computed from timestamps when the pet is read: no timers. The
  * pet's XP is the shared economy's `pet-xp` balance (levels like members' XP: `levelOf`), so the
@@ -19,7 +25,9 @@ import { z } from "@kitsuden/engine/zod";
 
 import { LocalId } from "./dc.contract";
 import { COINS, ME, PET_XP, bar, idOf, nowSec, number, plainName, readJson, withLock } from "./dc.fun";
-import { clip, customId, defineDcModule, levelOf, registerDcModule, xpFor, type DcModule, type ModuleRuntime, type Reply } from "./dc.modules";
+import { randomInt } from "node:crypto";
+
+import { RARITY_WEIGHT, clip, customId, defineDcModule, levelOf, registerDcModule, xpFor, type CatalogItem, type DcModule, type ModuleRuntime, type Reply } from "./dc.modules";
 
 const ID = "pets";
 const ACTIONS = ["feed", "play", "walk"] as const;
@@ -61,6 +69,12 @@ const PetsConfig = z
     energyPerHour: z.number().min(0).max(100).default(2).meta({ title: "Energy lost per hour" }),
     xpPerAction: z.number().int().min(0).max(10_000).default(10).meta({ title: "Pet XP per action" }),
     levelUpCoins: z.number().int().min(0).max(1_000_000).default(0).meta({ title: "Coins per new pet level" }),
+    capsuleCost: z.number().int().min(0).max(1_000_000_000).default(250).meta({ title: "Capsule price (coins)", description: "When the member has no capsule item; 0 = free, unless a capsule item is set" }),
+    capsuleItem: z.string().regex(/^[a-z0-9_-]{1,64}$/).optional().meta({ title: "Capsule item id", description: "A catalog item of kind pet, used up before coins" }),
+    prestigeLevel: z.number().int().min(1).max(100).default(10).meta({ title: "Prestige level", description: "The pet level /pet prestige needs" }),
+    prestigeCoins: z.number().int().min(0).max(1_000_000_000).default(500).meta({ title: "Coins per prestige" }),
+    prestigeXpPercent: z.number().int().min(0).max(1000).default(10).meta({ title: "Extra pet XP per star (%)", description: "For good, on every action" }),
+    maxStars: z.number().int().min(1).max(100).default(10).meta({ title: "Most prestige stars" }),
     symbol: z.string().min(1).max(64).default("🪙").meta({ title: "Coin symbol" }),
   })
   .strict();
@@ -76,7 +90,59 @@ export interface Pet {
   /** When the bars were last worked out (seconds). */
   at: number;
   last: Partial<Record<Action, number>>;
+  /** Prestige stars. */
+  stars?: number;
+  /** The rarity it hatched with, for a capsule pet. */
+  rarity?: CatalogItem["rarity"];
 }
+
+/** The dice capsules roll: `int(n)` is 0 … n-1. Tests swap `int` for a fixed sequence. */
+export const petsRandom = { int: (max: number): number => randomInt(0, Math.max(1, Math.floor(max))) };
+
+/** The species a capsule can hatch. Ids are stored on pets: never rename one. */
+export const CAPSULE_SPECIES: ReadonlyArray<{ id: string; name: string; emoji: string; rarity: CatalogItem["rarity"] }> = [
+  { id: "hamster", name: "Hamster", emoji: "🐹", rarity: "common" },
+  { id: "chick", name: "Chick", emoji: "🐤", rarity: "common" },
+  { id: "frog", name: "Frog", emoji: "🐸", rarity: "common" },
+  { id: "fox", name: "Fox", emoji: "🦊", rarity: "uncommon" },
+  { id: "owl", name: "Owl", emoji: "🦉", rarity: "uncommon" },
+  { id: "raccoon", name: "Raccoon", emoji: "🦝", rarity: "uncommon" },
+  { id: "penguin", name: "Penguin", emoji: "🐧", rarity: "rare" },
+  { id: "panda", name: "Panda", emoji: "🐼", rarity: "rare" },
+  { id: "otter", name: "Otter", emoji: "🦦", rarity: "rare" },
+  { id: "unicorn", name: "Unicorn", emoji: "🦄", rarity: "epic" },
+  { id: "tiger", name: "Tiger", emoji: "🐯", rarity: "epic" },
+  { id: "golden-dragon", name: "Golden dragon", emoji: "🐲", rarity: "legendary" },
+  { id: "phoenix", name: "Phoenix", emoji: "🔥", rarity: "legendary" },
+];
+const CAPSULE_RARITIES = ["common", "uncommon", "rare", "epic", "legendary"] as const;
+
+/** A capsule's species for two rolls: the rarity (by RARITY_WEIGHT), then one of its species. */
+export function hatch(dice: { int(max: number): number }) {
+  const weights = CAPSULE_RARITIES.map((r) => RARITY_WEIGHT[r]);
+  let roll = dice.int(weights.reduce((a, b) => a + b, 0));
+  let rarity: CatalogItem["rarity"] = "common";
+  for (let i = 0; i < weights.length; i++) {
+    if (roll < weights[i]) {
+      rarity = CAPSULE_RARITIES[i];
+      break;
+    }
+    roll -= weights[i];
+  }
+  const pool = CAPSULE_SPECIES.filter((s) => s.rarity === rarity);
+  return pool[Math.min(pool.length - 1, dice.int(pool.length))];
+}
+
+/** The server's species, or a capsule one (its name translated). */
+function speciesOf(id: string, config: Pick<PetsConfig, "species">, rt: ModuleRuntime): { name: string; emoji: string; imageUrl?: string } | null {
+  const own = config.species.find((s) => s.id === id);
+  if (own) return own;
+  const capsule = CAPSULE_SPECIES.find((s) => s.id === id);
+  return capsule ? { name: rt.t(capsule.name), emoji: capsule.emoji } : null;
+}
+
+/** XP an action gives: the setting, plus the stars' bonus. */
+export const xpPerAction = (base: number, stars: number, percent: number) => Math.round((base * (100 + Math.max(0, stars) * percent)) / 100);
 
 const clamp = (n: number) => Math.max(0, Math.min(100, n));
 
@@ -105,13 +171,14 @@ function moodOf(p: Pet, rt: ModuleRuntime): string {
 }
 
 async function statusEmbed(userId: string, p: Pet, config: PetsConfig, rt: ModuleRuntime): Promise<Reply> {
-  const species = config.species.find((s) => s.id === p.species);
+  const species = speciesOf(p.species, config, rt);
   const xp = (await rt.economy.get(userId, PET_XP)).balance;
   const level = levelOf(xp);
+  const stars = p.stars ?? 0;
   return {
     embeds: [
       {
-        title: clip(`${species?.emoji ?? "🐾"} ${p.name}`, 256),
+        title: clip(`${species?.emoji ?? "🐾"} ${p.name}${stars ? ` ${"⭐".repeat(Math.min(stars, 10))}` : ""}`, 256),
         description: rt.t("<@{who}>'s {species} · level {level}", { who: userId, species: species?.name ?? p.species, level }),
         fields: [
           { name: rt.t("Fullness"), value: bar(p.food), inline: false },
@@ -119,6 +186,8 @@ async function statusEmbed(userId: string, p: Pet, config: PetsConfig, rt: Modul
           { name: rt.t("Energy"), value: bar(p.energy), inline: false },
           { name: "XP", value: `${number(xp)} / ${number(xpFor(level + 1))}`, inline: true },
           { name: rt.t("Mood"), value: moodOf(p, rt), inline: true },
+          ...(p.rarity ? [{ name: rt.t("Rarity"), value: rt.t(p.rarity), inline: true }] : []),
+          ...(stars ? [{ name: rt.t("Prestige"), value: rt.t("⭐ {stars} · +{percent}% XP", { stars, percent: stars * config.prestigeXpPercent }), inline: true }] : []),
         ],
         ...(species?.imageUrl ? { thumbnail: { url: species.imageUrl } } : {}),
         color: 0x57f287,
@@ -163,7 +232,8 @@ async function act(action: Action, config: PetsConfig, rt: ModuleRuntime): Promi
     p.last = { ...p.last, [action]: now };
     await savePet(rt, user.id, p);
     const before = levelOf((await rt.economy.get(user.id, PET_XP)).balance);
-    const xp = config.xpPerAction ? await rt.economy.add(user.id, PET_XP, config.xpPerAction) : (await rt.economy.get(user.id, PET_XP)).balance;
+    const gain = xpPerAction(config.xpPerAction, p.stars ?? 0, config.prestigeXpPercent);
+    const xp = gain ? await rt.economy.add(user.id, PET_XP, gain) : (await rt.economy.get(user.id, PET_XP)).balance;
     const after = levelOf(xp);
     const lines = [
       action === "feed"
@@ -187,10 +257,77 @@ async function act(action: Action, config: PetsConfig, rt: ModuleRuntime): Promi
   return done ?? ME(rt.t("Busy: try again in a moment."));
 }
 
+/** Pays for a capsule: the capsule item when the member has one, else coins. Text = refused. */
+async function payForCapsule(userId: string, config: PetsConfig, rt: ModuleRuntime): Promise<{ refused: string | null; refund: () => Promise<void> }> {
+  const none = async () => undefined;
+  const item = config.capsuleItem ? await rt.catalog.get(config.capsuleItem) : null;
+  if (item?.kind === "pet" && (await rt.economy.takeItem(userId, item.item, 1, item.global)) !== null) {
+    return { refused: null, refund: async () => void (await rt.economy.addItem(userId, item.item, 1, item.global)) };
+  }
+  if (config.capsuleCost > 0) {
+    if ((await rt.economy.take(userId, COINS, config.capsuleCost)) !== null) return { refused: null, refund: async () => void (await rt.economy.add(userId, COINS, config.capsuleCost)) };
+    return { refused: rt.t("A pet capsule costs {symbol} {amount}.", { symbol: config.symbol, amount: number(config.capsuleCost) }), refund: none };
+  }
+  if (config.capsuleItem) return { refused: rt.t("You need a {item} to open a pet capsule.", { item: item?.name ?? config.capsuleItem }), refund: none };
+  return { refused: null, refund: none };
+}
+
+async function openCapsule(config: PetsConfig, rt: ModuleRuntime): Promise<Reply> {
+  const user = rt.user!;
+  const done = await withLock(rt, user.id, async (): Promise<Reply> => {
+    // One pet per member: with one already, the capsule stays shut and nothing is taken.
+    const p = await readPet(rt, user.id);
+    if (p) return ME(rt.t("You already have **{name}**: a capsule hatches only for a member with no pet. Nothing was taken.", { name: p.name }));
+    const pay = await payForCapsule(user.id, config, rt);
+    if (pay.refused) return ME(pay.refused);
+    const species = hatch(petsRandom);
+    const now = nowSec(rt);
+    const pet: Pet = { species: species.id, name: rt.t(species.name), adopted: now, food: 80, happiness: 80, energy: 80, at: now, last: {}, rarity: species.rarity };
+    try {
+      await savePet(rt, user.id, pet);
+    } catch (err) {
+      await pay.refund();
+      throw err;
+    }
+    const xp = (await rt.economy.get(user.id, PET_XP)).balance;
+    if (xp > 0) await rt.economy.add(user.id, PET_XP, -xp);
+    rt.emit("dc:pet:adopted", { guildId: rt.guildId, userId: user.id, species: species.id, rarity: species.rarity, capsule: true });
+    const hatched = rt.t("The capsule hatched a {rarity} {species}!", { rarity: rt.t(species.rarity), species: `${species.emoji} **${rt.t(species.name)}**` });
+    return { ...(await statusEmbed(user.id, pet, config, rt)), content: `🎁 ${hatched} ${rt.t("Welcome home, **{name}**!", { name: pet.name })}` };
+  });
+  return done ?? ME(rt.t("Busy: try again in a moment."));
+}
+
+async function prestige(config: PetsConfig, rt: ModuleRuntime): Promise<Reply> {
+  const user = rt.user!;
+  const done = await withLock(rt, user.id, async (): Promise<Reply> => {
+    const stored = await readPet(rt, user.id);
+    if (!stored) return ME(rt.t("You have no pet. Adopt one with /pet adopt."));
+    const stars = stored.stars ?? 0;
+    if (stars >= config.maxStars) return ME(rt.t("**{name}** has every prestige star there is.", { name: stored.name }));
+    const xp = (await rt.economy.get(user.id, PET_XP)).balance;
+    if (levelOf(xp) < config.prestigeLevel) {
+      return ME(rt.t("**{name}** needs level {level} to prestige (it is level {now}).", { name: stored.name, level: config.prestigeLevel, now: levelOf(xp) }));
+    }
+    const p: Pet = { ...decayed(stored, nowSec(rt), config), stars: stars + 1 };
+    await savePet(rt, user.id, p);
+    // Back to the start of level 1.
+    await rt.economy.add(user.id, PET_XP, xpFor(1) - xp);
+    const lines = [`🌟 ${rt.t("**{name}** earned prestige star {stars}! Back to level 1, with +{percent}% XP for good.", { name: p.name, stars: stars + 1, percent: (stars + 1) * config.prestigeXpPercent })}`];
+    if (config.prestigeCoins > 0) {
+      await rt.economy.add(user.id, COINS, config.prestigeCoins);
+      lines.push(`+${config.symbol} ${number(config.prestigeCoins)}`);
+    }
+    rt.emit("dc:pet:prestige", { guildId: rt.guildId, userId: user.id, stars: stars + 1 });
+    return { ...(await statusEmbed(user.id, p, config, rt)), content: clip(lines.join(" ")) };
+  });
+  return done ?? ME(rt.t("Busy: try again in a moment."));
+}
+
 export const petsModule = defineDcModule({
   id: ID,
   name: "Pets",
-  description: "A pet for each member (Tatsugotchi): adopt, feed, play, walk; its bars fall with time and it levels up.",
+  description: "A pet for each member (Tatsugotchi): adopt or hatch one from a capsule, feed, play, walk; its bars fall with time, it levels up and can prestige for stars.",
   config: PetsConfig,
   intents: 0,
   events: [],
@@ -215,6 +352,8 @@ export const petsModule = defineDcModule({
         { name: "status", description: "How a pet is doing", type: 1, options: [{ name: "member", description: "Someone else's", type: 6 }] },
         { name: "rename", description: "Give your pet a new name", type: 1, options: [{ name: "name", description: "The new name", type: 3, required: true, max_length: 32 }] },
         { name: "release", description: "Let your pet go", type: 1 },
+        { name: "capsule", description: "Open a pet capsule: a random species, from common to legendary", type: 1 },
+        { name: "prestige", description: "Start your pet again at level 1 for a star and a bonus", type: 1 },
       ],
     },
   ],
@@ -231,6 +370,8 @@ export const petsModule = defineDcModule({
       if (!p) return ME(who === user.id ? rt.t("You have no pet. Adopt one with /pet adopt.") : rt.t("<@{who}> has no pet.", { who }));
       return statusEmbed(who, decayed(p, nowSec(rt), config), config, rt);
     }
+    if (sub === "capsule") return openCapsule(config, rt);
+    if (sub === "prestige") return prestige(config, rt);
     if (sub === "release") {
       const p = await readPet(rt, user.id);
       if (!p) return ME(rt.t("You have no pet. Adopt one with /pet adopt."));

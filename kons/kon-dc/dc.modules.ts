@@ -57,10 +57,12 @@ import {
   type ScopeList,
 } from "./dc.contract";
 import { KonCallError, type KitsudenClient } from "./dc.kitsuden";
-import type { CardKit } from "./dc.cards";
+import { cardStyleOf, cardStyleSettings, cardThemeOf, type CardImageRefusal, type CardKit, type CardStyleInput } from "./dc.cards";
 import type { Lang, Vars } from "./dc.i18n";
 import type { TwitchClient } from "./dc.feeds";
+import type { WebServices } from "./dc.web";
 import type { TextFetcher } from "./dc.http";
+import { safeTest } from "./dc.regex";
 import {
   DiscordApiError,
   type DiscordFile,
@@ -91,6 +93,12 @@ export interface ModuleKv {
   get(key: string): Promise<unknown>;
   set(key: string, value: string | number | boolean): Promise<void>;
   incr(key: string, by: number): Promise<number>;
+  /**
+   * Compare-and-set: writes `next` only if the key still holds `expected` (undefined = not set at
+   * all) and says whether it did. A cooldown or a once-a-day reward claims its slot with it, so two
+   * requests racing for the same slot cannot both win. Optional: a host's own store may lack it.
+   */
+  swap?(key: string, expected: unknown, next: string | number | boolean): Promise<boolean>;
 }
 
 /** The live panels of THIS module in THIS server. */
@@ -248,6 +256,8 @@ export interface ModuleRuntime {
   fetchText: TextFetcher;
   /** Who is live on Twitch; null when the API has no Twitch app keys. */
   twitch: TwitchClient | null;
+  /** Kick, the feed bridge, web search and YouTube: each null until the operator sets its keys (dc.web.ts). */
+  web: WebServices;
   /** Tells every module of this server that a member used an item (blueprint `item_used` triggers). */
   itemUsed(item: string, userId: string): Promise<void>;
   /** The language the bot answers in: the member's in interactions, the server's otherwise. */
@@ -258,8 +268,29 @@ export interface ModuleRuntime {
   now(): Date;
   /** Emits on the core's bus (after the request commits). */
   emit(event: string, data: unknown): void;
+  /**
+   * What the owner sees in Watchtower (dc.health.ts): `report` a problem with its source (a feed, a
+   * channel) and the error, `clear` it when the same source works again, `outcome` for the health %.
+   */
+  problems: ModuleProblems;
   agents: KonContext["agents"];
   logger: KonContext["logger"];
+}
+
+export interface ModuleProblems {
+  report(p: {
+    area: "connection" | "commands" | "events" | "permissions" | "feeds" | "schedule" | "ai" | "sync" | "panels" | "modules";
+    /** What failed, stable across runs: `feed:<id>`, `channel:<id>`, `command:/rank`. */
+    source: string;
+    error?: unknown;
+    /** A cause code; without it, read from the error (missing-permissions, unknown-channel…). */
+    cause?: string;
+    message?: string;
+    hint?: string;
+    detail?: Record<string, unknown>;
+  }): void;
+  clear(area: string, source: string): void;
+  outcome(area: string, ok: boolean): void;
 }
 
 export type Scalar = string | number | boolean;
@@ -349,7 +380,24 @@ export interface DcEvent {
   /** MESSAGE_CREATE: ids of the members the message pings (Discord sends them without Message Content). */
   mentions?: string[];
   /** GUILD_AUDIT_LOG_ENTRY_CREATE: what a moderator, a bot or an integration did (the user is who did it). */
-  audit?: { action: number; targetId: string | null };
+  audit?: {
+    action: number;
+    targetId: string | null;
+    roles?: { added: string[]; removed: string[] };
+    /** What changed, as Discord lists it: a key with its old and new value (text, numbers, ids; at most 20). */
+    changes?: Array<{ key: string; old: unknown; new: unknown }>;
+    /** Extra facts some actions carry: how many messages a bulk delete took, in which channel. */
+    options?: { count?: number; channelId?: string | null };
+    reason?: string | null;
+  };
+  /** MESSAGE_CREATE / MESSAGE_UPDATE: the files on the message (names and types, never their bytes). */
+  attachments?: Array<{ name: string; contentType: string | null }>;
+  /** MESSAGE_CREATE: stickers on the message. */
+  stickers?: number;
+  /** GUILD_MEMBER_ADD / GUILD_MEMBER_UPDATE: the member's nickname and since when they boost (ISO). */
+  member?: { nick: string | null; premiumSince: string | null; pending?: boolean };
+  /** GUILD_UPDATE: the server's name, its vanity code and boost tier as Discord sends them now. */
+  guild?: { name: string | null; vanityCode: string | null; boostTier: number };
   /** GUILD_MEMBER_ADD: the account's age and flags, for join gates. */
   account?: { createdAt: number; hasAvatar: boolean; bot: boolean; verifiedBot: boolean; username: string };
   /** VOICE_STATE_UPDATE: the channel left (null: was not in voice), the one joined (null: left voice). */
@@ -950,7 +998,7 @@ export const messageOf = (err: unknown) => (err instanceof Error ? err.message :
 export class StepError extends Error {}
 
 /** Seconds since the last time `key` was stamped, and stamps it when `cooldown` has passed. */
-async function cooledDown(kv: ModuleKv, key: string, cooldownSeconds: number, now = Date.now()): Promise<boolean> {
+export async function cooledDown(kv: ModuleKv, key: string, cooldownSeconds: number, now = Date.now()): Promise<boolean> {
   if (cooldownSeconds <= 0) return true;
   const secs = Math.floor(now / 1000);
   const last = Number((await kv.get(key)) ?? 0);
@@ -1595,15 +1643,22 @@ export function blueprintIntents(definition: BlueprintDefinition): number {
     if (t.on === "member_join" || t.on === "member_leave") intents |= INTENTS.GUILD_MEMBERS;
     if (t.on === "message") {
       intents |= INTENTS.GUILD_MESSAGES;
-      if (t.match?.contains || t.match?.startsWith) intents |= INTENTS.MESSAGE_CONTENT;
+      if (t.match?.contains || t.match?.startsWith || t.match?.regex) intents |= INTENTS.MESSAGE_CONTENT;
     }
     if (t.on === "reaction_add" || t.on === "reaction_remove") intents |= INTENTS.GUILD_MESSAGE_REACTIONS;
     if (t.on === "voice_join" || t.on === "voice_leave") intents |= INTENTS.GUILD_VOICE_STATES;
+    // Role changes arrive as audit log entries, which come with Guild Moderation.
+    if (t.on === "role_add" || t.on === "role_remove") intents |= INTENTS.GUILD_MODERATION;
   }
   return intents;
 }
 
+/** See `onRoleChange` in `blueprintModule`. */
+const ROLE_RUNS_PER_MINUTE = 10;
+
 const TRIGGER_EVENT: Record<string, GatewayEventName> = {
+  role_add: "GUILD_AUDIT_LOG_ENTRY_CREATE",
+  role_remove: "GUILD_AUDIT_LOG_ENTRY_CREATE",
   member_join: "GUILD_MEMBER_ADD",
   member_leave: "GUILD_MEMBER_REMOVE",
   message: "MESSAGE_CREATE",
@@ -1760,6 +1815,38 @@ export function blueprintModule(row: { id: string; name: string; description: st
     };
   };
 
+  /**
+   * A member got or lost roles (an audit log entry: whoever did it, the bot included). Steps run as
+   * the member whose roles changed; `{{role}}` is the role and `{{by}}` who changed it. A member's
+   * role triggers run at most ROLE_RUNS_PER_MINUTE times a minute, so two triggers that give each
+   * other's roles cannot loop for ever.
+   */
+  async function onRoleChange(event: DcEvent, rt: ModuleRuntime) {
+    const target = event.audit?.targetId;
+    const roles = event.audit?.roles;
+    if (!target || !roles) return;
+    const member = { id: target, name: target };
+    for (const trigger of def.triggers) {
+      if (trigger.on !== "role_add" && trigger.on !== "role_remove") continue;
+      for (const role of trigger.on === "role_add" ? roles.added : roles.removed) {
+        if (trigger.match?.roleId && trigger.match.roleId !== role) continue;
+        const minute = Math.floor(rt.now().getTime() / 60_000);
+        const raw = String((await rt.kv.get(`roleruns:${target}`)) ?? "");
+        const [at, n] = raw.split("|").map(Number);
+        const runs = at === minute ? (n ?? 0) + 1 : 1;
+        if (runs > ROLE_RUNS_PER_MINUTE) {
+          rt.logger.warn("Blueprint role trigger skipped: too many role changes for one member in a minute", { blueprint: moduleId });
+          return;
+        }
+        await rt.kv.set(`roleruns:${target}`, `${minute}|${runs}`);
+        const who = { ...rt, user: member };
+        const scope = { ...baseVars(who), role, by: event.user?.id ?? "" };
+        if (!holds(trigger.where, await withKv(trigger.where, scope, rt.kv))) continue;
+        await runSteps(trigger.steps, who, scope, sc);
+      }
+    }
+  }
+
   const konTriggers = def.triggers.filter((t) => t.on === "kon_event");
   const refreshOn: Record<string, string[]> = {};
   for (const p of def.panels) if (p.refreshOn?.length) refreshOn[p.id] = p.refreshOn;
@@ -1845,6 +1932,7 @@ export function blueprintModule(row: { id: string; name: string; description: st
     },
 
     async onEvent(event, _config, rt) {
+      if (event.type === "GUILD_AUDIT_LOG_ENTRY_CREATE") return onRoleChange(event, rt);
       if (event.isBot) return;
       for (const trigger of def.triggers) {
         if (TRIGGER_EVENT[trigger.on] !== event.type) continue;
@@ -1854,6 +1942,8 @@ export function blueprintModule(row: { id: string; name: string; description: st
         const content = (event.content ?? "").toLowerCase();
         if (m?.contains && !content.includes(m.contains.toLowerCase())) continue;
         if (m?.startsWith && !content.startsWith(m.startsWith.toLowerCase())) continue;
+        // RE2 (dc.regex.ts): linear time, checked when the blueprint was saved.
+        if (m?.regex && !safeTest(m.regex, event.content ?? "")) continue;
         if (trigger.on === "voice_join" || trigger.on === "voice_leave") {
           const v = event.voice;
           if (!v) continue;
@@ -1928,14 +2018,16 @@ export async function askAgent(
   agentId: string,
   message: string,
   purpose: AiPurpose = "ask",
-  moduleId?: string
+  moduleId?: string,
+  /** What the model is told before the message. Default: a plain answer inside a Discord server. */
+  context = "You are answering inside a Discord server. Answer in under 1800 characters, in plain text."
 ): Promise<string> {
   try {
     // An extension may answer with a server's own key or credits, or refuse; else the core's agents.
     const answer = await runAi(
       { guildId: rt.guildId ?? null, userId: rt.user?.id ?? null, purpose, moduleId, agentId },
       rt.agents as AiRunner | null | undefined,
-      { message, allowedTools: [], context: "You are answering inside a Discord server. Answer in under 1800 characters, in plain text." }
+      { message, allowedTools: [], context }
     );
     if ("refused" in answer) return answer.refused;
     return clip(answer.text || "…", 1900);
@@ -1947,10 +2039,13 @@ export async function askAgent(
 
 // ── Built-in modules ────────────────────────────────────────────────────────────────────────────
 
+/** A welcome card colour. */
+const WelcomeHex = z.string().regex(/^#[0-9a-fA-F]{6}$/, "A colour as #rrggbb");
+
 export const welcomeModule = defineDcModule({
   id: "welcome",
   name: "Welcome",
-  description: "Greets who joins (in a channel and, if you like, by DM) and says goodbye to who leaves.",
+  description: "Greets who joins (in a channel and, if you like, by DM and with an image card) and says goodbye to who leaves.",
   config: z
     .object({
       channelId: Snowflake.meta({ title: "Channel id", description: "Where the welcome message goes" }),
@@ -1963,10 +2058,65 @@ export const welcomeModule = defineDcModule({
       dmMessage: z.string().min(1).max(2000).optional().meta({ title: "DM to the newcomer", description: "Rules, links, a first step; empty = none" }),
       leaveChannelId: Snowflake.optional().meta({ title: "Goodbye channel id", description: "Empty = no goodbye message" }),
       leaveMessage: z.string().min(1).max(2000).default("{{user.name}} left the server.").meta({ title: "Goodbye message" }),
+      card: z
+        .boolean()
+        .default(false)
+        .meta({ title: "Image card", description: "Attach a card with the member's avatar, name and member number (text only when the bot draws no images)" }),
+      // The card's look: all optional, so a server that sets none gets the card it always had.
+      cardTitle: z
+        .string()
+        .min(1)
+        .max(60)
+        .optional()
+        .meta({ title: "Card title", description: "{user}, {server} and {count} are filled in; empty = Welcome to the server!" }),
+      cardSubtitle: z
+        .string()
+        .min(1)
+        .max(60)
+        .optional()
+        .meta({ title: "Card subtitle", description: "{user}, {server} and {count} are filled in; empty = the member number" }),
+      cardAccent: WelcomeHex.optional().meta({ title: "Card accent colour", description: "#rrggbb" }),
+      cardBackground: WelcomeHex.optional().meta({ title: "Card background colour", description: "#rrggbb" }),
+      ...cardStyleSettings,
+      cardImage: z
+        .boolean()
+        .optional()
+        .meta({ title: "Card picture from /welcome-image", description: "Plus and Pro: the picture the staff upload with /welcome-image, over the gallery or the colour" }),
     })
     .strict(),
   intents: INTENTS.GUILD_MEMBERS,
   events: ["GUILD_MEMBER_ADD", "GUILD_MEMBER_REMOVE"],
+  // `/welcome-image` exists only while the card and its picture are on: other servers never see it.
+  commands: (config) =>
+    config.card && config.cardImage
+      ? [
+          {
+            name: "welcome-image",
+            description: "Staff: the welcome card's background picture",
+            type: 1,
+            default_member_permissions: permissionBits(["manage_guild"]),
+            options: [
+              { name: "image", description: "A PNG, JPEG or WebP picture, 1 MB at most (Plus and Pro)", type: 11 },
+              { name: "remove", description: "Remove the current picture", type: 5 },
+            ],
+          },
+        ]
+      : [],
+  plan: () => ({ reply: true, ephemeral: true }),
+  async onCommand(invocation, config, rt) {
+    if (invocation.name !== "welcome-image" || !rt.user) return null;
+    const ME = (content: string): Reply => ({ content, ephemeral: true });
+    if (!hasPermissions(rt.memberPermissions, ["manage_guild"])) return ME(rt.t("Only the staff (Manage Server) can do that."));
+    if (invocation.options.remove === true) {
+      await rt.cards.removeImage({ card: "welcome" });
+      return ME(rt.t("The welcome card's picture is removed."));
+    }
+    const url = typeof invocation.options.image === "string" ? invocation.options.image : null;
+    if (!url) return ME(rt.t("Attach a picture, or remove the current one."));
+    const saved = await rt.cards.saveImage({ card: "welcome" }, url);
+    if ("refused" in saved) return ME(cardImageRefusal(rt, saved.refused));
+    return ME(rt.t("The welcome card now uses this picture."));
+  },
   async onEvent(event, config, rt) {
     if (event.isBot) return;
     if (event.type === "GUILD_MEMBER_REMOVE") {
@@ -1974,7 +2124,9 @@ export const welcomeModule = defineDcModule({
       return;
     }
     if (event.type !== "GUILD_MEMBER_ADD") return;
-    await rt.rest.sendMessage(config.channelId, clip(render(config.message, baseVars(rt))));
+    const text = clip(render(config.message, baseVars(rt)));
+    const card = config.card && rt.user ? await welcomeCard(rt, rt.user, config) : null;
+    await rt.rest.sendMessage(config.channelId, card ? { content: text, files: [card] } : text);
     if (config.dmMessage && rt.user) {
       try {
         await rt.rest.sendMessage(await rt.rest.openDm(rt.user.id), clip(render(config.dmMessage, baseVars(rt))));
@@ -1985,18 +2137,131 @@ export const welcomeModule = defineDcModule({
   },
 });
 
+/** What a member reads when a card picture is not saved. */
+export function cardImageRefusal(rt: Pick<ModuleRuntime, "t">, refused: CardImageRefusal): string {
+  switch (refused) {
+    case "plan":
+      return rt.t("Custom background pictures need the Plus or Pro plan on this server.");
+    case "size":
+      return rt.t("That picture is over 1 MB.");
+    case "type":
+      return rt.t("That file is not a PNG, JPEG or WebP picture.");
+    case "fetch":
+      return rt.t("I could not download that picture from Discord; try again.");
+    default:
+      return rt.t("This bot cannot keep pictures right now.");
+  }
+}
+
+/** The welcome card's look, as far as `welcomeCard` reads it. */
+interface WelcomeLook {
+  cardTitle?: string;
+  cardSubtitle?: string;
+  cardAccent?: string;
+  cardBackground?: string;
+  cardText?: string;
+  cardBackdrop?: string;
+  cardOverlay?: number;
+  cardAvatar?: string;
+  cardImage?: boolean;
+}
+
+/** `{user}`, `{server}` and `{count}` filled in, by plain string replacement (never a pattern built from input). */
+function fillCardTemplate(template: string, vars: { user: string; server: string; count: string }): string {
+  return template.split("{user}").join(vars.user).split("{server}").join(vars.server).split("{count}").join(vars.count);
+}
+
+/**
+ * The welcome card: the generic stat card with the member's avatar, their name as the big value and
+ * their member number (Discord's approximate count) under it, or the server's own title and subtitle;
+ * the server's colours, gallery background or picture. Null when the bot draws no images or drawing
+ * failed: the welcome goes out as text.
+ */
+async function welcomeCard(rt: ModuleRuntime, user: DiscordUserRef, look: WelcomeLook = {}): Promise<DiscordFile | null> {
+  try {
+    const members = await rt.rest
+      .guildCounts(rt.guildId)
+      .then((c) => c.members)
+      .catch(() => 0);
+    const count = new Intl.NumberFormat("en-US").format(members);
+    const templates = [look.cardTitle, look.cardSubtitle].filter((t): t is string => !!t);
+    const server = templates.some((t) => t.includes("{server}")) ? await rt.rest.getGuild(rt.guildId).then((g) => g?.name ?? "").catch(() => "") : "";
+    const fill = (t: string) => fillCardTemplate(t, { user: user.name, server, count });
+    const style: CardStyleInput | undefined = look.cardImage ? { ...cardStyleOf(look), imageSlot: { card: "welcome" } } : cardStyleOf(look);
+    const customColours = !!(look.cardAccent || look.cardBackground || look.cardText);
+    return await rt.cards.stat(
+      {
+        title: look.cardTitle ? fill(look.cardTitle) : rt.t("Welcome to the server!"),
+        value: user.name,
+        subtitle: look.cardSubtitle ? fill(look.cardSubtitle) : members > 0 ? rt.t("Member #{n}", { n: count }) : undefined,
+        user: { id: user.id, name: user.name, avatar: user.avatar ?? null },
+        ...(customColours ? { theme: cardThemeOf(look) } : {}),
+        ...(style ? { style } : {}),
+      },
+      "welcome"
+    );
+  } catch (err) {
+    rt.logger.warn("Welcome: the card was not drawn", { message: messageOf(err) });
+    return null;
+  }
+}
+
 export const autoroleModule = defineDcModule({
   id: "autorole",
   name: "Auto role",
-  description: "Gives roles to everyone who joins. The bot's own role must be above them.",
+  description: "Gives roles to everyone who joins, now or after a delay. The bot's own role must be above them.",
   config: z
-    .object({ roleIds: z.array(Snowflake).min(1).max(5).meta({ title: "Role ids", description: "Up to 5; paste or type each id" }) })
+    .object({
+      roleIds: z.array(Snowflake).min(1).max(5).meta({ title: "Role ids", description: "Up to 5; paste or type each id" }),
+      delayMinutes: z
+        .number()
+        .int()
+        .min(0)
+        .max(10_080)
+        .default(0)
+        .meta({ title: "Delay (minutes)", description: "0 = as they join; otherwise given N minutes later, if they are still here (up to 7 days)" }),
+      waitForScreening: z
+        .boolean()
+        .default(false)
+        .meta({ title: "Wait for the server's rules screening", description: "With Membership Screening on, the roles come once the member accepts the rules" }),
+    })
     .strict(),
   intents: INTENTS.GUILD_MEMBERS,
-  events: ["GUILD_MEMBER_ADD"],
+  // GUILD_MEMBER_UPDATE only matters with `waitForScreening`: the update that clears `pending`.
+  events: ["GUILD_MEMBER_ADD", "GUILD_MEMBER_UPDATE"],
   async onEvent(event, config, rt) {
-    if (event.type !== "GUILD_MEMBER_ADD" || !rt.user || event.isBot) return;
+    if (!rt.user || event.isBot) return;
+    const key = `pending:${rt.user.id}`;
+    if (event.type === "GUILD_MEMBER_UPDATE") {
+      if (!config.waitForScreening || event.member?.pending !== false) return;
+      // Claimed once: of two updates at once, only one gives the roles.
+      const claimed = rt.kv.swap ? await rt.kv.swap(key, true, false) : (await rt.kv.get(key)) === true && (await rt.kv.set(key, false), true);
+      if (!claimed) return;
+    } else if (event.type === "GUILD_MEMBER_ADD") {
+      if (config.waitForScreening && event.member?.pending === true) {
+        await rt.kv.set(key, true);
+        return;
+      }
+    } else return;
+    if (config.delayMinutes > 0) {
+      // A schedule, not a timer: a restart forgets nothing. A rejoin moves it.
+      await rt.schedule.at(new Date(rt.now().getTime() + config.delayMinutes * 60_000), { userId: rt.user.id }, `grant-${rt.user.id}`);
+      return;
+    }
     for (const roleId of config.roleIds) await rt.rest.addRole(rt.guildId, rt.user.id, roleId);
+  },
+  async onSchedule(key, payload, config, rt) {
+    const userId = typeof payload.userId === "string" && /^\d{15,20}$/.test(payload.userId) ? payload.userId : null;
+    if (!key.startsWith("grant-") || !userId) return;
+    for (const roleId of config.roleIds) {
+      try {
+        await rt.rest.addRole(rt.guildId, userId, roleId);
+      } catch (err) {
+        // 404: the member left before the delay ran out; nothing more to give.
+        if ((err as { status?: unknown }).status === 404) return;
+        rt.logger.warn("Auto role: Discord refused a delayed role", { roleId, message: messageOf(err) });
+      }
+    }
   },
 });
 

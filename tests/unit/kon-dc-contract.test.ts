@@ -68,6 +68,9 @@ describe("kon-dc gateway contract", () => {
       ["GatewayEventBatch", batch],
       ["GatewayEventEnvelope", batch.properties?.events?.items],
       ["GatewayIngestResult", schemas["gateway-ingest-result"]],
+      ["GatewayStateReport", schemas["gateway-state-report"]],
+      ["GatewayShardState", schemas["gateway-state-report"].properties?.shards?.items],
+      ["GatewayBrandedSession", schemas["gateway-state-report"].properties?.branded?.items],
     ];
     for (const [struct, schema] of pairs) {
       expect(tags.get(struct)?.slice().sort(), `${struct} in contract.go`).toEqual(props(schema));
