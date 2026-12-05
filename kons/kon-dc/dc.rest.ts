@@ -39,6 +39,11 @@ export interface DiscordSettings {
   premiumModules?: Set<string>;
   /** Blueprints a free server can have on at once (DISCORD_FREE_BLUEPRINTS; null = no limit). */
   freeBlueprints?: number | null;
+  /**
+   * The core agent whose model writes for the builder (describe-your-bot and the server assistant)
+   * when a call names none (DISCORD_BUILDER_AGENT_ID).
+   */
+  builderAgentId?: string | null;
 }
 
 /** Without trailing slashes, and no regex (CodeQL flags `/\/+$/` on input). */
@@ -73,6 +78,7 @@ export function discordSettings(env: Record<string, string | undefined> = proces
         .map((m) => m.trim())
         .filter(Boolean)
     ),
+    builderAgentId: clean(env.DISCORD_BUILDER_AGENT_ID),
     freeBlueprints: clean(env.DISCORD_FREE_BLUEPRINTS) !== null && Number.isInteger(Number(env.DISCORD_FREE_BLUEPRINTS)) ? Number(env.DISCORD_FREE_BLUEPRINTS) : null,
   };
 }
@@ -166,6 +172,57 @@ export interface MemberInfo {
   user?: { id: string; name: string; avatar: string | null } | null;
   /** A server-specific avatar, when the member set one. */
   avatar?: string | null;
+  /** When they joined the server and since when they boost it (ISO), when Discord says. */
+  joinedAt?: string | null;
+  premiumSince?: string | null;
+}
+
+/** A Discord account (it may not be in the server). */
+export interface UserInfo {
+  id: string;
+  username: string;
+  name: string;
+  avatar: string | null;
+  banner: string | null;
+  bot: boolean;
+  /** When the account was made, ms since 1970 (from the snowflake). */
+  createdAt: number;
+}
+
+/** A server, for /serverinfo and the vanity and boost watches. */
+export interface GuildInfo {
+  id: string;
+  name: string;
+  icon: string | null;
+  ownerId: string | null;
+  createdAt: number;
+  description: string | null;
+  vanityCode: string | null;
+  boostTier: number;
+  boosts: number;
+  members: number;
+  online: number;
+  roles: number;
+  emojis: number;
+  verificationLevel: number;
+}
+
+/** One member of a page of `listMembers`. Names and dates are there when Discord sent them. */
+export interface MemberRow {
+  id: string;
+  bot: boolean;
+  roles: string[];
+  username?: string;
+  globalName?: string | null;
+  nick?: string | null;
+  /** ms since 1970. */
+  joinedAt?: number | null;
+  createdAt?: number;
+}
+
+/** When a snowflake was made: ms since 1970 (0 for anything that is not one). */
+export function snowflakeTime(id: string): number {
+  return /^\d{15,20}$/.test(id) ? Number((BigInt(id) >> 22n) + 1420070400000n) : 0;
 }
 
 /** A message as a transcript writes it. */
@@ -233,6 +290,9 @@ export interface ChannelInfo {
   parentId: string | null;
   nsfw: boolean;
   overwrites: Array<{ id: string; type: 0 | 1; allow: string; deny: string }>;
+  /** Seconds between two messages of a member (0 = off). */
+  slowmode?: number;
+  name?: string;
 }
 
 export interface DiscordRest {
@@ -256,6 +316,8 @@ export interface DiscordRest {
   pinMessage(channelId: string, messageId: string, pinned: boolean): Promise<void>;
   /** `emoji` is a unicode emoji or `name:id`. */
   react(channelId: string, messageId: string, emoji: string): Promise<void>;
+  /** Takes away someone's reaction (reaction roles in unique or limited mode). */
+  removeReaction(channelId: string, messageId: string, emoji: string, userId: string): Promise<void>;
   getMember(guildId: string, userId: string): Promise<MemberInfo>;
   /** Nickname (null resets it) and timeout (`communicationDisabledUntil`, null lifts it). */
   editMember(
@@ -266,6 +328,14 @@ export interface DiscordRest {
   ): Promise<void>;
   kick(guildId: string, userId: string, reason?: string): Promise<void>;
   ban(guildId: string, userId: string, reason?: string, deleteMessageSeconds?: number): Promise<void>;
+  /** Lifts a ban (404 when the account was not banned). */
+  unban(guildId: string, userId: string, reason?: string): Promise<void>;
+  /** A ban, or null when the account is not banned there (appeals). */
+  getBan(guildId: string, userId: string): Promise<{ reason: string | null } | null>;
+  /** Any Discord account, in the server or not (whois, hackban checks). */
+  getUser(userId: string): Promise<UserInfo>;
+  /** The server as /serverinfo shows it, with Discord's approximate counts. */
+  getGuild(guildId: string): Promise<GuildInfo>;
   createThread(channelId: string, spec: ThreadSpec): Promise<{ id: string }>;
   addThreadMember(threadId: string, userId: string): Promise<void>;
   /** Archive and lock (or reopen) a thread. */
@@ -290,12 +360,20 @@ export interface DiscordRest {
   moveMember(guildId: string, userId: string, channelId: string | null): Promise<void>;
   /** Allows or denies permissions for a role (type 0) or a member (type 1) in a channel. */
   setChannelPermission(channelId: string, targetId: string, type: 0 | 1, allow: string, deny: string): Promise<void>;
+  /** Removes a role's or member's overwrite from a channel (a 404 is ignored: nothing to remove). */
+  deleteChannelPermission(channelId: string, targetId: string): Promise<void>;
   /** The server's roles (the @everyone role's id is the server's id). */
   listRoles(guildId: string): Promise<Array<{ id: string; name: string; permissions: string; position: number; managed: boolean; color?: number; hoist?: boolean; mentionable?: boolean }>>;
   /** Every channel of a server, with its permission overwrites (backups). */
   listChannels(guildId: string): Promise<Array<{ id: string; name: string; type: number; parentId: string | null; position: number; overwrites: Array<{ id: string; type: 0 | 1; allow: string; deny: string }> }>>;
   createRole(guildId: string, spec: { name: string; permissions: string; color?: number; hoist?: boolean; mentionable?: boolean }, reason?: string): Promise<{ id: string }>;
   editRole(guildId: string, roleId: string, changes: { permissions?: string }, reason?: string): Promise<void>;
+  /**
+   * Discord's incident actions (Modify Guild Incident Actions): pauses invites and/or DMs until a
+   * time (ISO 8601, at most 24 h ahead), or lifts the pause with null. A field left undefined is not
+   * sent. Needs Manage Server.
+   */
+  setIncidentActions(guildId: string, actions: IncidentActions, reason?: string): Promise<void>;
   /** The server's owner (never acted on by anti-nuke). */
   getGuildOwner(guildId: string): Promise<string | null>;
   /** A webhook in a channel (the bot owns it); its token posts as any name and avatar. */
@@ -312,6 +390,29 @@ export interface DiscordRest {
   createAutoModRule(guildId: string, rule: Record<string, unknown>): Promise<void>;
   editAutoModRule(guildId: string, ruleId: string, rule: Record<string, unknown>): Promise<void>;
   deleteAutoModRule(guildId: string, ruleId: string): Promise<void>;
+  /** Approximate members and members online (Discord's own counts), and boosts. */
+  guildCounts(guildId: string): Promise<{ members: number; online: number; boosts: number }>;
+  /** One page of members (up to 1000, after a user id); needs the Server Members intent. */
+  listMembers(guildId: string, after?: string, limit?: number): Promise<MemberRow[]>;
+  listEmojis(guildId: string): Promise<GuildEmoji[]>;
+  /** `image` is a data URI (png, jpeg, gif or webp; 256 KB at most). Needs Manage Expressions. */
+  createEmoji(guildId: string, name: string, image: string, reason?: string): Promise<GuildEmoji>;
+  deleteEmoji(guildId: string, emojiId: string, reason?: string): Promise<void>;
+}
+
+/** What `setIncidentActions` changes: an ISO 8601 time pauses until then, null lifts the pause, undefined leaves it out. */
+export interface IncidentActions {
+  invitesDisabledUntil?: string | null;
+  dmsDisabledUntil?: string | null;
+}
+
+/** A server's custom emoji. */
+export interface GuildEmoji {
+  id: string;
+  name: string;
+  animated: boolean;
+  /** False when the server lost the boosts it needs. */
+  available: boolean;
 }
 
 /** One option of an application command, as Discord takes it (subcommands are options of type 1). */
@@ -454,7 +555,9 @@ export function createDiscordRest(
     if (typeof encoded === "string") headers["content-type"] = "application/json";
 
     const key = rateKey(method, route);
-    const shown = `${method} ${route.replace(/\d{15,20}/g, ":id")}`;
+    // What errors and logs show: ids are masked, and so are the webhook and interaction tokens in the
+    // path (a token IS the credential: whoever reads it can post as that webhook).
+    const shown = `${method} ${route.replace(/\/(webhooks|interactions)\/(\d{15,20})\/[^/?]+/g, "/$1/:id/:token").replace(/\d{15,20}/g, ":id")}`;
     for (let attempt = 0; attempt < 4; attempt++) {
       // Wait for the route's bucket (and the global limit) instead of being refused.
       await limiter.before(key, auth);
@@ -528,17 +631,24 @@ export function createDiscordRest(
     async react(channelId, messageId, emoji) {
       await call("PUT", `/channels/${channelId}/messages/${messageId}/reactions/${encodeURIComponent(emoji)}/@me`);
     },
+    async removeReaction(channelId, messageId, emoji, userId) {
+      await call("DELETE", `/channels/${channelId}/messages/${messageId}/reactions/${encodeURIComponent(emoji)}/${userId}`);
+    },
     async getMember(guildId, userId) {
       const m = (await call("GET", `/guilds/${guildId}/members/${userId}`)) as {
         roles?: string[];
         nick?: string | null;
         avatar?: string | null;
+        joined_at?: string | null;
+        premium_since?: string | null;
         user?: { id: string; username?: string; global_name?: string | null; avatar?: string | null };
       };
       return {
         roles: m.roles ?? [],
         nick: m.nick ?? null,
         avatar: m.avatar ?? null,
+        joinedAt: m.joined_at ?? null,
+        premiumSince: m.premium_since ?? null,
         user: m.user ? { id: m.user.id, name: m.nick || m.user.global_name || m.user.username || m.user.id, avatar: m.user.avatar ?? null } : null,
       };
     },
@@ -553,6 +663,63 @@ export function createDiscordRest(
     },
     async ban(guildId, userId, reason, deleteMessageSeconds) {
       await call("PUT", `/guilds/${guildId}/bans/${userId}`, { delete_message_seconds: deleteMessageSeconds ?? 0 }, true, reason);
+    },
+    async unban(guildId, userId, reason) {
+      await call("DELETE", `/guilds/${guildId}/bans/${userId}`, undefined, true, reason);
+    },
+    async getBan(guildId, userId) {
+      try {
+        const ban = (await call("GET", `/guilds/${guildId}/bans/${userId}`)) as { reason?: string | null } | null;
+        return { reason: ban?.reason ?? null };
+      } catch (err) {
+        if (err instanceof DiscordApiError && err.status === 404) return null;
+        throw err;
+      }
+    },
+    async getUser(userId) {
+      const u = (await call("GET", `/users/${userId}`)) as { id: string; username?: string; global_name?: string | null; avatar?: string | null; banner?: string | null; bot?: boolean };
+      return {
+        id: u.id,
+        username: u.username ?? u.id,
+        name: u.global_name || u.username || u.id,
+        avatar: u.avatar ?? null,
+        banner: u.banner ?? null,
+        bot: !!u.bot,
+        createdAt: snowflakeTime(u.id),
+      };
+    },
+    async getGuild(guildId) {
+      const g = (await call("GET", `/guilds/${guildId}?with_counts=true`)) as {
+        id: string;
+        name?: string;
+        icon?: string | null;
+        owner_id?: string;
+        description?: string | null;
+        vanity_url_code?: string | null;
+        premium_tier?: number;
+        premium_subscription_count?: number;
+        approximate_member_count?: number;
+        approximate_presence_count?: number;
+        roles?: unknown[];
+        emojis?: unknown[];
+        verification_level?: number;
+      };
+      return {
+        id: g.id,
+        name: g.name ?? g.id,
+        icon: g.icon ?? null,
+        ownerId: g.owner_id ?? null,
+        createdAt: snowflakeTime(g.id),
+        description: g.description ?? null,
+        vanityCode: g.vanity_url_code ?? null,
+        boostTier: Number(g.premium_tier ?? 0),
+        boosts: Number(g.premium_subscription_count ?? 0),
+        members: Number(g.approximate_member_count ?? 0),
+        online: Number(g.approximate_presence_count ?? 0),
+        roles: g.roles?.length ?? 0,
+        emojis: g.emojis?.length ?? 0,
+        verificationLevel: Number(g.verification_level ?? 0),
+      };
     },
     async createThread(channelId, spec) {
       const body: Record<string, unknown> = { name: spec.name.slice(0, 100) };
@@ -638,6 +805,13 @@ export function createDiscordRest(
     async setChannelPermission(channelId, targetId, type, allow, deny) {
       await call("PUT", `/channels/${channelId}/permissions/${targetId}`, { type, allow, deny });
     },
+    async deleteChannelPermission(channelId, targetId) {
+      try {
+        await call("DELETE", `/channels/${channelId}/permissions/${targetId}`);
+      } catch (err) {
+        if (!(err instanceof DiscordApiError && err.status === 404)) throw err;
+      }
+    },
     async listRoles(guildId) {
       return (await call("GET", `/guilds/${guildId}/roles`)) as Array<{ id: string; name: string; permissions: string; position: number; managed: boolean; color?: number; hoist?: boolean; mentionable?: boolean }>;
     },
@@ -664,6 +838,12 @@ export function createDiscordRest(
     },
     async editRole(guildId, roleId, changes, reason) {
       await call("PATCH", `/guilds/${guildId}/roles/${roleId}`, changes, true, reason);
+    },
+    async setIncidentActions(guildId, actions, reason) {
+      const body: Record<string, string | null> = {};
+      if (actions.invitesDisabledUntil !== undefined) body.invites_disabled_until = actions.invitesDisabledUntil;
+      if (actions.dmsDisabledUntil !== undefined) body.dms_disabled_until = actions.dmsDisabledUntil;
+      await call("PUT", `/guilds/${guildId}/incident-actions`, body, true, reason);
     },
     async getGuildOwner(guildId) {
       const g = (await call("GET", `/guilds/${guildId}`)) as { owner_id?: string };
@@ -726,6 +906,8 @@ export function createDiscordRest(
         guild_id?: string;
         parent_id?: string | null;
         nsfw?: boolean;
+        name?: string;
+        rate_limit_per_user?: number;
         permission_overwrites?: Array<{ id: string; type: number; allow?: string; deny?: string }>;
       };
       return {
@@ -734,6 +916,8 @@ export function createDiscordRest(
         guildId: c.guild_id ?? null,
         parentId: c.parent_id ?? null,
         nsfw: c.nsfw === true,
+        slowmode: Number(c.rate_limit_per_user ?? 0) || 0,
+        ...(c.name !== undefined ? { name: c.name } : {}),
         overwrites: (c.permission_overwrites ?? []).map((o) => ({ id: o.id, type: o.type === 1 ? 1 : 0, allow: o.allow ?? "0", deny: o.deny ?? "0" })),
       };
     },
@@ -753,6 +937,42 @@ export function createDiscordRest(
     },
     async deleteAutoModRule(guildId, ruleId) {
       await call("DELETE", `/guilds/${guildId}/auto-moderation/rules/${ruleId}`);
+    },
+    async guildCounts(guildId) {
+      const g = (await call("GET", `/guilds/${guildId}?with_counts=true`)) as { approximate_member_count?: number; approximate_presence_count?: number; premium_subscription_count?: number };
+      return { members: g.approximate_member_count ?? 0, online: g.approximate_presence_count ?? 0, boosts: g.premium_subscription_count ?? 0 };
+    },
+    async listMembers(guildId, after, limit = 1000) {
+      const q = `limit=${Math.max(1, Math.min(1000, limit))}${after ? `&after=${after}` : ""}`;
+      const rows = (await call("GET", `/guilds/${guildId}/members?${q}`)) as Array<{
+        user?: { id: string; bot?: boolean; username?: string; global_name?: string | null };
+        roles?: string[];
+        nick?: string | null;
+        joined_at?: string | null;
+      }>;
+      return rows
+        .filter((m) => m.user)
+        .map((m) => ({
+          id: m.user!.id,
+          bot: !!m.user!.bot,
+          roles: m.roles ?? [],
+          username: m.user!.username,
+          globalName: m.user!.global_name ?? null,
+          nick: m.nick ?? null,
+          joinedAt: m.joined_at ? Date.parse(m.joined_at) || null : null,
+          createdAt: snowflakeTime(m.user!.id),
+        }));
+    },
+    async listEmojis(guildId) {
+      const rows = (await call("GET", `/guilds/${guildId}/emojis`)) as Array<{ id: string; name: string; animated?: boolean; available?: boolean }>;
+      return rows.map((e) => ({ id: e.id, name: e.name, animated: !!e.animated, available: e.available !== false }));
+    },
+    async createEmoji(guildId, name, image, reason) {
+      const e = (await call("POST", `/guilds/${guildId}/emojis`, { name, image, roles: [] }, true, reason)) as { id: string; name: string; animated?: boolean };
+      return { id: e.id, name: e.name, animated: !!e.animated, available: true };
+    },
+    async deleteEmoji(guildId, emojiId, reason) {
+      await call("DELETE", `/guilds/${guildId}/emojis/${emojiId}`, undefined, true, reason);
     },
   };
 }

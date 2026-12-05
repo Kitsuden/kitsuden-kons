@@ -3,7 +3,7 @@
   "id": "kon-dc",
   "name": "Discord",
   "description": "Discord bots built from declarative blueprints: modules you switch on per server, slash commands over HTTP and a separate Go gateway worker",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "sdk": 1,
   "maturity": "experimental",
   "category": "content",
@@ -166,6 +166,28 @@
       "filterableFields": [
         "plan"
       ]
+    },
+    {
+      "name": "dc_problems",
+      "label": "Problems (Watchtower)",
+      "icon": "Network",
+      "readonly": true,
+      "filterableFields": [
+        "area",
+        "cause"
+      ]
+    },
+    {
+      "name": "dc_health",
+      "label": "Health per hour",
+      "icon": "Network",
+      "readonly": true
+    },
+    {
+      "name": "dc_gateway_workers",
+      "label": "Gateway workers",
+      "icon": "Network",
+      "readonly": true
     }
   ],
   "admin": {
@@ -178,24 +200,6 @@
         "title": "Discord bot",
         "element": "dc-bot-admin",
         "src": "admin/bot.js"
-      },
-      {
-        "id": "grid-dc-guilds",
-        "type": "grid",
-        "title": "Servers",
-        "table": "dc_guilds"
-      },
-      {
-        "id": "grid-dc-blueprints",
-        "type": "grid",
-        "title": "Blueprints",
-        "table": "dc_blueprints"
-      },
-      {
-        "id": "grid-dc-modules",
-        "type": "grid",
-        "title": "Modules per server",
-        "table": "dc_guild_modules"
       }
     ]
   },

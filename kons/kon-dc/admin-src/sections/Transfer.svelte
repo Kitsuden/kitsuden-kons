@@ -71,14 +71,14 @@
   }
 </script>
 
-<Panel title="Export">
+<Panel title="Export" description="A file with the blueprints and items, to keep or move to another installation.">
   {#snippet actions()}
     <Button size="sm" loading={exporting} onclick={exportAll}>Download</Button>
   {/snippet}
   <p class="quiet">Every blueprint and every server's modules and settings. Tokens and keys stay in the environment.</p>
 </Panel>
 
-<Panel title="Import">
+<Panel title="Import" description="Brings in blueprints and items from an export file.">
   {#snippet actions()}
     <Button size="sm" disabled={!text.trim()} onclick={ask}>Import</Button>
   {/snippet}
@@ -112,16 +112,12 @@
 <style>
   .quiet {
     margin: 0;
-    font-size: 0.8125rem;
+    font-size: var(--kon-text-sm);
     color: rgb(var(--ta-text-dim));
   }
 
   input[type="file"] {
     font: inherit;
-    font-size: 0.8125rem;
-  }
-
-  code {
-    font-size: 0.75rem;
+    font-size: var(--kon-text-sm);
   }
 </style>

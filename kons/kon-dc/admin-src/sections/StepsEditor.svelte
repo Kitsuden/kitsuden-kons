@@ -9,6 +9,7 @@
     Badge,
     Button,
     DropdownMenu,
+    EmptyState,
     Field,
     MenuItem,
     MenuLabel,
@@ -197,7 +198,7 @@
   </div>
 
   {#if steps.length === 0}
-    <p class="quiet">No steps yet: add one.</p>
+    <EmptyState size="sm" level={null} title="No steps yet" description="Add a step with “Add a step”: they run one after another, in this order." />
   {:else}
     <SortableList ariaLabel="Steps, in the order they run" items={rows} key={(r) => r.key} label={(r) => labelOf(r.step)} onReorder={reorder}>
       {#snippet row(r, i)}
@@ -257,7 +258,7 @@
     align-items: center;
     gap: 0.375rem;
     margin: 0;
-    font-size: 0.875rem;
+    font-size: var(--kon-text-sm);
   }
 
   .block {
@@ -296,11 +297,11 @@
 
   .label {
     font-weight: 600;
-    font-size: 0.875rem;
+    font-size: var(--kon-text-sm);
   }
 
   .do {
-    font-size: 0.6875rem;
+    font-size: var(--kon-text-xs);
     color: rgb(var(--ta-text-dim));
   }
 
@@ -311,7 +312,7 @@
   .summary,
   .quiet {
     margin: 0;
-    font-size: 0.8125rem;
+    font-size: var(--kon-text-sm);
     color: rgb(var(--ta-text-dim));
     overflow-wrap: anywhere;
   }
@@ -319,7 +320,7 @@
   .problems {
     margin: 0;
     padding-left: 1rem;
-    font-size: 0.8125rem;
+    font-size: var(--kon-text-sm);
     color: rgb(var(--ta-danger));
   }
 

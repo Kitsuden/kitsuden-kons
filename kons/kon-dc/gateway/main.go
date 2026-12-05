@@ -171,7 +171,16 @@ func main() {
 	for _, s := range shards {
 		go s.Run(ctx)
 	}
-	go serveHealth(ctx, settings.HealthAddr, shards, fwd, log)
+
+	// Servers' own bots (kon-dc-ee): one session each, through the same forwarder.
+	var branded *BrandedManager
+	if settings.BrandedBots {
+		branded = NewBrandedManager(kon, settings.BrandedPath, gb.URL, fwd, log)
+		branded.Sync(ctx)
+	}
+
+	go serveHealth(ctx, settings.HealthAddr, shards, branded, fwd, log)
+	go reportState(ctx, kon, 30*time.Second, count, shards, branded, fwd, log)
 
 	// Config poller: a module switched on or off changes the intents; identify again with them.
 	revision := cfg.Revision
@@ -183,6 +192,10 @@ func main() {
 			log.Info("shutting down")
 			return
 		case <-ticker.C:
+			if branded != nil && !branded.Off() {
+				branded.Sync(ctx)
+				branded.RefreshConfigs(ctx)
+			}
 			next, err := kon.Config(ctx)
 			if err != nil {
 				log.Warn("could not refresh the gateway config", "err", err)

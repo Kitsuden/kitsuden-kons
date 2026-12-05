@@ -449,9 +449,9 @@
     border: 1px solid rgb(var(--ta-border));
     border-radius: var(--ta-radius-lg);
   }
-  .ta-schema-group legend { padding: 0 0.25rem; font-size: 0.8125rem; font-weight: 600; }
-  .ta-schema-help { margin: 0; font-size: 0.75rem; color: rgb(var(--ta-text-dim)); }
-  .ta-schema-error { font-size: 0.75rem; color: rgb(var(--ta-danger)); }
+  .ta-schema-group legend { padding: 0 0.25rem; font-size: 0.8125rem; font-weight: var(--ta-weight-strong, 600); }
+  .ta-schema-help { margin: 0; font-size: var(--ta-text-xs, 0.75rem); color: rgb(var(--ta-text-dim)); }
+  .ta-schema-error { font-size: var(--ta-text-xs, 0.75rem); color: rgb(var(--ta-danger)); }
   .ta-schema-actions { display: flex; justify-content: flex-end; }
   .ta-schema-item { padding-top: 0.5rem; }
   .ta-schema-item legend { font-weight: 500; color: rgb(var(--ta-text-dim)); }
