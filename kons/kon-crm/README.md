@@ -287,6 +287,11 @@ the page.
 | `GET /api/crm/contacts/:id/portal-preview` | edit | What a contact's portal shows, without a link |
 | `GET /api/crm/inbound-emails` | configure | Emails posted to the CRM and why any was turned away; `limit` (1-500, default 100), `offset`, `hasMore` |
 | `GET /api/crm/agent-guide` | view | `AGENT_GUIDE.md` plus this installation's entities, fields, kinds, the caller's access and the tool groups |
+| `GET /api/crm/agent-presets` | view | Ready-made agents (deal brief, after-meeting, steward) as recipes a person creates in Agents |
+| `GET /api/crm/deals/:id/brief` | view | Everything to prepare a meeting: stage and next stage's requirements, people, recent activities, open tasks, suggestions, documents, `attention` codes |
+| `POST /api/crm/deals/:id/updates` | edit, sensitive | One bundle after a meeting: note, next task, stage move, observations; all checked first, written together |
+| `GET /api/crm/stale-deals` | view | Open deals idle for `days` or over their stage's estimate |
+| `POST /api/crm/rechecks` | edit | A task for the caller and, at its date, the event `crm:recheck:due` |
 
 ### Inbox (each person's own; no CRM access needed)
 
@@ -412,11 +417,19 @@ except nine kept off MCP on purpose: `grant-access`, `revoke-access`, `accept-ob
 `reject-observation`, `decide-merge-request`, `create-portal-link` (decisions for a person), and
 `submit-capture-form`, `read-client-portal`, `receive-inbound-email` (public callers). Start with `crm__get-agent-guide` ([AGENT_GUIDE.md](AGENT_GUIDE.md) is its
 text). Tool groups, asked for as `kon:crm/<group>` (`crm.agents.ts`): `assistant` (read-only),
-`sales`, `research`, `intake`, `billing`. They narrow the tool list; they grant nothing.
+`sales`, `research`, `intake`, `billing`, and one per job: `brief` (read-only), `followup` (the brief and
+`propose-deal-update`), `steward` (`list-stale-deals`, `schedule-recheck`, tasks and observations, never a
+move). They narrow the tool list; they grant nothing.
+
+Ready-made agents (`agents/*.json`, served by `list-agent-presets`): **deal brief** before a meeting,
+**after-meeting** (one bundle a person approves, `approval: propose`, its run continues when the person
+decides), and **steward** (weekday sweep, wakes on `crm:recheck:due`, its scopes deny `move-deal`). The CRM
+never creates an agent or grants a scope: a person creates it in Agents from the recipe.
 
 Writes marked sensitive (held for human approval when it is on, `202
 KITSUDEN_E_APPROVAL_REQUIRED`): `grant-access`, `update-evidence-policy`, `apply-preset`,
-`create-capture-form`, `update-capture-form`, `create-portal-link`, `update-score-model`, and
+`create-capture-form`, `update-capture-form`, `create-portal-link`, `update-score-model`,
+`propose-deal-update` (one proposal per bundle, approved whole or part by part), and
 every DELETE. Separately, `merge-contacts` from an agent always becomes a request a person decides.
 Details for agents: [AGENTS.md](AGENTS.md).
 

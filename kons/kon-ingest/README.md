@@ -163,7 +163,7 @@ The two `DELETE` operations are sensitive: with human approval on, an agent gets
 pnpm vitest run tests/unit/kon-ingest.test.ts
 ```
 
-kon-chat imports this kon's `extract.ts` to read PDF, HTML and image attachments; no test covers that
+kon-assistant (kon-chat before its 2.0) imports this kon's `extract.ts` to read PDF, HTML and image attachments; no test covers that
 import.
 
 ## License

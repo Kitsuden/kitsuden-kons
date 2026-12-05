@@ -105,7 +105,7 @@ use a kon has had, not how many features it has:
 | `kon-comments` | beta | 1.0.3 | 1 | `/api/comments` | Polymorphic comments with limited threads, one vote per user and moderation that hides without breaking the… |
 | `kon-newsletter` | beta | 1.2.1 | 1 | `/api/newsletter` | Members, double opt-in, segments and campaigns. Delivery delegated to Resend, Mailgun, Postal or any SMTP |
 | `kon-wiki` | beta | 1.4.0 | 1 | `/api/wiki` | Wikis with history, one per game (/<game>/wiki/): immutable revisions, diff, revert, [[wiki]] links with… |
-| `kon-chat` | experimental | 1.2.0 | 1 | `/api/chat` | Chatbots over the core's agents: for the team with tool groups, public on a website answering from what you… |
+| `kon-assistant` | experimental | 2.0.0 | 1 | `/api/assistant` | The conversational face of the core's agents: team assistants with tool groups, public website bots with an… |
 | `kon-dc` | experimental | 0.6.0 | 1 | `/api/dc` | Discord bots built from declarative blueprints: modules you switch on per server, slash commands over HTTP… |
 
 ### Gaming

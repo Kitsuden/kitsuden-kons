@@ -1,6 +1,6 @@
 <!--
   The channels: WhatsApp numbers, Facebook pages, Instagram accounts and web chats. Connect one (a form per
-  kind), change who answers it (a kon-chat bot, a flow, or people), check its connection with Meta, and
+  kind), change who answers it (a kon-assistant bot, a flow, or people), check its connection with Meta, and
   copy a web chat's embed code.
 -->
 <script lang="ts">
@@ -65,7 +65,7 @@
     channelId?: string | null;
   }
 
-  // What can answer in the `bot` state: kon-chat bots and koe flows, when each exists here.
+  // What can answer in the `bot` state: kon-assistant bots and koe flows, when each exists here.
   let bots = $state<Bot[] | null>(null);
   let flows = $state<Flow[] | null>(null);
   $effect(() => {
@@ -426,7 +426,7 @@
       </div>
     {/if}
 
-    <Field label="AI bot (kon-chat)">
+    <Field label="AI bot (kon-assistant)">
       {#if bots}
         <Select bind:value={form.botSlug} options={botOptions} />
       {:else}

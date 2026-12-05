@@ -21,7 +21,7 @@ export const QUEUES = {
   media: "koe-media",
   /** One bot turn (flow or AI) for one inbound message. */
   bot: "koe-bot",
-  /** Replies kon-chat sends back for channel bots. */
+  /** Replies kon-assistant sends back for channel bots. */
   botReplies: "koe-bot-replies",
   /** Notices and web push for people. */
   notify: "koe-notify",
@@ -29,8 +29,11 @@ export const QUEUES = {
   automation: "koe-automation",
 } as const;
 
-/** The queue kon-chat listens to for channel turns (see kon-chat's chat.channel.ts). */
-export const CHAT_CHANNEL_QUEUE = "chat-channel-turns";
+/**
+ * The queue kon-assistant listens to for channel turns (see kon-assistant's chat.channel.ts). Before kon-assistant
+ * 2.0 it was kon-chat's `chat-channel-turns`; kon-assistant still drains that name for one version.
+ */
+export const ASSISTANT_CHANNEL_QUEUE = "assistant:channel-turns";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the host's Drizzle instance
 export type Db = any;

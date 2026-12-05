@@ -42,7 +42,7 @@ type Observation = typeof crmObservations.$inferSelect;
 const Output = z.object({}).passthrough();
 const ParamId = z.object({ id: z.string().min(1).max(100).describe("Observation id") });
 
-const Observe = z.object({
+export const Observe = z.object({
   entityType: z.enum(["contact", "company"]),
   entityId: z.string().min(1).max(100),
   field: z
@@ -219,6 +219,18 @@ export interface ObservationOutcome {
   weight?: number;
   applyAt?: number;
   created: boolean;
+}
+
+/**
+ * What would refuse an observation, checked without writing: the record (404), the field and value (422, 403 for
+ * a custom field the caller cannot read) and the kind of evidence (422). A bundle checks all its parts first.
+ */
+export async function checkObservation(db: CrmDb, body: ObservationInput) {
+  const row = await rowOf(db, body.entityType, body.entityId);
+  await checkField(db, body.entityType, body.field, body.value);
+  const [kind] = await db.select().from(crmEvidenceKinds).where(and(eq(crmEvidenceKinds.key, body.evidence), eq(crmEvidenceKinds.active, true)));
+  if (!kind) throw AppError.validation(`Unknown kind of evidence: ${body.evidence}. See get-evidence-policy`);
+  return { row, kind };
 }
 
 /**

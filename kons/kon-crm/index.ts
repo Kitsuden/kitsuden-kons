@@ -45,6 +45,7 @@ import { CRM_ACTION_HANDLERS, syncStageRules } from "./crm.handlers";
 import { startInbox, stopInbox } from "./crm.inbox";
 import { CRM_REPORTS } from "./crm.reports";
 import { CRM_EVENTS, useCrmEvents } from "./crm.events";
+import { RECHECK_QUEUE } from "./crm.jobs";
 import { createCRMRouter, crmOperations } from "./crm.routes";
 import { KON_ID } from "./operations";
 import manifest from "./kon.json" with { type: "json" };
@@ -100,6 +101,16 @@ const hooks = {
     const { registerCrmMails } = await import("./crm.mails");
     registerCrmMails(mail);
     ctx.logger.info("[CRM] Mailables registered");
+
+    // A recheck (`schedule-recheck`) comes due: announce it, with ids only. Whoever wakes reads the task.
+    ctx.queue?.handle<{ activityId: string; entityType: string; entityId: string }>(
+      RECHECK_QUEUE,
+      async (job) => {
+        const { activityId, entityType, entityId } = job.payload;
+        ctx.events.emit("crm:recheck:due", { activityId, entityType, entityId });
+      },
+      { concurrency: 2 }
+    );
 
     try {
       const missing: string[] = [];

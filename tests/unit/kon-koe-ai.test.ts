@@ -1,16 +1,16 @@
 /**
- * kon-koe: the AI bot through kon-chat, the store context and the copilot
+ * kon-koe: the AI bot through kon-assistant, the store context and the copilot
  * ============================================================================
  *
- * koe and kon-chat on ONE database, as a host with both kons has it: koe's bench (PGlite as a non-superuser
- * with row security, the queue drained through the real handlers, Meta's Graph API recorded) plus kon-chat's
- * migrations and its `chat-channel-turns` handler on the same queue. The core's agent engine is a recorder
+ * koe and kon-assistant on ONE database, as a host with both kons has it: koe's bench (PGlite as a non-superuser
+ * with row security, the queue drained through the real handlers, Meta's Graph API recorded) plus kon-assistant's
+ * migrations and its `assistant:channel-turns` handler on the same queue. The core's agent engine is a recorder
  * that answers from a script, so what is tested is what each side asks for and does with the answer:
  *
- *   - a message in the `bot` state goes to kon-chat and its reply goes out through Graph, as `ai`;
+ *   - a message in the `bot` state goes to kon-assistant and its reply goes out through Graph, as `ai`;
  *   - `HANDOFF: <summary>` queues the conversation with the summary;
  *   - a person taking the conversation before the reply arrives turns it into a note, and nothing is sent;
- *   - failures count and hand off at the channel's limit; without kon-chat a person gets it at once;
+ *   - failures count and hand off at the channel's limit; without kon-assistant a person gets it at once;
  *   - the store context carries open payment promises and kon-ecommerce orders, and survives missing kons;
  *   - repeated jobs (at least once) neither run the model nor send twice;
  *   - the copilot drafts, summarizes and translates for koe members only.
@@ -22,7 +22,7 @@ import { resolve } from "node:path";
 import type { KonAgentRun } from "@kitsuden/shared";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { registerChatQueues } from "../../kons/kon-chat";
+import { registerAssistantQueues } from "../../kons/kon-assistant";
 
 import { APP_SECRET, koeBench, waBody, waText } from "./helpers/koe-bench";
 import { ACTORS, APP_ROLE } from "./helpers/safe-kons-bench";
@@ -40,7 +40,7 @@ const fakeAgents = {
   },
 };
 
-describe("koe's AI bot through kon-chat", () => {
+describe("koe's AI bot through kon-assistant", () => {
   let k: Awaited<ReturnType<typeof koeBench>>;
   const json = async (res: Response): Promise<any> => res.json();
   let channelId: string;
@@ -67,10 +67,10 @@ describe("koe's AI bot through kon-chat", () => {
 
   beforeAll(async () => {
     k = await koeBench({ agents: fakeAgents });
-    // kon-chat's tables on the same database, as the host's migration runner would leave them, and a minimal
+    // kon-assistant's tables on the same database, as the host's migration runner would leave them, and a minimal
     // kon-ecommerce order table (the columns the store context reads).
     await k.client.exec("RESET ROLE");
-    const chatDir = resolve(__dirname, "../../kons/kon-chat/migrations");
+    const chatDir = resolve(__dirname, "../../kons/kon-assistant/migrations");
     for (const f of readdirSync(chatDir).filter((f) => f.endsWith(".sql")).sort()) await k.client.exec(readFileSync(resolve(chatDir, f), "utf8"));
     await k.client.exec(`
       CREATE TABLE shop_orders (
@@ -81,7 +81,7 @@ describe("koe's AI bot through kon-chat", () => {
       GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO ${APP_ROLE};
       SET ROLE ${APP_ROLE};
     `);
-    registerChatQueues(k.ctx);
+    registerAssistantQueues(k.ctx);
 
     await k.rows(
       `INSERT INTO chat_bots (id, slug, name, agent_id, audience, price_in_per_million, price_out_per_million)
@@ -109,7 +109,7 @@ describe("koe's AI bot through kon-chat", () => {
     await k?.close();
   });
 
-  it("answers in the bot state: kon-chat runs the bot, the reply goes out through Graph as `ai`", async () => {
+  it("answers in the bot state: kon-assistant runs the bot, the reply goes out through Graph as `ai`", async () => {
     const conv = await inbound("51900001", "wamid.a1", "¿Hacen envíos a todo el país?", "Lucía");
     const run = runs.at(-1)!;
     expect(run).toMatchObject({ agentId: "agent-shop", message: "¿Hacen envíos a todo el país?", allowedTools: [], history: [] });
@@ -128,7 +128,7 @@ describe("koe's AI bot through kon-chat", () => {
     expect((await notesOf(conv.id)).map((n) => n.body)).toContain("Answered from: Shipping policy");
     expect(sentTexts().join(" ")).not.toContain("Shipping policy");
 
-    // kon-chat recorded the cost and kept no conversation of its own.
+    // kon-assistant recorded the cost and kept no conversation of its own.
     const [turn] = await k.rows<any>("SELECT status, tokens_in, tokens_out, cost_usd, ref_conversation_id FROM chat_channel_turns WHERE ref_conversation_id = $1", [conv.id]);
     expect(turn).toMatchObject({ status: "answered", tokens_in: 1000, tokens_out: 500, ref_conversation_id: conv.id });
     expect(Number(turn.cost_usd)).toBeCloseTo(0.014, 6);
@@ -172,12 +172,12 @@ describe("koe's AI bot through kon-chat", () => {
 
   it("a person who takes the conversation before the reply arrives gets it as a note; nothing is sent", async () => {
     expect((await k.webhook(waBody("PN1", { contacts: [{ wa_id: "51900003", profile: { name: "Beto" } }], messages: [waText("51900003", "wamid.c1", "Hola, ¿tienen talla M?")] }))).status).toBe(200);
-    // The webhook and the bot turn run; kon-chat's turn is still waiting in the queue.
+    // The webhook and the bot turn run; kon-assistant's turn is still waiting in the queue.
     expect(await k.drain(2)).toEqual([
       { queue: "koe-inbound", name: "webhook" },
       { queue: "koe-bot", name: "turn" },
     ]);
-    expect(k.jobs.map((j) => j.queue)).toContain("chat-channel-turns");
+    expect(k.jobs.map((j) => j.queue)).toContain("assistant:channel-turns");
     const conv = await conversationOf("51900003");
     const take = await k.request("member", "POST", `/conversations/${conv.id}/take`, {});
     expect(take.status, await take.clone().text()).toBe(200);
@@ -218,7 +218,7 @@ describe("koe's AI bot through kon-chat", () => {
     }
   });
 
-  it("without kon-chat installed the conversation goes to a person immediately", async () => {
+  it("without kon-assistant installed the conversation goes to a person immediately", async () => {
     const db = k.ctx.db as { tableExists: (t: string) => Promise<boolean> };
     const real = db.tableExists;
     db.tableExists = async (t: string) => t !== "chat_bots";
