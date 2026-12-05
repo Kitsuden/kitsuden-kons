@@ -33,7 +33,9 @@
   import Derived from "./sections/Derived.svelte";
   import Slots from "./sections/Slots.svelte";
   import Loadable from "./ui/Loadable.svelte";
+  import { toast } from "./ui/notify";
   import Panel from "./ui/Panel.svelte";
+  import type { Shortcut } from "./ui/keys";
   import View from "./ui/View.svelte";
 
   interface ViewContext {
@@ -67,19 +69,43 @@
   const ready = $derived(editor.data.ready && editor.editing);
   const saving = $derived(editor.busy === "draft" || editor.busy === "published");
 
+  // R would throw away what is being edited: with changes on screen it only says so.
+  function refresh() {
+    if (editor.dirty) return void toast.info("Save or discard your changes before reloading");
+    return editor.load();
+  }
+  const keys: Shortcut[] = [
+    { key: "c", label: "Check that the definition compiles", run: () => ready && void editor.validate() },
+    { key: "n", label: "New definition", run: () => ready && editor.newItem() },
+  ];
+
+  // Ctrl+S (⌘S) saves a draft, as in any editor; the browser's "save page" never makes sense here.
+  function onkeydown(e: KeyboardEvent) {
+    if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== "s" || !ready) return;
+    e.preventDefault();
+    if (editor.dirty && !saving) void editor.save("draft");
+  }
+
   function pick(slug: string) {
     if (slug) void editor.open(slug);
     else editor.newItem();
   }
 </script>
 
-<View>
-  <Panel title="Definition" description="One builder: its slots, their options and its stats.">
+<svelte:window {onkeydown} />
+
+<View loads={[editor.data]} onRefresh={refresh} shortcuts={keys}>
+  <Panel
+    title="Definition"
+    description="One builder: its slots, their options and its stats. Ctrl+S saves a draft, C checks it."
+  >
     {#snippet status()}
       {#if ready}
         <Badge variant={editor.status === "Published" ? "success" : editor.status === "Draft" ? "default" : "warning"} dot>
           {editor.status === "New" ? "Not saved yet" : editor.status}
         </Badge>
+        {#if editor.problem}<Badge variant="error">Does not compile</Badge>
+        {:else if editor.dirty}<Badge variant="warning">Unsaved changes</Badge>{/if}
       {/if}
     {/snippet}
     {#snippet actions()}

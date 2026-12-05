@@ -242,7 +242,12 @@ describe("the view and its sources", () => {
         `section «${title}»`
       ).toContain(title);
     }
-    for (const name of ["Reload", "New tier list", "Publish as page", "Fetch from catalog", "Add", "Compare", "Copy as markdown"]) {
+    // Reloading lives in the view's sync bar: "Refresh", with its R key drawn before the word.
+    expect(
+      Array.from(shadow(element).querySelectorAll("button")).some((b) => /^R?Refresh$/.test(b.textContent?.trim() ?? "")),
+      "button «Refresh»"
+    ).toBe(true);
+    for (const name of ["New tier list", "Publish as page", "Fetch from catalog", "Add", "Compare", "Copy as markdown"]) {
       expect(button(element, name), `button «${name}»`).toBeTruthy();
     }
     for (const name of ["Tier list to edit", "Catalog", "Version to compare with"]) {

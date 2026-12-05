@@ -49,8 +49,12 @@ export interface Labels {
   nextMonth: string;
   chooseFiles: string;
   dropFiles: string;
+  pasteFiles: string;
+  pastedFileName: string;
   actions: string;
   breadcrumb: string;
+  /** Name of a CategoryNav when none is given. */
+  categories: string;
   resize: string;
   navigation: string;
   collapse: string;
@@ -86,10 +90,44 @@ export interface Labels {
   planSteps: string;
   /** "Skipped" state of a step (Steps). */
   skipped: string;
+  /** "Stopped" state: the run ended on purpose at this step (FlowNode). */
+  stopped: string;
+  /** Name of ThemeToggle while the theme is dark. */
+  themeToLight: string;
+  /** Name of ThemeToggle while the theme is light. */
+  themeToDark: string;
   /** Accessible name of the suggestion group (SuggestionChips). */
   suggestions: string;
   /** Accessible name of the source list (Sources). */
   sources: string;
+  showPassword: string;
+  conversation: string;
+  jumpToLatest: string;
+  /** Close button of a document tab; `{label}` is the tab's name (DocumentTabs). */
+  closeTab: string;
+  /** The button that adds a document tab (DocumentTabs). */
+  newTab: string;
+  /** Hidden text of a tab that is working / has unsaved changes (DocumentTabs). */
+  tabBusy: string;
+  tabDirty: string;
+  /** Empty state of a line diff (CodeDiff). */
+  noDifferences: string;
+  /** Row that folds unchanged lines; `{n}` is how many (CodeDiff). */
+  unchangedLines: string;
+  /** Accessible name of a line diff, and its two sides (CodeDiff). */
+  codeDiff: string;
+  diffBefore: string;
+  diffAfter: string;
+  player: string;
+  playerRole: string;
+  play: string;
+  pause: string;
+  previousChapter: string;
+  nextChapter: string;
+  seek: string;
+  chapters: string;
+  /** "{time} of {total}". */
+  timeOf: string;
   /** Label for quota usage (UsageMeter). */
   usage: string;
   /** Accessible name of a one-time code field (InputOTP). */
@@ -135,6 +173,8 @@ export interface Labels {
   /** Column headers of the data table (ScatterChart). */
   label: string;
   group: string;
+  /** CohortGrid: heading of the column that names each cohort. */
+  cohort: string;
   /** Accessible name of the filter bar (FilterBar). */
   filters: string;
   /** Menu with the filters that are not shown yet (FilterBar). */
@@ -251,6 +291,165 @@ export interface Labels {
   value: string;
   /** Note under a flow chart: "{n}" is replaced (SankeyChart). */
   flowsNotDrawn: string;
+  /** Button that adds one more item to a list (SchemaForm arrays of objects). */
+  addItem: string;
+  /** SortableList: the handle ("{item}" is replaced), its move buttons and what is announced. */
+  moveItem: string;
+  moveUp: string;
+  moveDown: string;
+  sortInstructions: string;
+  /** "{item}", "{position}" and "{total}" are replaced. */
+  sortPicked: string;
+  sortMoved: string;
+  sortDropped: string;
+  sortCancelled: string;
+  /** Default name of a Terminal's transcript, and its Replay button. */
+  terminal: string;
+  terminalReplay: string;
+  /** Default name of an EventFeed, and what it says when it has no events. */
+  eventFeed: string;
+  noEvents: string;
+  /** The verdicts of a StatusTile, read out with its label (never by colour alone). */
+  statusOk: string;
+  statusWarn: string;
+  statusDown: string;
+  statusUnknown: string;
+  /** StatusLight's word for something on air or streaming now. */
+  statusLive: string;
+  /** Default name of a StatusBar's region. */
+  statusBar: string;
+  /** SyncStatus: when the data was last read; `{time}` is the relative time ("12 s ago"). */
+  synced: string;
+  syncing: string;
+  /** SyncStatus when the last read failed. */
+  syncFailed: string;
+  /** SyncStatus before the first read finishes. */
+  syncReady: string;
+  /** Relative times of SyncStatus: under 5 s, seconds and minutes (`{n}`). */
+  justNow: string;
+  secondsAgo: string;
+  minutesAgo: string;
+  /** SyncStatus' refresh button. */
+  refresh: string;
+  /** SyncStatus' badge for a view that drives something on air. */
+  live: string;
+  /** Accessible name of a ShortcutList. */
+  keyboardShortcuts: string;
+  /** DotGlobe: help read with a named globe, the names of its hidden lists, an arc (`{from}`, `{to}`) and the hub (`{label}`). */
+  globeKeys: string;
+  globePoints: string;
+  globeArcs: string;
+  globeArc: string;
+  globeHub: string;
+  /** ThinkingOrb: the state in words, announced with `announce`. */
+  orbIdle: string;
+  orbThinking: string;
+  orbSpeaking: string;
+  orbListening: string;
+  /** ColorPicker: the group, the 2D area and its value (`{s}`, `{v}`), the sliders, the hex field and the swatches. */
+  colorPicker: string;
+  colorArea: string;
+  colorAreaValue: string;
+  colorHue: string;
+  colorAlpha: string;
+  colorHex: string;
+  colorSwatches: string;
+  /** EmojiPicker: its name, search, tab list, the categories, the results (`{n}`) and the empty search. */
+  emojiPicker: string;
+  emojiSearch: string;
+  emojiCategories: string;
+  emojiRecent: string;
+  emojiCustom: string;
+  emojiSmileys: string;
+  emojiPeople: string;
+  emojiNature: string;
+  emojiFood: string;
+  emojiActivities: string;
+  emojiTravel: string;
+  emojiObjects: string;
+  emojiSymbols: string;
+  emojiSearchResults: string;
+  emojiResults: string;
+  emojiNone: string;
+  /** TemplateTextarea: name of the variables list, and a variable's sample (`{example}`). */
+  templateVariables: string;
+  templateExample: string;
+  /** PasswordStrength: the meter's name, its verdicts and its hints (`{n}`: the minimum length). */
+  passwordStrength: string;
+  strengthEmpty: string;
+  strengthVeryWeak: string;
+  strengthWeak: string;
+  strengthFair: string;
+  strengthGood: string;
+  strengthStrong: string;
+  passwordCommon: string;
+  passwordPersonal: string;
+  passwordTooShort: string;
+  passwordRepeats: string;
+  passwordSequence: string;
+  passwordMixCase: string;
+  passwordAddNumber: string;
+  passwordAddSymbol: string;
+  passwordLonger: string;
+  /** SwipeDeck: accessible name of the deck, the Undo button, the cards left (`{n}`), and its empty state. */
+  swipeDeck: string;
+  swipeUndo: string;
+  swipeRemaining: string;
+  swipeEmpty: string;
+  /** WheelPicker compositions: names of TimeWheel's and DateWheel's wheels and groups. */
+  wheelHours: string;
+  wheelMinutes: string;
+  wheelPeriod: string;
+  wheelAm: string;
+  wheelPm: string;
+  wheelTime: string;
+  wheelDay: string;
+  wheelMonth: string;
+  wheelYear: string;
+  wheelDate: string;
+  /** Hint read out by HoldToConfirm: the button acts only when held. */
+  holdToConfirm: string;
+  /** Default name of a SlideToConfirm, and what its slider says once it is done. */
+  slideToConfirm: string;
+  confirmed: string;
+  /** The question an InlineConfirm asks in place. */
+  areYouSure: string;
+  /** Default name of an AvatarGroup: "{total}" is replaced. */
+  avatarGroup: string;
+  /** The "+N" chip of an AvatarGroup, read out: "{n}" and "{total}" are replaced. */
+  avatarGroupMore: string;
+  /** DynamicIsland: name of its group, the queue position (`{n}`, `{total}`) and its Next button. */
+  liveActivity: string;
+  activityOf: string;
+  nextActivity: string;
+  /** Default name of a HubDiagram. */
+  connections: string;
+  /** DotMatrix scrub: a column's default name (`{n}`). */
+  dotMatrixColumn: string;
+  /** SegmentCountdown: segment captions, the spoken sentence (`{time}`) and the end. */
+  countdownDays: string;
+  countdownHours: string;
+  countdownMinutes: string;
+  countdownSeconds: string;
+  countdownLeft: string;
+  countdownEnded: string;
+  /** WorldClock: name of the list, day and night, and the offset from the viewer (`{n}` hours). */
+  worldClock: string;
+  clockDay: string;
+  clockNight: string;
+  offsetAhead: string;
+  offsetBehind: string;
+  offsetSame: string;
+  /** ImageCropper: the frame's accessible name, and how to move and zoom the image in it. */
+  cropArea: string;
+  cropInstructions: string;
+  /** ImageCropper's zoom slider; `{n}` is the zoom as a percentage. */
+  zoom: string;
+  zoomValue: string;
+  /** ImageCropper's button that puts the image back at zoom 1, centred. */
+  reset: string;
+  /** ImageCropper with no image. */
+  noImage: string;
 }
 
 export const en: Labels = {
@@ -290,8 +489,11 @@ export const en: Labels = {
   nextMonth: "Next month",
   chooseFiles: "Choose files",
   dropFiles: "or drop them here",
+  pasteFiles: "or paste them with Ctrl+V",
+  pastedFileName: "Pasted image {n}",
   actions: "Actions",
   breadcrumb: "Breadcrumb",
+  categories: "Categories",
   resize: "Resize",
   navigation: "Navigation",
   collapse: "Collapse",
@@ -319,8 +521,32 @@ export const en: Labels = {
   copied: "Copied",
   planSteps: "Plan steps",
   skipped: "Skipped",
+  stopped: "Stopped",
+  themeToLight: "Switch to light theme",
+  themeToDark: "Switch to dark theme",
   suggestions: "Suggestions",
   sources: "Sources",
+  showPassword: "Show password",
+  conversation: "Conversation",
+  jumpToLatest: "Jump to latest",
+  closeTab: "Close {label}",
+  newTab: "New tab",
+  tabBusy: "Working",
+  tabDirty: "Unsaved changes",
+  noDifferences: "No differences",
+  unchangedLines: "{n} unchanged lines",
+  codeDiff: "Differences",
+  diffBefore: "Before",
+  diffAfter: "After",
+  player: "Player",
+  playerRole: "player",
+  play: "Play",
+  pause: "Pause",
+  previousChapter: "Previous chapter",
+  nextChapter: "Next chapter",
+  seek: "Position",
+  chapters: "Chapters",
+  timeOf: "{time} of {total}",
   usage: "Usage",
   oneTimeCode: "One-time code",
   otpDigit: "Digit {n} of {total}",
@@ -346,6 +572,7 @@ export const en: Labels = {
   ofPreviousStep: "{percent} of the previous step",
   label: "Label",
   group: "Group",
+  cohort: "Cohort",
   filters: "Filters",
   addFilter: "Add filter",
   clearAll: "Clear all",
@@ -425,6 +652,128 @@ export const en: Labels = {
   to: "To",
   value: "Value",
   flowsNotDrawn: "{n} not drawn: it would close a loop",
+  addItem: "Add",
+  moveItem: "Move {item}",
+  moveUp: "Move up",
+  moveDown: "Move down",
+  sortInstructions: "Press the handle to pick the item up, the arrow keys to move it, the handle again to drop it, Escape to cancel.",
+  sortPicked: "{item} picked up, position {position} of {total}.",
+  sortMoved: "{item}, position {position} of {total}.",
+  sortDropped: "{item} dropped at position {position} of {total}.",
+  sortCancelled: "{item} back at position {position} of {total}.",
+  terminal: "Terminal output",
+  terminalReplay: "Replay",
+  eventFeed: "Activity",
+  noEvents: "No events yet",
+  statusOk: "OK",
+  statusWarn: "Check",
+  statusDown: "Down",
+  statusUnknown: "Unknown",
+  statusLive: "Live",
+  statusBar: "Status",
+  synced: "Synced {time}",
+  syncing: "Syncing",
+  syncFailed: "Cannot reach the server",
+  syncReady: "Ready",
+  justNow: "just now",
+  secondsAgo: "{n} s ago",
+  minutesAgo: "{n} min ago",
+  refresh: "Refresh",
+  live: "Live",
+  keyboardShortcuts: "Keyboard shortcuts",
+  globeKeys: "Drag or use the arrow keys to turn the globe; Home resets it.",
+  globePoints: "Places",
+  globeArcs: "Connections",
+  globeArc: "{from} to {to}",
+  globeHub: "{label} (hub)",
+  orbIdle: "Ready",
+  orbThinking: "Thinking",
+  orbSpeaking: "Speaking",
+  orbListening: "Listening",
+  colorPicker: "Color picker",
+  colorArea: "Saturation and brightness",
+  colorAreaValue: "Saturation {s}%, brightness {v}%",
+  colorHue: "Hue",
+  colorAlpha: "Opacity",
+  colorHex: "Hex code",
+  colorSwatches: "Preset colors",
+  emojiPicker: "Emoji picker",
+  emojiSearch: "Search emoji",
+  emojiCategories: "Emoji categories",
+  emojiRecent: "Recently used",
+  emojiCustom: "Custom",
+  emojiSmileys: "Smileys and emotion",
+  emojiPeople: "People and body",
+  emojiNature: "Animals and nature",
+  emojiFood: "Food and drink",
+  emojiActivities: "Activities",
+  emojiTravel: "Travel and places",
+  emojiObjects: "Objects",
+  emojiSymbols: "Symbols",
+  emojiSearchResults: "Search results",
+  emojiResults: "{n} results",
+  emojiNone: "No emoji found",
+  templateVariables: "Variables",
+  templateExample: "e.g. {example}",
+  passwordStrength: "Password strength",
+  strengthEmpty: "Not entered",
+  strengthVeryWeak: "Very weak",
+  strengthWeak: "Weak",
+  strengthFair: "Fair",
+  strengthGood: "Good",
+  strengthStrong: "Strong",
+  passwordCommon: "This is one of the most common passwords",
+  passwordPersonal: "Avoid your name or email",
+  passwordTooShort: "Use at least {n} characters",
+  passwordRepeats: "Avoid repeated characters (aaa)",
+  passwordSequence: "Avoid sequences (abc, 123, qwerty)",
+  passwordMixCase: "Mix upper and lower case letters",
+  passwordAddNumber: "Add a number",
+  passwordAddSymbol: "Add a symbol",
+  passwordLonger: "A longer password is stronger",
+  swipeDeck: "Cards to review",
+  swipeUndo: "Undo",
+  swipeRemaining: "{n} left",
+  swipeEmpty: "Nothing left to review",
+  wheelHours: "Hours",
+  wheelMinutes: "Minutes",
+  wheelPeriod: "AM or PM",
+  wheelAm: "AM",
+  wheelPm: "PM",
+  wheelTime: "Time",
+  wheelDay: "Day",
+  wheelMonth: "Month",
+  wheelYear: "Year",
+  wheelDate: "Date",
+  holdToConfirm: "Press and hold to confirm",
+  slideToConfirm: "Slide to confirm",
+  confirmed: "Confirmed",
+  areYouSure: "Are you sure?",
+  avatarGroup: "{total} people",
+  avatarGroupMore: "{n} more, {total} in total",
+  liveActivity: "Live activity",
+  activityOf: "{n} of {total}",
+  nextActivity: "Next activity",
+  connections: "Connections",
+  dotMatrixColumn: "Column {n}",
+  countdownDays: "Days",
+  countdownHours: "Hours",
+  countdownMinutes: "Min",
+  countdownSeconds: "Sec",
+  countdownLeft: "{time} left",
+  countdownEnded: "Time is up",
+  worldClock: "World clock",
+  clockDay: "Day",
+  clockNight: "Night",
+  offsetAhead: "{n} h ahead",
+  offsetBehind: "{n} h behind",
+  offsetSame: "Your time",
+  cropArea: "Crop area",
+  cropInstructions: "Drag or use the arrow keys to move the image; + and − to zoom; 0 to reset.",
+  zoom: "Zoom",
+  zoomValue: "{n}%",
+  reset: "Reset",
+  noImage: "No image",
 };
 
 export const es: Labels = {
@@ -464,8 +813,11 @@ export const es: Labels = {
   nextMonth: "Mes siguiente",
   chooseFiles: "Elegir archivos",
   dropFiles: "o suéltalos aquí",
+  pasteFiles: "o pégalos con Ctrl+V",
+  pastedFileName: "Imagen pegada {n}",
   actions: "Acciones",
   breadcrumb: "Ruta de navegación",
+  categories: "Categorías",
   resize: "Redimensionar",
   navigation: "Navegación",
   collapse: "Contraer",
@@ -493,8 +845,32 @@ export const es: Labels = {
   copied: "Copiado",
   planSteps: "Pasos del plan",
   skipped: "Saltado",
+  stopped: "Detenido",
+  themeToLight: "Cambiar a tema claro",
+  themeToDark: "Cambiar a tema oscuro",
   suggestions: "Sugerencias",
   sources: "Fuentes",
+  showPassword: "Mostrar contraseña",
+  conversation: "Conversación",
+  jumpToLatest: "Ir al final",
+  closeTab: "Cerrar {label}",
+  newTab: "Nueva pestaña",
+  tabBusy: "En curso",
+  tabDirty: "Cambios sin guardar",
+  noDifferences: "Sin diferencias",
+  unchangedLines: "{n} líneas sin cambios",
+  codeDiff: "Diferencias",
+  diffBefore: "Antes",
+  diffAfter: "Después",
+  player: "Reproductor",
+  playerRole: "reproductor",
+  play: "Reproducir",
+  pause: "Pausar",
+  previousChapter: "Capítulo anterior",
+  nextChapter: "Capítulo siguiente",
+  seek: "Posición",
+  chapters: "Capítulos",
+  timeOf: "{time} de {total}",
   usage: "Uso",
   oneTimeCode: "Código de un solo uso",
   otpDigit: "Dígito {n} de {total}",
@@ -520,6 +896,7 @@ export const es: Labels = {
   ofPreviousStep: "{percent} del paso anterior",
   label: "Etiqueta",
   group: "Grupo",
+  cohort: "Cohorte",
   filters: "Filtros",
   addFilter: "Añadir filtro",
   clearAll: "Quitar todo",
@@ -599,6 +976,128 @@ export const es: Labels = {
   to: "Hasta",
   value: "Valor",
   flowsNotDrawn: "{n} sin dibujar: cerraría un ciclo",
+  addItem: "Añadir",
+  moveItem: "Mover {item}",
+  moveUp: "Subir",
+  moveDown: "Bajar",
+  sortInstructions: "Pulsa el asa para tomar el elemento, las flechas para moverlo, el asa otra vez para soltarlo y Escape para cancelar.",
+  sortPicked: "{item} tomado, posición {position} de {total}.",
+  sortMoved: "{item}, posición {position} de {total}.",
+  sortDropped: "{item} soltado en la posición {position} de {total}.",
+  sortCancelled: "{item} vuelve a la posición {position} de {total}.",
+  terminal: "Salida de terminal",
+  terminalReplay: "Repetir",
+  eventFeed: "Actividad",
+  noEvents: "Aún no hay eventos",
+  statusOk: "Bien",
+  statusWarn: "Revisar",
+  statusDown: "Caído",
+  statusUnknown: "Desconocido",
+  statusLive: "En vivo",
+  statusBar: "Estado",
+  synced: "Sincronizado {time}",
+  syncing: "Sincronizando",
+  syncFailed: "No se puede contactar con el servidor",
+  syncReady: "Listo",
+  justNow: "ahora mismo",
+  secondsAgo: "hace {n} s",
+  minutesAgo: "hace {n} min",
+  refresh: "Actualizar",
+  live: "En directo",
+  keyboardShortcuts: "Atajos de teclado",
+  globeKeys: "Arrastra o usa las flechas para girar el globo; Inicio lo restablece.",
+  globePoints: "Lugares",
+  globeArcs: "Conexiones",
+  globeArc: "De {from} a {to}",
+  globeHub: "{label} (centro)",
+  orbIdle: "Listo",
+  orbThinking: "Pensando",
+  orbSpeaking: "Hablando",
+  orbListening: "Escuchando",
+  colorPicker: "Selector de color",
+  colorArea: "Saturación y brillo",
+  colorAreaValue: "Saturación {s} %, brillo {v} %",
+  colorHue: "Tono",
+  colorAlpha: "Opacidad",
+  colorHex: "Código hexadecimal",
+  colorSwatches: "Colores predefinidos",
+  emojiPicker: "Selector de emojis",
+  emojiSearch: "Buscar emojis",
+  emojiCategories: "Categorías de emojis",
+  emojiRecent: "Usados hace poco",
+  emojiCustom: "Personalizados",
+  emojiSmileys: "Caras y emociones",
+  emojiPeople: "Personas y cuerpo",
+  emojiNature: "Animales y naturaleza",
+  emojiFood: "Comida y bebida",
+  emojiActivities: "Actividades",
+  emojiTravel: "Viajes y lugares",
+  emojiObjects: "Objetos",
+  emojiSymbols: "Símbolos",
+  emojiSearchResults: "Resultados de la búsqueda",
+  emojiResults: "{n} resultados",
+  emojiNone: "No se encontraron emojis",
+  templateVariables: "Variables",
+  templateExample: "p. ej. {example}",
+  passwordStrength: "Seguridad de la contraseña",
+  strengthEmpty: "Sin escribir",
+  strengthVeryWeak: "Muy débil",
+  strengthWeak: "Débil",
+  strengthFair: "Aceptable",
+  strengthGood: "Buena",
+  strengthStrong: "Fuerte",
+  passwordCommon: "Es una de las contraseñas más comunes",
+  passwordPersonal: "Evita tu nombre o tu correo",
+  passwordTooShort: "Usa al menos {n} caracteres",
+  passwordRepeats: "Evita caracteres repetidos (aaa)",
+  passwordSequence: "Evita secuencias (abc, 123, qwerty)",
+  passwordMixCase: "Mezcla mayúsculas y minúsculas",
+  passwordAddNumber: "Añade un número",
+  passwordAddSymbol: "Añade un símbolo",
+  passwordLonger: "Una contraseña más larga es más segura",
+  swipeDeck: "Tarjetas por revisar",
+  swipeUndo: "Deshacer",
+  swipeRemaining: "Quedan {n}",
+  swipeEmpty: "No queda nada por revisar",
+  wheelHours: "Horas",
+  wheelMinutes: "Minutos",
+  wheelPeriod: "a. m. o p. m.",
+  wheelAm: "a. m.",
+  wheelPm: "p. m.",
+  wheelTime: "Hora",
+  wheelDay: "Día",
+  wheelMonth: "Mes",
+  wheelYear: "Año",
+  wheelDate: "Fecha",
+  holdToConfirm: "Mantén pulsado para confirmar",
+  slideToConfirm: "Desliza para confirmar",
+  confirmed: "Confirmado",
+  areYouSure: "¿Seguro?",
+  avatarGroup: "{total} personas",
+  avatarGroupMore: "{n} más, {total} en total",
+  liveActivity: "Actividad en curso",
+  activityOf: "{n} de {total}",
+  nextActivity: "Siguiente actividad",
+  connections: "Conexiones",
+  dotMatrixColumn: "Columna {n}",
+  countdownDays: "Días",
+  countdownHours: "Horas",
+  countdownMinutes: "Min",
+  countdownSeconds: "Seg",
+  countdownLeft: "Quedan {time}",
+  countdownEnded: "Se acabó el tiempo",
+  worldClock: "Reloj mundial",
+  clockDay: "Día",
+  clockNight: "Noche",
+  offsetAhead: "{n} h más",
+  offsetBehind: "{n} h menos",
+  offsetSame: "Tu hora",
+  cropArea: "Área de recorte",
+  cropInstructions: "Arrastra o usa las flechas para mover la imagen; + y − para acercar o alejar; 0 para restablecer.",
+  zoom: "Zoom",
+  zoomValue: "{n} %",
+  reset: "Restablecer",
+  noImage: "Sin imagen",
 };
 
 const KEY = Symbol("tallao-labels");

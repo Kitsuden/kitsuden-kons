@@ -21,7 +21,7 @@
   .url {
     margin: 0;
     font-family: var(--ta-font-mono);
-    font-size: 0.8125rem;
+    font-size: var(--kon-text-sm);
     overflow-wrap: anywhere;
     color: rgb(var(--ta-text-dim));
   }

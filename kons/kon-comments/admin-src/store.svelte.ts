@@ -91,6 +91,15 @@ export class Queue {
       get retrying() {
         return data.retrying;
       },
+      get refreshing() {
+        return data.refreshing;
+      },
+      get updatedAt() {
+        return data.updatedAt;
+      },
+      get started() {
+        return data.started;
+      },
     };
   }
 

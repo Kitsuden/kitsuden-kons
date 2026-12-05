@@ -11,6 +11,7 @@
 import { getContext, setContext } from "svelte";
 
 import { ApiError, seg, type Api } from "./api";
+import { confirmDialog, settleConfirm } from "./ui/confirm.svelte";
 import type {
   AliveRow,
   Bracket,
@@ -99,10 +100,6 @@ export class Booth {
   loads = $state.raw(this.makeLoads());
   private loadedTid: string | null = null;
 
-  /** The confirmation on screen; `answer` settles the promise `confirm` returned. */
-  ask = $state<Ask | null>(null);
-  private settle: ((yes: boolean) => void) | null = null;
-
   private timer: ReturnType<typeof setInterval> | undefined;
 
   constructor(readonly api: Api) {}
@@ -140,6 +137,15 @@ export class Booth {
       get retrying() {
         return list.retrying;
       },
+      get refreshing() {
+        return list.refreshing;
+      },
+      get updatedAt() {
+        return list.updatedAt;
+      },
+      get started() {
+        return list.started;
+      },
     };
   }
 
@@ -155,24 +161,19 @@ export class Booth {
     };
   }
 
-  /** `window.confirm` as a dialog: resolves `true` only if the TO confirms. */
+  /**
+   * `window.confirm` as the view's one dialog (ui/confirm.svelte.ts, drawn by View): resolves
+   * `true` only if the TO confirms. What does not throw work away is a `primary` question.
+   */
   confirm(ask: Ask): Promise<boolean> {
-    this.settle?.(false);
-    this.ask = ask;
-    return new Promise((resolve) => (this.settle = resolve));
-  }
-
-  answer(yes: boolean) {
-    const settle = this.settle;
-    this.settle = null;
-    this.ask = null;
-    settle?.(yes);
+    return confirmDialog({ ...ask, variant: ask.variant ?? "primary" });
   }
 
   stop() {
     clearInterval(this.timer);
     this.timer = undefined;
-    this.answer(false);
+    // A question still open when the booth closes is answered no.
+    settleConfirm(false);
   }
 
   // ── Choose tournament ──────────────────────────────────────────────────────

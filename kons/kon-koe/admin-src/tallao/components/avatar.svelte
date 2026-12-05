@@ -2,7 +2,8 @@
   tallao — Avatar
   Photo of a person or agent with fallback initials: if there is no `src`
   or the image fails, the initials remain on a stable color (derived from the
-  name, so the same person always gets the same one). `name` is its accessible
+  name, so the same person always gets the same one) dark enough for white initials to reach
+  4.5:1 on every hue (WCAG 1.4.3). `name` is its accessible
   name; with `decorative` it is hidden (when the name is already next to it). An explicit
   `aria-label` replaces the name as accessible name, and any other attribute (`data-testid`,
   `title`…) goes to the root. `initials={1}` draws one letter instead of two.
@@ -80,12 +81,13 @@
     justify-content: center;
     flex-shrink: 0;
     color: white;
-    background: hsl(var(--ta-avatar-tone) 45% 40%);
-    font-weight: 600;
+    /* 32% lightness: white initials reach 4.5:1 on every hue (at 40%, yellow gave 3.2:1). */
+    background: hsl(var(--ta-avatar-tone) 45% 32%);
+    font-weight: var(--ta-weight-strong, 600);
     user-select: none;
   }
 
-  .ta-avatar--sm { width: 1.5rem; height: 1.5rem; font-size: 0.625rem; }
+  .ta-avatar--sm { width: 1.5rem; height: 1.5rem; font-size: var(--ta-text-xs, 0.75rem); }
   .ta-avatar--md { width: 2.25rem; height: 2.25rem; font-size: 0.8125rem; }
   .ta-avatar--lg { width: 3rem; height: 3rem; font-size: 1rem; }
 
@@ -105,7 +107,7 @@
     right: -0.25rem;
     bottom: -0.25rem;
     padding: 0 0.25rem;
-    font-size: 0.5625rem;
+    font-size: var(--ta-text-xs, 0.75rem);
     line-height: 1rem;
     color: rgb(var(--ta-on-accent));
     background: var(--ta-accent-fill, color-mix(in srgb, rgb(var(--ta-accent)) 88%, black));

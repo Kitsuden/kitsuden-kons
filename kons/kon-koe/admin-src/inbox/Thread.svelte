@@ -4,7 +4,7 @@
   the same line of time, a warning when someone else is writing, and the composer.
 -->
 <script lang="ts">
-  import { Alert, Badge, Button, DropdownMenu, EmptyState, MenuItem, MenuLabel, MenuSeparator, Skeleton } from "$lib/components";
+  import { Alert, Badge, Button, DropdownMenu, EmptyState, Icon, MenuItem, MenuLabel, MenuSeparator, Skeleton } from "$lib/components";
   import { tick } from "svelte";
 
   import { ApiError, seg } from "../api";
@@ -179,7 +179,7 @@
             </DropdownMenu>
           {/if}
           <DropdownMenu label={T.more} placement="bottom-end">
-            {#snippet trigger(props)}<Button {...props} size="sm" variant="ghost" ariaLabel={T.more}>⋯</Button>{/snippet}
+            {#snippet trigger(props)}<Button {...props} size="sm" variant="ghost" ariaLabel={T.more}><Icon name="more" /></Button>{/snippet}
             {#if conv.state !== "resolved"}
               <MenuItem onSelect={() => act("resolve", {}, T.done.resolve)}>{T.resolve} <span class="kbd">e</span></MenuItem>
             {/if}
@@ -320,7 +320,7 @@
     align-items: center;
     gap: 0.4rem;
     margin: 0;
-    font-size: 1rem;
+    font-size: var(--kon-text-md);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -331,7 +331,7 @@
     align-items: center;
     flex-wrap: wrap;
     gap: 0.3rem;
-    font-size: 0.75rem;
+    font-size: var(--kon-text-xs);
     color: rgb(var(--ta-text-dim));
   }
 
@@ -351,7 +351,7 @@
     padding: 0 0.3rem;
     border: 1px solid rgb(var(--ta-border));
     border-radius: 0.25rem;
-    font-size: 0.6875rem;
+    font-size: var(--kon-text-xs);
     color: rgb(var(--ta-text-dim));
   }
 
@@ -388,7 +388,7 @@
     align-items: center;
     gap: 0.5rem;
     margin: 0.5rem 0;
-    font-size: 0.6875rem;
+    font-size: var(--kon-text-xs);
     font-weight: 600;
     color: rgb(var(--ta-text-dim));
   }
@@ -413,7 +413,7 @@
     display: flex;
     align-items: baseline;
     gap: 0.4rem;
-    font-size: 0.75rem;
+    font-size: var(--kon-text-xs);
     color: rgb(var(--ta-text-dim));
   }
 
@@ -435,7 +435,7 @@
     align-self: center;
     margin: 0;
     max-width: 90%;
-    font-size: 0.75rem;
+    font-size: var(--kon-text-xs);
     color: rgb(var(--ta-text-dim));
     text-align: center;
   }

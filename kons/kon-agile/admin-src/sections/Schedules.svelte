@@ -25,6 +25,7 @@
   import Panel from "../ui/Panel.svelte";
   import RowMenu from "../ui/RowMenu.svelte";
   import { useWorkspace } from "../store.svelte";
+  import { unsaved } from "../ui/unsaved.svelte";
 
   const ws = useWorkspace();
 
@@ -117,9 +118,11 @@
     await ws.act(() => ws.api.del(`/schedules/${seg(deleting!.id)}`), "Schedule deleted", "Could not delete the schedule");
     await data.load();
   }
+  // Escape, the X or a click outside ask before throwing away what was typed.
+  const guard = unsaved(() => form, { open: () => open });
 </script>
 
-<Panel title="Agent schedules">
+<Panel title="Agent schedules" description="Every N minutes, a piece of work is queued for an agent member.">
   {#snippet status()}
     {#if data.ready}<Badge>{schedules.filter((s) => s.isActive).length} on</Badge>{/if}
   {/snippet}
@@ -183,7 +186,7 @@
   </DataTable>
 </Panel>
 
-<Dialog bind:open title={editing ? `Edit ${editing.name}` : "New schedule"} closeLabel={CLOSE} size="lg">
+<Dialog bind:open canClose={guard.canClose} title={editing ? `Edit ${editing.name}` : "New schedule"} closeLabel={CLOSE} size="lg">
   <FormGrid label={editing ? `Edit ${editing.name}` : "New schedule"} onsubmit={() => valid && !saving && save()}>
     <Field label="Name" required>
       <Input bind:value={form.name} maxlength={100} />
@@ -224,7 +227,5 @@
 
   code {
     white-space: nowrap;
-    font-family: var(--ta-font-mono);
-    font-size: 0.8125rem;
   }
 </style>

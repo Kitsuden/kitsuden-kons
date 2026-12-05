@@ -65,7 +65,7 @@
     border-radius: 999px;
     background: rgb(var(--ta-danger));
     color: rgb(var(--ta-on-danger));
-    font-size: 0.625rem;
+    font-size: var(--kon-text-xs);
     font-weight: 700;
     line-height: 1rem;
     text-align: center;
@@ -111,19 +111,19 @@
   }
 
   .title {
-    font-size: 0.8125rem;
+    font-size: var(--kon-text-sm);
   }
 
   .body {
     grid-column: 1;
-    font-size: 0.75rem;
+    font-size: var(--kon-text-xs);
     color: rgb(var(--ta-text-dim));
   }
 
   time {
     grid-column: 2;
     grid-row: 1;
-    font-size: 0.6875rem;
+    font-size: var(--kon-text-xs);
     color: rgb(var(--ta-text-dim));
   }
 

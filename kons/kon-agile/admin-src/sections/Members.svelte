@@ -89,7 +89,7 @@
   ];
 </script>
 
-<Panel title="Members">
+<Panel title="Members" description="Who belongs to the project, people and agents, and with which role.">
   {#snippet status()}
     <Badge>{ws.members.length} {ws.members.length === 1 ? "member" : "members"}</Badge>
   {/snippet}
@@ -148,12 +148,6 @@
     white-space: nowrap;
   }
 
-  .sub {
-    margin: 0.5rem 0 0;
-    font-size: 0.875rem;
-    font-weight: 600;
-  }
-
   .member {
     display: inline-flex;
     align-items: center;
@@ -162,7 +156,5 @@
 
   code {
     white-space: nowrap;
-    font-family: var(--ta-font-mono);
-    font-size: 0.8125rem;
   }
 </style>

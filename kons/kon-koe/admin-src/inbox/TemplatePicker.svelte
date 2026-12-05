@@ -4,7 +4,7 @@
   API renders (POST /templates/:id/preview) before sending it.
 -->
 <script lang="ts">
-  import { Alert, Button, Field, Input, Select, Spinner } from "$lib/components";
+  import { Alert, Button, Field, Input, Select, Skeleton, Spinner } from "$lib/components";
 
   import { ApiError, seg } from "../api";
   import type { Template, TemplateComponent } from "../types";
@@ -150,8 +150,9 @@
       {/if}
     </div>
     <div class="preview" aria-live="polite">
-      <span class="label">{T.preview}{#if previewing}<Spinner size="sm" label={T.preview} />{/if}</span>
-      {#if preview}<p class="text">{preview}</p>{:else if previewError}<p class="dim">{previewError}</p>{/if}
+      <span class="label">{T.preview}</span>
+      {#if previewing && !preview}<div class="text" aria-busy="true"><Skeleton lines={3} /></div>
+      {:else if preview}<p class="text" aria-busy={previewing}>{preview}</p>{:else if previewError}<p class="dim">{previewError}</p>{/if}
     </div>
     {#if error}<Alert variant="error">{error}</Alert>{/if}
     <div class="actions">
@@ -170,7 +171,7 @@
   .why,
   .none {
     margin: 0;
-    font-size: 0.8125rem;
+    font-size: var(--kon-text-sm);
     color: rgb(var(--ta-warning));
   }
 
@@ -195,11 +196,9 @@
     display: inline-flex;
     align-items: center;
     gap: 0.375rem;
-    font-size: 0.6875rem;
+    font-size: var(--kon-text-xs);
     font-weight: 600;
     color: rgb(var(--ta-text-dim));
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
   }
 
   .text {
@@ -209,7 +208,7 @@
 
   .dim {
     margin: 0.25rem 0 0;
-    font-size: 0.8125rem;
+    font-size: var(--kon-text-sm);
     color: rgb(var(--ta-text-dim));
   }
 

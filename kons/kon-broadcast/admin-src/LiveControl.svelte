@@ -19,12 +19,12 @@
     Alert,
     Badge,
     Button,
-    ConfirmDialog,
     DescriptionList,
     EmptyState,
     Field,
     Input,
     Select,
+    Skeleton,
     type DescriptionItem,
   } from "$lib/components";
 
@@ -33,7 +33,7 @@
   import { apiBaseOf, createApi, seg } from "./api";
   import type { Adapter, Game, Match, Side, ViewContext } from "./types";
   import FormGrid from "./ui/FormGrid.svelte";
-  import { CANCEL, CLOSE } from "./ui/labels";
+  import { confirmDialog } from "./ui/confirm.svelte";
   import { createLoad } from "./ui/load.svelte";
   import Loadable from "./ui/Loadable.svelte";
   import { failed, toast } from "./ui/notify";
@@ -60,12 +60,15 @@
   let locked = $state<string[]>([]);
   let champ = $state("");
   let warnings = $state<string[]>([]);
-  let finishErr = $state("");
-
-  let confirming = $state<"blue" | "red" | null>(null);
-  let confirmOpen = $state(false);
 
   const gamesOff = $derived(sections !== null && !sections.games);
+  /** The chosen game is on air: the strip says so and its section carries an "On air" badge. */
+  const onAir = $derived(games.find((g) => g.id === chosenGame)?.status === "live");
+  const SECTIONS = [
+    { id: "games", flag: "enableGames", label: "Games within a match" },
+    { id: "draft", flag: "enableDraft", label: "Draft" },
+    { id: "live", flag: "enableLive", label: "Live telemetry" },
+  ];
 
   // Sides are swapped between games: drawing them backwards gives the point to the wrong side.
   const teams = $derived.by((): { blue: Side; red: Side } | null => {
@@ -378,35 +381,29 @@
     }
   }
 
-  function askFinish(side: "blue" | "red") {
-    confirming = side;
-    finishErr = "";
-    confirmOpen = true;
-  }
-
-  const winnerName = $derived(
-    confirming ? ((confirming === "blue" ? teams?.blue : teams?.red)?.name ?? confirming) : ""
-  );
-
-  // Closing a game rewrites the series score: it is confirmed first. A failure keeps the dialog
-  // open with the reason.
-  async function finish() {
-    const winner = winnerName;
-    finishErr = "";
+  // Closing a game rewrites the series score: it is confirmed first, in the view's one dialog.
+  async function askFinish(side: "blue" | "red") {
+    const winner = (side === "blue" ? teams?.blue : teams?.red)?.name ?? side;
+    if (!(await confirmDialog({ title: `Close the game with a win for ${winner}?`, confirmLabel: "Close game", variant: "primary" }))) return;
     try {
-      await act("finish", { winner: confirming });
+      await act("finish", { winner: side });
     } catch (e) {
-      finishErr = e instanceof Error ? e.message : String(e);
-      throw e;
+      failed("The game was not closed", e);
+      return;
     }
     toast.success(`Game closed: ${winner} wins`);
   }
 </script>
 
-<View>
-  <Panel title="What is being broadcast">
+<View loads={[data, sources]} live={onAir ? "On air" : false}>
+  <Panel
+    title="What is being broadcast"
+    description="The matchup and game this booth drives. Everything below follows it."
+  >
+    {#snippet status()}
+      {#if onAir}<Badge variant="error">On air</Badge>{/if}
+    {/snippet}
     {#snippet actions()}
-      <Button variant="outline" onclick={() => void data.load()}>Reload</Button>
       <Button variant="outline" disabled={gamesOff || !match} onclick={newGame}>New game</Button>
     {/snippet}
     <Loadable
@@ -416,9 +413,12 @@
       empty={gamesOff || matchList.length === 0}
       emptyTitle={gamesOff ? "The games section is switched off" : "No matchups yet"}
       emptyDescription={gamesOff
-        ? 'This booth operates games. Switch the section on in the grimoire: konConfig["kon-broadcast"].enableGames = true'
+        ? "This booth drives games, and this installation has them switched off. Turn on Games within a match in Settings; it applies after the API restarts."
         : "Create one in the Sets tab and come back here. This booth operates a matchup that already exists; it does not create it."}
     >
+      {#snippet skeleton()}
+        <div class="pickers"><Skeleton height="2.5rem" /><Skeleton height="2.5rem" /></div>
+      {/snippet}
       <div class="pickers">
         <Field label="Matchup">
           <Select
@@ -450,8 +450,27 @@
     </Loadable>
   </Panel>
 
+  {#if data.ready && gamesOff && sections}
+    <Panel title="Sections of this booth" description="What this installation has on. The booth needs Games; Draft and Live telemetry add to it.">
+      <ul class="sections">
+        {#each SECTIONS as s (s.id)}
+          <li>
+            <span class="section-state" data-on={sections[s.id] ? "" : undefined} aria-hidden="true"></span>
+            <span class="section-name">{s.label}</span>
+            <Badge variant={sections[s.id] ? "success" : "secondary"}>{sections[s.id] ? "On" : "Off"}</Badge>
+            <code>{s.flag}</code>
+          </li>
+        {/each}
+      </ul>
+      <p class="settings-note">
+        <Button href="/g/kon-broadcast/settings" variant="outline" size="sm">Turn on Games within a match in Settings</Button>
+        <span>It applies after the API restarts.</span>
+      </p>
+    </Panel>
+  {/if}
+
   {#if data.ready && teams && match}
-    <Panel title="Matchup">
+    <Panel title="Matchup" description="The two teams of the set being broadcast.">
       <DescriptionList ariaLabel="Matchup" items={facts}>
         {#snippet value(item)}
           {#if item.color}
@@ -468,7 +487,7 @@
     </Panel>
 
     {#if showDraft}
-      <Panel title="Draft">
+      <Panel title="Draft" description="Bans and picks, one step at a time, as the overlay shows them.">
         {#snippet status()}
           {#if turn}<Badge variant="info" dot>Step {turn.step} of 20</Badge>{/if}
         {/snippet}
@@ -506,7 +525,7 @@
       </Panel>
     {/if}
 
-    <Panel title="Ingestion">
+    <Panel title="Ingestion" description="Where the live game data comes from, and starting or stopping it.">
       <Loadable
         load={sources}
         errorTitle="The data sources did not load"
@@ -555,23 +574,53 @@
       <option value={c.id}>{c.name}</option>
     {/each}
   </datalist>
-
-  <ConfirmDialog
-    bind:open={confirmOpen}
-    title={`Close the game with a win for ${winnerName}?`}
-    confirmLabel="Close game"
-    cancelLabel={CANCEL}
-    closeLabel={CLOSE}
-    variant="primary"
-    onConfirm={finish}
-  >
-    {#if finishErr}<Alert variant="error" title="The game was not closed">{finishErr}</Alert>{/if}
-  </ConfirmDialog>
 </View>
 
 <style>
   :host {
     display: block;
+  }
+
+  .sections {
+    display: grid;
+    gap: 0.5rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .sections li {
+    display: grid;
+    grid-template-columns: auto 1fr auto auto;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.5rem 0.75rem;
+    border: 1px solid rgb(var(--ta-border));
+    border-radius: var(--ta-radius);
+    background: rgb(var(--ta-bg) / 0.4);
+  }
+  .section-state {
+    width: 0.5rem;
+    height: 0.5rem;
+    border-radius: 999px;
+    background: rgb(var(--ta-subtle));
+  }
+  .section-state[data-on] {
+    background: rgb(var(--ta-success));
+  }
+  .section-name {
+    font-weight: 500;
+  }
+  .sections code {
+    color: rgb(var(--ta-text-dim));
+  }
+  .settings-note {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.5rem 0.75rem;
+    margin: 0;
+    font-size: var(--kon-text-sm);
+    color: rgb(var(--ta-text-dim));
   }
 
   .pickers {
@@ -602,19 +651,13 @@
     flex-wrap: wrap;
     gap: 0.5rem;
     margin: 0;
-    font-size: 1rem;
+    font-size: var(--kon-text-md);
   }
 
   .group {
     display: flex;
     flex-direction: column;
     gap: 0.5rem;
-  }
-
-  .sub {
-    margin: 0.5rem 0 0;
-    font-size: 0.875rem;
-    font-weight: 600;
   }
 
   .chips {
@@ -628,7 +671,7 @@
 
   .quiet {
     margin: 0;
-    font-size: 0.8125rem;
+    font-size: var(--kon-text-sm);
     color: rgb(var(--ta-text-dim));
   }
 
