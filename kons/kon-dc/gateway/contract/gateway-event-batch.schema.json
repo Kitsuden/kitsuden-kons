@@ -69,6 +69,11 @@
               "type": "string"
             },
             "additionalProperties": {}
+          },
+          "bot": {
+            "description": "The application id of the bot whose session read it (from its READY). Absent from older workers. The kon keeps a server's events only from that server's bot: its own (branded) bot when it has one, else the installation's",
+            "type": "string",
+            "pattern": "^\\d{15,20}$"
           }
         },
         "required": [

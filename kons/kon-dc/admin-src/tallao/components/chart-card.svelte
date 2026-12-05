@@ -103,7 +103,7 @@
 
   .ta-chart-card-header { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 0.5rem 1rem; }
   .ta-chart-card-heading { flex: 1 1 12rem; min-width: 0; }
-  .ta-chart-card-title { margin: 0; font-size: 0.9375rem; font-weight: 600; line-height: 1.3; }
+  .ta-chart-card-title { margin: 0; font-size: 0.9375rem; font-weight: var(--ta-weight-strong, 600); line-height: 1.3; }
   .ta-chart-card-description { margin: 0.125rem 0 0; font-size: 0.8125rem; color: rgb(var(--ta-text-dim)); }
   .ta-chart-card-toolbar { flex: 0 0 auto; max-width: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; white-space: nowrap; }
 
@@ -115,7 +115,7 @@
     justify-content: space-between;
     gap: 0.25rem 1rem;
     padding-top: 0.625rem;
-    font-size: 0.6875rem;
+    font-size: var(--ta-text-xs, 0.75rem);
     color: rgb(var(--ta-text-dim));
     border-top: 1px solid rgb(var(--ta-border));
   }

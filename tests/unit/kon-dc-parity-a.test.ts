@@ -487,6 +487,7 @@ describe("kon-dc parity: autoresponder", () => {
         { id: "hi", trigger: "good * morning", match: "word", response: "Morning, {{user.mention}}!", cooldownSeconds: 60, ignoredRoles: [ROLE] },
         { id: "rocket", trigger: "launch", match: "contains", reaction: "🚀", cooldownSeconds: 0, channels: [CHANNEL] },
         { id: "nolinks", trigger: "free nitro*", match: "starts_with", response: "No scams here.", deleteTrigger: true, cooldownSeconds: 0 },
+        { id: "order", trigger: "order\\s*#\\d{3,}", match: "regex", response: "Order noted.", cooldownSeconds: 0 },
       ],
     });
   });
@@ -529,6 +530,60 @@ describe("kon-dc parity: autoresponder", () => {
   it("a rule needs a response or a reaction", async () => {
     const r = await request("staff", "PUT", `/guilds/${GUILD}/modules/autoresponder`, { enabled: true, config: { rules: [{ id: "x", trigger: "x" }] } });
     expect(r.status).toBe(422);
+  });
+
+  it("a regex rule matches with RE2, any case; a near miss does not", async () => {
+    await message("my ORDER #12345 is late");
+    expect(sent()).toEqual([{ to: CHANNEL, body: "Order noted." }]);
+    await message("order #12 is late");
+    expect(sent()).toEqual([]);
+  });
+
+  it("a regex that RE2 cannot compile is refused when saved, with the reason", async () => {
+    for (const trigger of ["(?=x)order", "(a", "(\\w)\\1"]) {
+      const r = await request("staff", "PUT", `/guilds/${GUILD}/modules/autoresponder`, {
+        enabled: true,
+        config: { rules: [{ id: "bad", trigger, match: "regex", response: "x" }] },
+      });
+      expect(r.status, trigger).toBe(422);
+      expect(JSON.stringify(await r.json()), trigger).toContain("Not a valid RE2 pattern");
+    }
+    // The same text as a plain trigger is fine: only `regex` compiles it.
+    const plain = await request("staff", "PUT", `/guilds/${GUILD}/modules/autoresponder`, {
+      enabled: true,
+      config: { rules: [{ id: "ok", trigger: "(a", match: "contains", response: "x" }] },
+    });
+    expect(plain.status).toBe(200);
+  });
+});
+
+// ── Blueprint message triggers with a regex ─────────────────────────────────────────────────────
+
+describe("kon-dc parity: blueprint message trigger with a regex", () => {
+  it("runs only for messages the RE2 pattern finds; a bad pattern is refused when the blueprint is saved", async () => {
+    await enable("autoresponder", { rules: [{ id: "none", trigger: "zzz-never", match: "exact", response: "x" }] });
+    const definition = {
+      triggers: [{ on: "message", match: { regex: "\\btk-\\d{4}\\b" }, steps: [{ do: "send_message", channelId: CHANNEL, content: "Ticket seen" }] }],
+    };
+    const created = await request("staff", "POST", "/blueprints", { name: "regex-trigger", status: "published", definition });
+    expect(created.status, JSON.stringify(await created.clone().json())).toBe(201);
+    await enable(`blueprint-${(await created.json()).id}`);
+
+    await message("please look at TK-1234 today");
+    const seen = await until(() => calls.find((c) => c.fn === "sendMessage"));
+    expect(textOf(seen.args[1])).toBe("Ticket seen");
+    await message("please look at TK-12345 today");
+    await engine.idle();
+    expect(sent()).toEqual([]);
+
+    const bad = await request("staff", "POST", "/blueprints/validate", {
+      definition: { triggers: [{ on: "message", match: { regex: "(a+" }, steps: [{ do: "stop" }] }] },
+    });
+    expect(JSON.stringify(await bad.json())).toContain("Not a valid RE2 pattern");
+    const wrongTrigger = await request("staff", "POST", "/blueprints/validate", {
+      definition: { triggers: [{ on: "member_join", match: { regex: "a" }, steps: [{ do: "stop" }] }] },
+    });
+    expect(JSON.stringify(await wrongTrigger.json())).toContain("only apply to message");
   });
 });
 

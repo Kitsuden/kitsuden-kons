@@ -6,7 +6,8 @@
  * text IS the key, so anything not translated yet still reads well. The language is the member's
  * own Discord language in interactions, and the server's (its preferred locale) for what the bot
  * says by itself. Slash commands get Discord's `name_localizations`/`description_localizations`
- * from the same dictionary, so `/daily` shows its Spanish description to a Spanish client.
+ * from the same dictionary, so `/daily` shows its Spanish description to a Spanish client; the
+ * fixed choices of an option (a gallery background, "This week") get `name_localizations`.
  *
  * Blueprints and module settings are written by the server's staff in their own language: they are
  * never translated.
@@ -56,20 +57,34 @@ export function localizations(text: string): Record<string, string> | undefined 
   return Object.keys(out).length ? out : undefined;
 }
 
+interface LocalizableChoice {
+  name: string;
+  value: string | number;
+  name_localizations?: Record<string, string>;
+}
+
 interface Localizable {
   name: string;
   description: string;
   options?: Localizable[];
+  choices?: LocalizableChoice[];
   description_localizations?: Record<string, string>;
 }
 
-/** A command payload with Discord's localized descriptions added (recursively, for options). */
+/** A choice with its translated name (the value, what the module reads, never changes). */
+function localizeChoice<C extends LocalizableChoice>(choice: C): C {
+  const name_localizations = localizations(choice.name);
+  return name_localizations ? { ...choice, name_localizations } : choice;
+}
+
+/** A command payload with Discord's localized descriptions and choice names added (recursively, for options). */
 export function localizeCommand<T extends Localizable>(c: T): T {
   const description_localizations = c.description ? localizations(c.description) : undefined;
   return {
     ...c,
     ...(description_localizations ? { description_localizations } : {}),
     ...(c.options ? { options: c.options.map((o) => localizeCommand(o)) } : {}),
+    ...(c.choices ? { choices: c.choices.map((ch) => localizeChoice(ch)) } : {}),
   };
 }
 

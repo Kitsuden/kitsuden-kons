@@ -6,7 +6,7 @@ gateway connection either as a core kon worker inside the API image or as a sepa
 
 | Maturity | Category | Version | Mounted at | Requires |
 | --- | --- | --- | --- | --- |
-| experimental | content | 0.5.0 | `/api/dc` | — |
+| experimental | content | 0.6.0 | `/api/dc` | — |
 
 A bot here is **configuration, not code**. Each server switches on the modules it wants (welcome,
 auto role, levels, AI answers, kon announcements) and any number of **blueprints**: commands,
@@ -85,9 +85,40 @@ docker compose -f docker-compose.yml -f docker-compose.kons.yml \
 ```
 
 The worker needs an agent key with only `kon:dc:gateway-config` and `kon:dc:ingest-gateway-events`
-(`DISCORD_GATEWAY_AGENT_KEY`). The bot's own key for other kons is `DISCORD_BOT_AGENT_KEY`.
+(`DISCORD_GATEWAY_AGENT_KEY`), plus `kon:dc:report-gateway-state` for Watchtower to see its shards (without
+it the worker logs one warning and stops reporting; the bot keeps working). The bot's own key for other kons is `DISCORD_BOT_AGENT_KEY`.
 `deploy/dc.env.example` lists every setting. The worker image is a static binary on `scratch`,
 read-only, with no capabilities and a 96 MB memory cap.
+
+**Servers with their own bot (kon-dc-ee).** The Go worker also opens one session per branded bot,
+in the same process: it lists them from kon-dc-ee (its `gateway-bots` operation, so its key needs
+`kon:dc-ee:gateway-bots` too), identifies each with that server's own intents (`GET
+/api/dc/gateway/config?guild=…`) and forwards only that server's events. Every event carries the
+application id of the bot that read it, and kon-dc keeps a server's events only from that server's
+bot, so a server with both bots in it is served once. Without kon-dc-ee (a 404) or without the scope
+(a 401 or 403) the worker stops asking after one log line; `BRANDED_BOTS=off` stops it from asking
+at all. Each session shows in its server's Watchtower; a token Discord refuses stops that session
+only, and never makes the worker's `/healthz` fail. The API's own worker (`DISCORD_GATEWAY=worker`)
+does not open branded sessions.
+
+## Watchtower: is the bot working in a server?
+
+kon-dc records, per server, what failed and why, so an owner's page can say what is wrong and how to fix it:
+
+- **Problems** (`dc_problems`): every failed command, component, event handler, schedule, panel redraw, feed
+  or role grant, with Discord's cause (`missing-permissions`, `unknown-channel`, `role-above-bot`…), the
+  channel or role, a count and a fix. The next success of the same thing closes it.
+- **Health** (`dc_health`): runs that went well or failed, per hour and area, for the 24 h health %.
+- **The gateway** (`dc_gateway_workers`): every worker reports its shards, latency to Discord and buffer
+  every 30 s (`POST /gateway/state`); live means a report in the last 90 s.
+- **Permissions per channel**: what the bot can do in each channel and role the modules use.
+- **Feeds**: each feed's state (ok, failing, not configured, waiting), last check and last post.
+
+`GET /guilds/:guildId/watchtower` puts it together: health %, active problems, failed commands in 24 h,
+latency, seven tiles (connection, commands, permissions, feeds, schedule, ai, sync) and the open problems,
+critical first. `POST /guilds/:guildId/permissions/check` re-runs the permission check ("Check now");
+`GET …/problems`, `POST …/problems/:id/resolve`, `GET …/permissions`, `GET …/feeds` and
+`GET /gateway/state` give each part alone.
 
 ## What it adds
 
@@ -111,34 +142,40 @@ read-only, with no capabilities and a 96 MB memory cap.
 | `dc_characters` | characters members speak through (webhook proxies) |
 | `dc_message_cache` | recent message text for logs: opt-in per server, erased when it expires |
 | `dc_guild_plans` | each server's plan (free or premium, until when, where it came from) |
+| `dc_problems` | Watchtower: what failed in each server, with its cause, count and fix; closed when it works again |
+| `dc_health` | Watchtower: runs that went well or failed, per server, hour and area |
+| `dc_gateway_workers` | Watchtower: each gateway worker's last report (shards, latency, buffer) |
 
 Built-in modules, each switched on per server with its own settings:
 
 | Module | Does | Needs from Discord |
 | --- | --- | --- |
-| `welcome` | greets who joins (and by DM), says goodbye to who leaves | Server Members intent |
-| `autorole` | gives roles to everyone who joins | Server Members intent |
+| `welcome` | greets who joins (and by DM), with an optional image card (avatar, name, member number; a gallery background, colours, panel opacity, avatar shape, a title and subtitle with `{user}`, `{server}`, `{count}`; on Plus and Pro, the staff's own picture with `/welcome-image` or from the admin's welcome settings); says goodbye to who leaves | Server Members intent |
+| `autorole` | gives roles to everyone who joins, at once or N minutes later, or once they accept the server's rules screening | Server Members intent |
 | `ai` | `/ask` answered by a core agent (never with tools) | — |
 | `announcements` | "when `<kon>:<event>` happens, post this in that channel" | — |
 | `economy` | coins: `/daily` with streaks, `/work`, `/pay`, `/shop` with a select, `/buy`, `/inventory`, `/leaderboard`, `/economy` for the staff | — |
-| `leveling` | XP for messages and voice minutes, level-up messages, role rewards, coins per level, multipliers, global XP, `/rank` and `/levels` as image cards, `/levels-import` from MEE6, XP reset when a member leaves (optional) | Guild Messages, Voice States; Server Members for the reset |
+| `leveling` | XP for messages, reactions and voice minutes, level-up messages, role rewards, coins per level, multipliers by role and channel, global XP, `/rank` (members pick card colours with `/rank-style`, and a gallery background, panel opacity and avatar shape with `/rank-theme`; on Plus and Pro their own picture; the server sets the default look) and `/levels` (all time, this week, this month, with a winners post) as image cards, `/xp` and `/xp-reset` for the staff, `/levels-import` from MEE6, XP reset when a member leaves (optional) | Guild Messages, Voice States; Guild Message Reactions for reaction XP; Server Members for the reset |
 | `profile` | `/profile` card across servers, `/rep`, `/credits` (global daily, balance, top) | — |
 | `items` | the catalog's store, `/items buy use equip gift sell trade` (trades with Accept/Decline) | — |
-| `giveaways` | `/giveaway start end reroll`: an Enter button with a live count, fair winners, coins | — |
+| `giveaways` | `/giveaway start end reroll`: an Enter button with a live count, fair winners, coins; entry requirements (a role, account age, messages in N days, roles that may not enter) | — |
 | `role-menus` | panels of buttons or a select that give and take roles; `/rolemenu post` | — |
-| `reaction-roles` | a reaction gives a role, removing it takes it | Guild Message Reactions |
+| `reaction-roles` | a reaction gives a role; modes per binding: normal, verify, drop, reversed, unique (one role of the message; other reactions come off), limit (at most N), temporary (N minutes), binding (the first choice on the message is final: unreact keeps the role, other reactions come off) | Guild Message Reactions; Manage Messages to take reactions off |
 | `reminders` | `/remind` by DM or in the channel | — |
 | `scheduled-messages` | messages every N minutes or at a time of day | — |
 | `birthdays` | `/birthday`: a greeting, a role for the day, coins | — |
-| `suggestions` | `/suggest`: a card with votes and a thread | — |
+| `suggestions` | `/suggest`: a card with votes and a thread; `/suggestion approve deny consider implemented` for the staff, with a reason and an optional DM | — |
 | `polls` | `/poll`: Discord's own polls | — |
 | `stats` | `/stats`, `/top` by day, week, month or all time; a weekly ranking with prizes and a champion role | Guild Messages, Voice States |
 | `temp-voice` | join a hub, get your own voice room; `/voice rename limit lock` | Voice States |
-| `feeds` | RSS, YouTube (a channel id or link), Reddit (`r/name`), Bluesky (`@handle`) and Twitch-going-live posts | — (Twitch keys in the API) |
-| `moderation` | `/warn /warnings /timeout /kick /ban /purge /slowmode`, cases, a log channel, automatic steps at N warnings | — |
-| `automod` | Discord's own AutoMod rules from settings (words, invites, links, mention spam, spam) | — |
-| `security` | anti-nuke from the live audit log, a join gate, raid mode, image captcha, `/lockdown` | Guild Moderation, Server Members |
-| `logs` | joins, leaves, bans, edits (before and after) and deletions (what it said, when text is kept) | Guild Messages; Message Content only if text is kept |
+| `feeds` | RSS, YouTube (a channel id or link), Reddit (`r/name`), Bluesky (`@handle`), Steam game news (an app id or store link), TikTok, X and Instagram posts (through an RSSHub bridge), and Twitch and Kick going live | — (Twitch and Kick keys, and the bridge, in the API) |
+| `stat-channels` | channels renamed to live numbers: members, humans, bots, online, boosts, members of a role, YouTube subscribers, Bluesky followers; `{{count}}` in your own name; every 10 minutes at most (Discord allows two renames per 10 minutes) | Server Members for humans, bots and role counts; the bot needs Manage Channels |
+| `search` | `/search` (the web, five links) and `/youtube` (the first video plays inline); strict safe search unless the server picks moderate | — (a search service and a YouTube key in the API) |
+| `ai-characters` | characters with a name, an avatar and a personality that answer in their channels through a webhook, when named or to every message; a core agent with no tools, a cooldown and an hourly cap; never answer bots | Message Content (privileged); the bot needs Manage Webhooks |
+| `moderation` | `/warn` (with points) `/warnings /clearwarnings /timeout /untimeout /kick /ban` (also temporary) `/softban /unban /massban /purge` (member, bots, links, text, files) `/slowmode /lock /unlock /note /note-delete /case`, cases with evidence, a log channel, moderator roles, warnings that expire, automatic steps at N points | — |
+| `automod` | Discord's own AutoMod rules from settings (words, Discord's word lists, invites, links, mention spam, spam) | — |
+| `security` | anti-nuke from the live audit log, a join gate, raid mode, image captcha, `/lockdown`, alerts on dangerous permissions (and undoing them) and on vanity URL changes | Guild Moderation, Server Members |
+| `logs` | joins, leaves, bans, unbans, edits and deletions, bulk deletes, roles, channels, nicknames, timeouts, and optionally voice | Guild Messages, Guild Moderation; Message Content only if text is kept; Voice States only with voice logs |
 | `tickets` | a panel that opens a private thread per member, closed with a button; on close a `.txt` transcript in a log channel and, optionally, by DM to the member | Message Content switched on in the Developer Portal, for the transcript's text |
 | `invites` | which invite each new member used: `/invites count [member]` (joined, left, fake), `/invites leaderboard`, a join message with `{{inviter.mention}}` and `{{inviter.count}}`, coins or a role at N invites | Server Members, Guild Invites; the bot needs Manage Server |
 | `sticky-roles` | a member's roles saved when they leave and given back when they rejoin; roles left out, or "keep only these" | Server Members |
@@ -151,14 +188,29 @@ Built-in modules, each switched on per server with its own settings:
 | `starboard` | a message that reaches N reactions of an emoji is reposted to a starboard channel with a live count (self-stars, ignored channels and age-restricted channels as settings) | Guild Message Reactions |
 | `tags` | `/tag <name>` posts a saved text; `/tags create edit delete` for the staff (a form), `/tags list info` for everyone; names autocomplete | — |
 | `embeds` | `/embed post` opens a form and posts an embed; `/embed edit <message link>` changes one the bot posted; staff only | — |
-| `autoresponder` | rules: exact, contains, starts with or a whole word, `*` for anything; a text (with placeholders) or a reaction; channels, roles, a cooldown, delete the trigger | Guild Messages, Message Content (privileged) |
+| `autoresponder` | rules: exact, contains, starts with, a whole word (`*` for anything) or an RE2 regular expression (case-insensitive, no lookarounds or backreferences); a text (with placeholders) or a reaction; channels, roles, a cooldown, delete the trigger | Guild Messages, Message Content (privileged) |
 | `afk` | `/afk [reason]`: who mentions you is told since when; your next message ends it; an optional welcome back and `[AFK]` nickname | Guild Messages |
 | `highlights` | `/highlight add remove list`: a DM when a word is said in a channel you can see (up to 10 words, a cooldown) | Guild Messages, Message Content (privileged) |
 | `games` | `/coinflip /dice /rps /blackjack /slots`, for fun or for coins: min and max bet, a house edge on winnings, cooldowns, crypto randomness; rps against a member with buttons, blackjack with Hit/Stand | — |
-| `pets` | `/pet adopt feed play walk status rename release`: a pet whose fullness, happiness and energy fall with time; feeding costs coins or a catalog food item; pet XP and levels | — |
+| `pets` | `/pet adopt feed play walk status rename release capsule prestige`: a pet whose fullness, happiness and energy fall with time; feeding costs coins or a catalog food item; pet XP and levels; capsules hatch a random species; prestige trades level for a star and an XP bonus | — |
 | `housing` | `/house view place remove unlock`: rooms bought with coins, furnished with `furniture` items from the inventory | — |
 | `achievements` | goals on messages, voice minutes, level, coins, daily streak or pet level; unlocked once with coins, a role or an item, announced in a channel or by DM; `/achievements` | Guild Messages, Voice States |
 | `counting` | a counting channel: the next number, never twice in a row, ✅/❌, a wrong number resets (or warns); `/counting stats` with the record | Guild Messages, Message Content (privileged) |
+| `text-filters` | Capitals, emoji spam, repeated text, zalgo, line spam, scam links, blocked sites; strikes → timeout; log and drama channel. Each filter can set its own exempt roles and channels, only-in channels, action (delete, delete and warn, delete and time out, strike only) and strike count | Message Content (privileged) |
+| `channel-rules` | Media-only channels, auto-delete after N seconds (all messages, or those with links, invites, files, images, text only, some words or an RE2 pattern; from bots or humans), honeypot channel | Message Content only with media-only channels |
+| `nicknames` | Dehoist and sanitize names on join/change; `/dehoist` sweep | Server Members (privileged) |
+| `info` | /whois, /serverinfo, /avatar, /roleinfo, /channelinfo, "User info" menu | none (Server Members only with `trackBoosts`) |
+| `snipe` | /snipe, /editsnipe (opt-in, keeps text `keepMinutes`) | Message Content |
+| `reports` | /report, "Report message" menu, staff buttons | none |
+| `channel-tools` | /clone, /stealemoji (staff); /timer and /timer-cancel (everyone, at most 10 timers per server) | none |
+| `command-permissions` | per command (a module's or a blueprint's): roles and channels allowed or denied, an optional refusal message. It only restricts: a module's own checks still apply, and Administrators and the server owner are never blocked. Buttons and menus are not covered | none |
+| `events` | `/event create` (a form) posts a sign-up card: ✅ Going, ❔ Maybe, ❌ Not going, a capacity with a waitlist, an attendee role, reminders, repeating events; `/event list`, `edit`, `cancel`, `ics`; `/events-feed`, a calendar feed to subscribe to | — |
+| `fishing` | /fish cast, bag, sell, rod: catches from junk to legendary, better rods for coins | — |
+| `quests` | /quests show, claim: 3 daily quests per member (messages, voice, fish, reputation) for coins and XP | Guild Messages, Voice States |
+| `mail` | /mail send, inbox, claim, return: item mail that expires back to the sender | — |
+| `boosts` | thanks who boosts: a message, a role and coins, once per boost | Server Members |
+| `ranks` | `/ranks list join leave`: roles members take themselves, one at a time when exclusive | — |
+| `role-tools` | `/roleall add remove status cancel`: a role given to or taken from many members in batches, with progress | Server Members |
 
 Message Content is a privileged intent: switch it on in the Developer Portal (Bot → Message Content
 Intent) before turning on `autoresponder`, `highlights` or `counting`, or the gateway refuses to connect. `afk`
@@ -181,6 +233,88 @@ the privileged Message Content intent (turn on "Message Content Intent" in the D
 Bot tab). It keeps only the count, never the text. Games, pets and housing pay and charge in the
 Economy's `coins`; a pet's XP is the `pet-xp` balance, which Achievements reads for pet levels.
 Achievements are checked when a member writes or leaves voice, and on `/achievements`.
+
+**Moderation.** Every action is a numbered case:
+- `/case view n` shows a case. `/case reason n text` changes its reason, and the change is logged.
+- Warn, timeout, kick, ban and softban take an optional file as evidence.
+- `/ban duration` lifts itself, even after a restart.
+- `/massban` bans up to 50 ids after a confirmation.
+- `/lock` and `/unlock` close one channel and put back exactly what it had.
+- `/note` keeps private staff notes. `/note-delete` removes one by its number in `/note list`, or all of them with `all:True`; the log channel records who did it.
+- With *Moderator role ids*, those roles use the commands without the Discord permission, but never on someone ranked above them.
+- With *Warnings expire after*, old warnings stop counting.
+
+**AutoMod.** *Discord's word lists* turns on Discord's profanity, sexual-content and slur lists as one rule. Discord allows only one such rule per server.
+
+**Logs.** These come from the audit log: role changes; channels and roles created, edited or deleted; nicknames, timeouts, unbans and bulk deletes. Each entry says who did it and shows old → new. Voice joins, moves and leaves are opt-in.
+
+**Text filters.** kon-dc's own filters, on top of Discord's AutoMod. Each filter has a switch and a threshold.
+- Scam links: look-alikes of Discord, Steam and Nitro.
+- `blockedDomains` and `allowedDomains` match a domain and its subdomains.
+- A hit deletes the message, can DM the member, counts a strike (N strikes in a window gives a timeout) and is logged.
+- With `dramaChannelId`, each hit gets Timeout / Kick / Ban / Dismiss buttons that only staff who outrank the member can use.
+- Only a hash of the message is kept.
+
+**Channel rules.**
+- Media-only channels delete text-only messages.
+- `autoDelete` removes every message after 5 s to 24 h, in 5-second slots.
+- A honeypot channel softbans, bans, kicks or times out any non-staff member who writes there.
+
+**Nicknames.**
+- Strips hoisting characters, zalgo and invisible characters.
+- Turns fancy or fullwidth letters into plain ones.
+- `/dehoist` sweeps the member list in chunks.
+
+**Security additions.**
+- `watchDangerousPerms` alerts when a role gets dangerous permissions, or when such a role is given to a member.
+- With `revertDangerousPerms`, an untrusted member's change is undone.
+- `watchVanity` alerts when the vanity URL changes. The bot cannot set it back.
+
+**Info.** Facts as embeds for everyone, private by default.
+
+**Snipe.** Shows a channel's last deleted message and last edit for `keepMinutes` (1-60), then erases them. Staff only by default.
+
+**Reports.** Members report a member (/report) or a message (right click → Report message). Reports reach `channelId` with Resolve, Dismiss, Timeout 1h and Delete buttons for staff. A cooldown applies per reporter.
+
+**Channel tools.**
+- `/clone` copies a channel's type, category, permissions and slowmode.
+- `/stealemoji` adds another server's emoji (Manage Expressions).
+
+**Events.** `/event create` opens a form: title, description, start as `YYYY-MM-DD HH:mm` in the module's `timeZone`, minutes and capacity. Its options pick:
+- the channel;
+- a role to mention;
+- a repetition: daily, weekly, every two weeks or monthly;
+- a role that Going members hold until the event ends.
+
+The card updates live. When Going is full, a ✅ joins the waitlist. Whoever leaves frees the place for the first one waiting, who gets a DM. Reminders go by DM `remindMinutesBefore` the start, or as one message in the channel. When a repeating event ends, a new card is posted for the next one, with the answers cleared.
+
+Staff can `/event edit` and `/event cancel`: members with Manage Events, `creatorRoleIds` or the event's creator. Anyone can get `/event ics`, a calendar file for Google Calendar or Outlook. `/events-feed` (Manage Server) shows a calendar feed address that stays up to date: in Google Calendar use Other calendars → + → From URL. `regenerate:True` replaces its key and the old address stops working. At most 25 events per server.
+
+Note: a role mention is shown but does not ping, because bot messages ping users only (allowed_mentions). Channel reminders ping the Going members instead.
+
+**Fishing.** `/fish cast` draws from 18 fish in six rarities, with a cooldown and rarity weights you can change. Better rods shift the odds. A fish goes to the shared inventory when the catalog has an item `fish-<id>`; otherwise the module counts it itself. Emits `dc:fishing:caught`.
+
+**Daily quests.** Every member gets `perDay` quests each UTC day. `/quests show` shows progress bars. `/quests claim` pays each finished quest once, plus a bonus when all are done.
+
+**Mail.** `/mail send` takes a tradeable item from the sender and holds it in the recipient's mailbox. The recipient claims it with `/mail claim`. The sender can take unclaimed mail back with `/mail return`, and after `expireDays` the item goes back to the sender by itself.
+
+**Pets: capsules and prestige.**
+- `/pet capsule` hatches a random species for the capsule item or `capsuleCost` coins. It is for members without a pet.
+- `/pet prestige` at `prestigeLevel` puts the pet back at level 1 in exchange for a star, `prestigeCoins`, and +`prestigeXpPercent`% XP per star for good.
+
+**Community.**
+- `autorole` with *Wait for the rules screening* gives the roles when Discord says the member accepted the rules (Membership Screening), once.
+- `reaction-roles` in unique mode takes the member's other roles of that message and their other reactions; in limit mode a refused reaction is taken off.
+- `boosts` keeps each member's boost date, so only the change from not boosting to boosting is thanked.
+- `ranks` are self-assigned roles; `role-tools` gives or takes a role for the whole server about 200 members per run, so a restart forgets nothing.
+
+**Leveling.**
+- Reactions can give XP (`reactionXp`, to the one who reacts or the author), with a cooldown; channels can multiply XP.
+- `/levels period:week` and `month` rank this week's and this month's XP. With `periodWinnersChannelId`, the winners are posted when a week or a month ends.
+- `/rank` keeps its shape (`/rank [member]`). Members pick their card's colours with `/rank-style`, unless `memberStyles` is off.
+- `/xp-reset` takes every member's XP back to 0 after a confirmation, in batches. Level roles stay.
+
+**Giveaways and suggestions.** A giveaway's requirements are fixed when it starts; Enter explains what is missing. Staff verdicts on suggestions recolour the card, add the reason and can DM the author.
 
 Image cards (rank, wallet, leaderboard, profile, captcha, a generic stat card) are drawn as SVG and
 turned into PNG with `sharp`, which the API already ships. The API's image needs a font: Debian
@@ -219,8 +353,14 @@ example and a form schema):
 
 Any step can carry an `if` (`eq`, `neq`, `contains`, `starts_with`, `ends_with`, `gt`, `gte`, `lt`,
 `lte`, `empty`, `not_empty`, `in`, `not_in`). Triggers: `member_join`, `member_leave`, `message`,
-`reaction_add`, `reaction_remove`, `voice_join`, `voice_leave`, `item_used`, `kon_event` and
-`schedule` (every N minutes, or at a time of day on some weekdays, in a time zone). Commands can be
+`reaction_add`, `reaction_remove`, `voice_join`, `voice_leave`, `item_used`, `role_add`,
+`role_remove`, `kon_event` and `schedule` (every N minutes, or at a time of day on some weekdays, in
+a time zone). A `message` trigger may match `match.regex`, an RE2 regular expression (linear time,
+case-insensitive, at most 200 characters, no lookarounds or backreferences). `role_add` and `role_remove` fire when anyone (a moderator, another bot, this one)
+gives or takes a role, optionally only `match.roleId`; they run as the member whose role changed,
+with `{{role}}` (the role's id) and `{{by}}` (who changed it), read from the audit log: the bot
+needs View Audit Log, and a member runs them at most 10 times a minute, so two rules that give each
+other's roles cannot loop for ever. Commands can be
 slash commands or context menus (right click on a member or a message), gated by roles or by
 Discord permissions.
 
@@ -263,8 +403,22 @@ any other:
 - **quiz**: `/quiz ask`; the first right answer (in a form) wins coins and XP.
 
 "Describe a bot" (`POST /api/dc/blueprints/generate`) asks a core agent to write a blueprint from a
-description; the server checks it and asks once more with the problems. Nothing is saved until you
-save it in the editor.
+description; the server checks it and asks once more with the problems. With `base` (a definition)
+the agent edits that blueprint as asked and answers with the whole new one, so an editor can show
+what changed. Nothing is saved until you save it in the editor.
+
+The server assistant (`POST /api/dc/guilds/:guildId/assistant`) takes what a server needs in the
+person's words (`#channel` and `@role` included) and answers with a reply, the questions it needs
+answered first (a channel, a role, text or a choice), and proposed changes: modules to switch on or
+off with their settings, and custom commands to draft. Every module change comes back checked
+against that module's settings, with its settings before and after; nothing is saved. A panel shows
+the proposal, the person approves each change, and the panel applies it through the ordinary
+routes. Both calls use `agentId`, or `DISCORD_BUILDER_AGENT_ID` when it is left out.
+
+`GET /api/dc/guilds/:guildId/channels` and `GET /api/dc/guilds/:guildId/roles` list a server's channels (in Discord's order,
+each category followed by its channels) and roles (highest first, without @everyone) for a panel's
+pickers. They read Discord with the bot token, keep the answer for a minute (`?fresh=1` asks again)
+and answer 409 without `DISCORD_BOT_TOKEN`.
 
 ### Shared types
 
@@ -323,11 +477,21 @@ Modules, templates, a server's modules, commands and panels are bounded and come
 | `PUT /api/dc/guilds/:guildId` | admin, editor, or an agent with this kon's scope |
 | `GET /api/dc/guilds/:guildId/modules` | admin, editor, or an agent with this kon's scope |
 | `PUT /api/dc/guilds/:guildId/modules/:moduleId` | admin, editor, or an agent with this kon's scope |
+| `GET /api/dc/guilds/:guildId/cards/welcome-picture` | admin, editor, or an agent with this kon's scope |
+| `PUT /api/dc/guilds/:guildId/cards/welcome-picture` | admin, editor, or an agent with this kon's scope (multipart `file`: PNG, JPEG or WebP, 1 MB; Plus and Pro) |
+| `DELETE /api/dc/guilds/:guildId/cards/welcome-picture` | admin, editor, or an agent with this kon's scope |
 | `GET /api/dc/guilds/:guildId/commands` | admin, editor, or an agent with this kon's scope |
+| `GET /api/dc/guilds/:guildId/channels` | admin, editor, or an agent with this kon's scope |
+| `GET /api/dc/guilds/:guildId/roles` | admin, editor, or an agent with this kon's scope |
+| `GET /api/dc/guilds/:guildId/emojis` | admin, editor, or an agent with this kon's scope |
+| `POST /api/dc/guilds/:guildId/emojis` | admin, editor, or an agent with this kon's scope (a PNG, JPEG, GIF or WebP data URI up to 256 KB, or another emoji's id to copy) |
+| `DELETE /api/dc/guilds/:guildId/emojis/:emojiId` | admin, editor, or an agent with this kon's scope |
+| `POST /api/dc/guilds/:guildId/assistant` | admin, editor, or an agent with this kon's scope (runs a core agent, with no tools; saves nothing) |
 | `POST /api/dc/guilds/:guildId/commands/sync` | admin, editor, or an agent with this kon's scope |
 | `GET /api/dc/guilds/:guildId/panels` | admin, editor, or an agent with this kon's scope |
 | `POST /api/dc/guilds/:guildId/panels` | admin, editor, or an agent with this kon's scope |
 | `POST /api/dc/guilds/:guildId/panels/refresh` | admin, editor, or an agent with this kon's scope |
+| `DELETE /api/dc/guilds/:guildId/panels/:messageId` | admin, editor, or an agent with this kon's scope |
 | `GET /api/dc/blueprints` | admin, editor, or an agent with this kon's scope |
 | `POST /api/dc/blueprints` | admin, editor, or an agent with this kon's scope |
 | `POST /api/dc/blueprints/validate` | admin, editor, or an agent with this kon's scope |
@@ -363,6 +527,7 @@ Modules, templates, a server's modules, commands and panels are bounded and come
 | `POST /api/dc/member/guilds/:guildId/buy` | a member session, in that server; JSON only |
 | `GET /api/dc/contract` | anyone (the wire format, no data) |
 | `POST /api/dc/interactions` | Discord only: the Ed25519 signature is checked |
+| `GET /api/dc/guilds/:guildId/events.ics` | anyone with the server's feed key (`?key=`), while the events module is on |
 | `GET /api/dc/gateway/config` | the gateway worker's key, or an admin |
 | `POST /api/dc/gateway/events` | the gateway worker's key, or an admin |
 
@@ -397,7 +562,7 @@ which invite.
 
 `dc.policy.ts` decides. The team (admin, editor) reads and changes servers, modules, blueprints and
 panels; an agent needs `dc:*`, `kon:dc:*` or the operation's fine scope. Nothing is public except
-the two schemas. Discord is authenticated by its signature, and the gateway worker by an agent key
+the two schemas and a server's calendar feed (only with its 256-bit key). Discord is authenticated by its signature, and the gateway worker by an agent key
 that holds only the two gateway scopes: it cannot read or change the configuration. Row security on
 all five tables admits the team only; interactions and the worker write as the system after the
 route has authorized them.
@@ -419,9 +584,14 @@ The `DISCORD_*` variables above, read on every use, and:
 | `DISCORD_SHARD_COUNT`, `DISCORD_SHARD_IDS` | for the worker, as for the Go one: shard count (0 = Discord's recommendation) and which shards this process runs (empty = all) |
 | `DISCORD_CARD_IMAGE_HOSTS` | extra https hosts card images (item backgrounds) may come from; Discord's CDN always may |
 | `TWITCH_CLIENT_ID`, `TWITCH_CLIENT_SECRET` | the `feeds` module's Twitch live checks |
+| `KICK_CLIENT_ID`, `KICK_CLIENT_SECRET` | the `feeds` module's Kick live checks (an app at kick.com, client credentials) |
+| `DISCORD_FEEDS_BRIDGE_URL` | an RSSHub instance (`http://rsshub:1200`) for TikTok, X and Instagram feeds; X needs `TWITTER_AUTH_TOKEN` on that instance. Without it those feeds stay quiet and the log says why |
+| `DISCORD_SEARCH_SEARXNG_URL` or `BRAVE_SEARCH_API_KEY` | `/search`: a SearXNG instance with the JSON format on, or Brave's Search API (SearXNG wins when both are set) |
+| `YOUTUBE_API_KEY` | `/youtube` and the YouTube subscriber counter (YouTube Data API v3) |
 | `DISCORD_CLIENT_SECRET`, `DISCORD_OAUTH_REDIRECT_URL`, `DISCORD_MEMBER_SECRET` | the member page's Discord login: the app's secret, this API's `/api/dc/member/callback` (also in the Developer Portal), and 32+ random characters that sign sessions |
 | `DISCORD_PREMIUM_MODULES` | modules only premium servers can switch on (comma-separated ids) |
 | `DISCORD_FREE_BLUEPRINTS` | how many blueprints a free server can have on (empty = no limit) |
+| `DISCORD_BUILDER_AGENT_ID` | the core agent whose model writes for the builder (describe-your-bot, the server assistant) when a call names none |
 
 Module settings live per server in `dc_guild_modules` and are validated by each module's zod schema
 (`GET /api/dc/modules` returns each one as JSON Schema). Feeds are fetched over https only, never
@@ -442,6 +612,8 @@ registerDcExtension({
   ai: (req) => null, // a runner (a server's own key, credits), a refusal sentence, or null = core agents
   afterAi: (usage) => {}, // metering: purpose, server, member, characters in and out, ms
   botFor: (guildId) => null, // a branded bot's token and application for that server
+  brandedBots: () => [], // every branded bot ({ guildId, applicationId, token }) for the API's own gateway worker
+  cardImagesAllowed: (guildId) => false, // whether a server may use its own pictures on rank and welcome cards
   publicKeys: () => [], // more keys interactions may be signed with
   onEvent: (event) => undefined, // "drop" stops a gateway event before the modules
   onStaffAction: (action) => {}, // every write the team makes through the API

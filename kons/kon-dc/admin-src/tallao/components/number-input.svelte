@@ -11,6 +11,7 @@
 -->
 <script lang="ts">
   import { useLabels } from "$lib/i18n";
+  import { useFieldLabel } from "$lib/internal/field";
   import { cn } from "$lib/utils";
 
   import Icon from "./icon.svelte";
@@ -64,6 +65,13 @@
     onblur?: (e: FocusEvent) => void;
     [key: string]: unknown;
   } = $props();
+
+  // Inside a Field: named by the label text alone (not by the − and + buttons), unless it is
+  // given a name of its own.
+  const fieldLabel = useFieldLabel();
+  const labelledby = $derived(
+    ariaLabel || rest["aria-label"] || rest["aria-labelledby"] ? (rest["aria-labelledby"] as string | undefined) : fieldLabel
+  );
 
   const clampToRange = (n: number) => Math.min(max ?? Infinity, Math.max(min ?? -Infinity, n));
   const decimals = $derived((String(step).split(".")[1] ?? "").length);
@@ -122,6 +130,7 @@
     inputmode={Number.isInteger(step) && (min == null || min >= 0) ? "numeric" : "decimal"}
     class={cn("ta-number-field", inputClass)}
     aria-label={ariaLabel}
+    aria-labelledby={labelledby}
     value={value ?? ""}
     oninput={handleInput}
     onblur={handleBlur}

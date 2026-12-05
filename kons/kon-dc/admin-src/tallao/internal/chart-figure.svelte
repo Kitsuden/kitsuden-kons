@@ -97,7 +97,7 @@
 
 <style>
   .ta-chart { margin: 0; display: flex; flex-direction: column; gap: 0.5rem; min-width: 0; color: rgb(var(--ta-text)); }
-  .ta-chart-title { font-size: 0.875rem; font-weight: 600; }
+  .ta-chart-title { font-size: 0.875rem; font-weight: var(--ta-weight-strong, 600); }
 
   .ta-chart-empty {
     margin: 0;
@@ -113,10 +113,11 @@
   .ta-chart :global(.ta-chart-canvas) { position: relative; width: 100%; outline: none; border-radius: var(--ta-radius-sm); touch-action: pan-y; }
   .ta-chart :global(.ta-chart-canvas:focus-visible) { box-shadow: 0 0 0 2px rgb(var(--ta-accent) / 0.6); }
   .ta-chart :global(.ta-chart-svg) { display: block; overflow: visible; }
-  .ta-chart :global(.ta-chart-grid) { stroke: rgb(var(--ta-border)); stroke-width: 1; shape-rendering: crispEdges; }
+  /* `--ta-chart-grid-dash` ("1 5" for dotted guide lines) and `--ta-chart-grid-width`, set by the page; the base stays a line. */
+  .ta-chart :global(.ta-chart-grid) { stroke: rgb(var(--ta-border)); stroke-width: var(--ta-chart-grid-width, 1); stroke-dasharray: var(--ta-chart-grid-dash, none); shape-rendering: crispEdges; }
   .ta-chart :global(.ta-chart-base) { stroke: rgb(var(--ta-muted)); stroke-width: 1; shape-rendering: crispEdges; }
   .ta-chart :global(.ta-chart-ref) { stroke: rgb(var(--ta-subtle)); stroke-width: 1; stroke-dasharray: 4 3; }
-  .ta-chart :global(.ta-chart-axis) { fill: rgb(var(--ta-text-dim)); font-size: 11px; font-variant-numeric: tabular-nums; }
+  .ta-chart :global(.ta-chart-axis) { fill: rgb(var(--ta-text-dim)); font-size: var(--ta-text-xs, 12px); font-variant-numeric: tabular-nums; }
   .ta-chart :global(.ta-chart-crosshair) { stroke: rgb(var(--ta-muted)); stroke-width: 1; }
   /* Ring in the surface color: the point stays readable even where it crosses another mark. */
   .ta-chart :global(.ta-chart-dot) { stroke: rgb(var(--ta-surface)); stroke-width: 2; }
@@ -130,7 +131,7 @@
     display: flex;
     flex-direction: column;
     gap: 0.25rem;
-    font-size: 0.75rem;
+    font-size: var(--ta-text-xs, 0.75rem);
     color: rgb(var(--ta-text));
     background: rgb(var(--ta-surface));
     border: 1px solid rgb(var(--ta-border));
@@ -144,6 +145,8 @@
   .ta-chart :global(.ta-chart-tooltip-row span:last-child) { color: rgb(var(--ta-text-dim)); }
   .ta-chart :global(.ta-chart-key) { width: 0.625rem; height: 0.625rem; border-radius: 2px; flex-shrink: 0; }
   .ta-chart :global(.ta-chart-line) { width: 0.875rem; height: 2px; border-radius: 1px; flex-shrink: 0; }
+  /* A comparison line: dashes in the text colour, the same in the tooltip as on the chart. */
+  .ta-chart :global(.ta-chart-line--dashed) { background: repeating-linear-gradient(90deg, currentColor 0 4px, transparent 4px 6px); }
 
   .ta-chart-data {
     align-self: flex-start;
@@ -152,7 +155,7 @@
     min-width: 1.5rem;
     padding: 0.125rem 0;
     font: inherit;
-    font-size: 0.75rem;
+    font-size: var(--ta-text-xs, 0.75rem);
     /* The accent pulled towards the text colour: readable on the dark and the light surface. */
     color: color-mix(in srgb, rgb(var(--ta-accent)) 65%, rgb(var(--ta-text)));
     background: none;

@@ -15,6 +15,10 @@
  *              verified role is the prize. Raid scripts do not read images.
  *   LOCKDOWN   /lockdown on: @everyone loses Send Messages, Add Reactions, Connect and threads,
  *              /lockdown off puts back exactly what it had.
+ *   DANGEROUS PERMISSIONS  a role given Administrator, Ban, Kick, Manage Server/Roles/Channels/
+ *              Webhooks or Mention Everyone, or such a role given to a member: the alert channel is
+ *              told, and (optionally) an untrusted executor's change is undone.
+ *   VANITY     the server's vanity URL changed: the alert channel is told (the API cannot set it back).
  *
  * Needs the bot's role above the roles it strips, and Manage Roles, Kick, Ban, View Audit Log.
  */
@@ -24,7 +28,7 @@ import { randomInt } from "node:crypto";
 import { z } from "@kitsuden/engine/zod";
 
 import { INTENTS, Snowflake } from "./dc.contract";
-import { clip, customId, defineDcModule, hasPermissions, messageOf, permissionBits, registerDcModule, type DcModule, type ModuleRuntime, type Reply } from "./dc.modules";
+import { clip, customId, defineDcModule, hasPermissions, messageOf, permissionBits, registerDcModule, type DcEvent, type DcModule, type ModuleRuntime, type Reply } from "./dc.modules";
 
 const ME = (text: string): Reply => ({ content: clip(text), ephemeral: true });
 
@@ -74,6 +78,16 @@ const SecurityConfig = z
     raidMinutes: z.number().int().min(1).max(1440).default(15).meta({ title: "Raid mode lasts (minutes)" }),
 
     verifiedRoleId: Snowflake.optional().meta({ title: "Verified role id", description: "What the captcha gives" }),
+
+    watchDangerousPerms: z.boolean().default(false).meta({
+      title: "Watch dangerous permissions",
+      description: "Alert when a role gets Administrator, Ban, Kick, Manage Server/Roles/Channels/Webhooks or Mention Everyone, or such a role is given to a member",
+    }),
+    revertDangerousPerms: z.boolean().default(false).meta({
+      title: "Undo dangerous permissions",
+      description: "When an untrusted member gives them: take the permissions back from the role, or the role back from the member",
+    }),
+    watchVanity: z.boolean().default(false).meta({ title: "Watch the vanity URL", description: "Alert when the server's vanity invite changes" }),
   })
   .strict();
 type SecurityConfig = z.output<typeof SecurityConfig>;
@@ -119,6 +133,111 @@ async function punish(rt: ModuleRuntime, config: SecurityConfig, userId: string,
   if (config.quarantineRoleId) await rt.rest.addRole(rt.guildId, userId, config.quarantineRoleId);
 }
 
+/** Permissions that let a member wreck a server. */
+export const DANGEROUS_PERMISSIONS: Record<string, bigint> = {
+  Administrator: 1n << 3n,
+  "Ban Members": 1n << 2n,
+  "Kick Members": 1n << 1n,
+  "Manage Server": 1n << 5n,
+  "Manage Roles": 1n << 28n,
+  "Manage Channels": 1n << 4n,
+  "Manage Webhooks": 1n << 29n,
+  "Mention Everyone": 1n << 17n,
+};
+const DANGER_MASK = Object.values(DANGEROUS_PERMISSIONS).reduce((a, b) => a | b, 0n);
+const AUDIT_ROLE_CREATE = 30;
+const AUDIT_ROLE_UPDATE = 31;
+const AUDIT_MEMBER_ROLE_UPDATE = 25;
+
+/** A permission bitfield as an audit entry or a role carries it (a decimal string); 0 when it is not one. */
+export function permissionsOf(v: unknown): bigint {
+  if (typeof v === "string" && /^\d{1,20}$/.test(v)) return BigInt(v);
+  if (typeof v === "number" && Number.isSafeInteger(v) && v >= 0) return BigInt(v);
+  return 0n;
+}
+
+/** The names of the dangerous permissions in a bitfield. */
+export function dangerousNames(bits: bigint): string[] {
+  return Object.entries(DANGEROUS_PERMISSIONS)
+    .filter(([, bit]) => (bits & bit) !== 0n)
+    .map(([name]) => name);
+}
+
+/**
+ * A role given dangerous permissions (created or edited), or a role holding them given to a member:
+ * the alert channel is told; with `revertDangerousPerms`, an untrusted executor's change is undone.
+ * The bot's own changes are never watched (its revert would come back as an audit entry).
+ */
+async function watchDangerous(rt: ModuleRuntime, config: SecurityConfig, executor: string, audit: NonNullable<DcEvent["audit"]>) {
+  if (executor === rt.botUserId || !audit.targetId) return;
+  const target = audit.targetId;
+
+  if (audit.action === AUDIT_ROLE_UPDATE || audit.action === AUDIT_ROLE_CREATE) {
+    const change = audit.changes?.find((c) => c.key === "permissions");
+    if (!change) return;
+    const after = permissionsOf(change.new);
+    const added = after & ~permissionsOf(change.old) & DANGER_MASK;
+    if (!added) return;
+    const names = dangerousNames(added).join(", ");
+    const trusted = await protectedMember(rt, config, executor);
+    let outcome = trusted ? rt.t("A trusted member did it: left as it is.") : "";
+    if (config.revertDangerousPerms && !trusted) {
+      try {
+        await rt.rest.editRole(rt.guildId, target, { permissions: String(after & ~added) }, "Security: dangerous permissions given by an untrusted member");
+        outcome = rt.t("I took them back.");
+        rt.problems.clear("permissions", "security:revert");
+      } catch (err) {
+        outcome = rt.t("I could not take them back ({error}): my role must be above that role.", { error: messageOf(err).slice(0, 200) });
+        rt.problems.report({ area: "permissions", source: "security:revert", error: err, hint: "Undoing dangerous permissions needs Manage Roles and my role above the role." });
+      }
+    }
+    await alert(rt, config, rt.t("Dangerous permissions given"), `${rt.t("<@{who}> gave the role <@&{role}>: {perms}.", { who: executor, role: target, perms: names })} ${outcome}`.trim());
+    return;
+  }
+
+  if (audit.action === AUDIT_MEMBER_ROLE_UPDATE && audit.roles?.added.length) {
+    if (target === rt.botUserId) return;
+    const added = audit.roles.added;
+    const roles = await rt.rest.listRoles(rt.guildId);
+    const risky = roles.filter((r) => added.includes(r.id) && (permissionsOf(r.permissions) & DANGER_MASK) !== 0n);
+    if (!risky.length) return;
+    const trusted = await protectedMember(rt, config, executor);
+    let outcome = trusted ? rt.t("A trusted member did it: left as it is.") : "";
+    if (config.revertDangerousPerms && !trusted) {
+      try {
+        for (const r of risky) await rt.rest.removeRole(rt.guildId, target, r.id);
+        outcome = rt.t("I took the role back.");
+        rt.problems.clear("permissions", "security:revert");
+      } catch (err) {
+        outcome = rt.t("I could not take the role back ({error}): my role must be above it.", { error: messageOf(err).slice(0, 200) });
+        rt.problems.report({ area: "permissions", source: "security:revert", error: err, hint: "Undoing dangerous roles needs Manage Roles and my role above them." });
+      }
+    }
+    const lines = risky.map((r) => `<@&${r.id}> (${dangerousNames(permissionsOf(r.permissions) & DANGER_MASK).join(", ")})`).join("; ");
+    await alert(rt, config, rt.t("Dangerous role given"), `${rt.t("<@{who}> gave <@{member}>: {roles}.", { who: executor, member: target, roles: lines })} ${outcome}`.trim());
+  }
+}
+
+/** The vanity URL as last seen, against what Discord says now: an alert when it changed. */
+async function watchVanity(rt: ModuleRuntime, config: SecurityConfig, code: string | null) {
+  const now = code ?? "";
+  const before = await rt.kv.get("vanity");
+  if (before === now) return;
+  await rt.kv.set("vanity", now);
+  // The first time it is only remembered.
+  if (typeof before !== "string") return;
+  const none = rt.t("(none)");
+  await alert(
+    rt,
+    config,
+    rt.t("Vanity URL changed"),
+    rt.t("The vanity URL went from {old} to {new}. I cannot set it back through Discord's API: check the audit log, and change it in Server Settings if it was not meant.", {
+      old: before ? `discord.gg/${before}` : none,
+      new: now ? `discord.gg/${now}` : none,
+    })
+  );
+}
+
 /** Counts an action in the window (this bucket and the previous one): the total. */
 async function count(rt: ModuleRuntime, key: string, windowSeconds: number): Promise<number> {
   const bucket = Math.floor(rt.now().getTime() / 1000 / windowSeconds);
@@ -133,10 +252,10 @@ const CAPTCHA_MINUTES = 5;
 export const securityModule = defineDcModule({
   id: "security",
   name: "Security",
-  description: "Anti-nuke from the live audit log, a join gate, raid mode, captcha verification and /lockdown.",
+  description: "Anti-nuke from the live audit log, a join gate, raid mode, captcha verification, /lockdown, and watches on dangerous permissions and the vanity URL.",
   config: SecurityConfig,
-  intents: INTENTS.GUILD_MODERATION | INTENTS.GUILD_MEMBERS,
-  events: ["GUILD_AUDIT_LOG_ENTRY_CREATE", "GUILD_MEMBER_ADD"],
+  intents: INTENTS.GUILDS | INTENTS.GUILD_MODERATION | INTENTS.GUILD_MEMBERS,
+  events: ["GUILD_AUDIT_LOG_ENTRY_CREATE", "GUILD_MEMBER_ADD", "GUILD_UPDATE"],
   panelIds: ["verify"],
   commands: () => [
     {
@@ -172,7 +291,29 @@ export const securityModule = defineDcModule({
     };
   },
 
+  async onConfigure(enabled, config, rt) {
+    // The vanity URL as it is now: the first change after this is the one alerted.
+    if (enabled && config.watchVanity) await watchVanity(rt, config, (await rt.rest.getGuild(rt.guildId)).vanityCode);
+  },
+
   async onEvent(event, config, rt) {
+    // ── Vanity URL ──
+    if (event.type === "GUILD_UPDATE") {
+      if (config.watchVanity && event.guild) await watchVanity(rt, config, event.guild.vanityCode);
+      return;
+    }
+
+    // ── Dangerous permissions ──
+    if (event.type === "GUILD_AUDIT_LOG_ENTRY_CREATE" && event.audit && event.user && (config.watchDangerousPerms || config.revertDangerousPerms)) {
+      try {
+        await watchDangerous(rt, config, event.user.id, event.audit);
+      } catch (err) {
+        // The anti-nuke below still runs.
+        rt.logger.warn("Security: the dangerous permission watch failed", { message: messageOf(err) });
+        rt.problems.report({ area: "permissions", source: "security:watch", error: err, hint: "The watch reads the roles: it needs Manage Roles." });
+      }
+    }
+
     // ── Anti-nuke ──
     if (event.type === "GUILD_AUDIT_LOG_ENTRY_CREATE" && event.audit && event.user && config.antiNuke) {
       const kind = (Object.keys(AUDIT) as Watched[]).find((k) => AUDIT[k] === event.audit!.action);

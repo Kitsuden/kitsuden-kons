@@ -26,8 +26,9 @@ import {
   type ModuleRuntime,
   type Reply,
 } from "./dc.modules";
+import { bumpToday, REP_TODAY } from "./dc.quests";
 
-const ME = (text: string): Reply => ({ content: clip(text), ephemeral: true });
+const ME =(text: string): Reply => ({ content: clip(text), ephemeral: true });
 const idOf = (v: unknown) => (typeof v === "string" && /^\d{15,20}$/.test(v) ? v : null);
 const number = (n: number) => new Intl.NumberFormat("en-US").format(n);
 const dayOf = (d: Date) => Math.floor(d.getTime() / 86_400_000);
@@ -155,6 +156,8 @@ export const profileModule = defineDcModule({
       const r = await rt.profiles.giveRep(user.id, to, config.repHours);
       if (!r.ok) return ME(rt.t("You can give reputation again <t:{at}:R>.", { at: Math.floor(r.nextAt.getTime() / 1000) }));
       rt.emit("dc:reward:granted", { guildId: rt.guildId, userId: to, currency: "rep", amount: 1, balance: r.rep, moduleId: "profile", global: true });
+      // The "give reputation" daily quest counts it (dc.quests.ts).
+      await bumpToday(rt, user.id, REP_TODAY, dayOf(rt.now()));
       return { content: rt.t("{name} gave <@{to}> a reputation point (+{rep}).", { name: user.name, to, rep: number(r.rep) }) };
     }
 
