@@ -325,6 +325,8 @@ importers:
 
   kons/kon-odoo: {}
 
+  kons/kon-office: {}
+
   kons/kon-payments:
     devDependencies:
       typescript:

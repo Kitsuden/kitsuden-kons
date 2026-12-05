@@ -96,6 +96,7 @@ use a kon has had, not how many features it has:
 | `kon-koe` | experimental | 0.3.1 | 1 | `/api/koe` | One inbox for WhatsApp Cloud API, Messenger, Instagram and web chat: bot and human handoff, Meta windows and… |
 | `kon-listings` | experimental | 0.2.0 | 1 | `/api/listings` | Listings of any kind (real estate, vehicles, jobs) with a public search for your own site, inquiries from… |
 | `kon-odoo` | experimental | 0.1.0 | 1 | `/api/odoo` | Odoo as the ERP behind a shop: a mirror of its catalog, stock and prices kept in step by signed notices… |
+| `kon-office` | experimental | 0.1.0 | 1 | `/api/office` | Watch your agents work: each one drawn at a desk, with what it is doing now, what waits for approval and how… |
 | `kon-payments` | experimental | 1.3.0 | 1 | `/api/payments` | Payments and subscriptions with Stripe, Lemon Squeezy, Paddle and PayPal |
 
 ### Content and community

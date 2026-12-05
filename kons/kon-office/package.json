@@ -1,0 +1,42 @@
+{
+  "name": "@kitsuden/kon-office",
+  "version": "0.1.0",
+  "description": "Watch your agents work: each one drawn at a desk, with what it is doing now, what waits for approval and how its last runs went",
+  "type": "module",
+  "main": "./index.ts",
+  "types": "./index.ts",
+  "files": [
+    "AGENTS.md",
+    "README.md",
+    "admin",
+    "index.ts",
+    "kon.json",
+    "migrations",
+    "office.policy.ts",
+    "office.routes.ts",
+    "office.schema.ts"
+  ],
+  "scripts": {
+    "build": "pnpm exec tsc",
+    "dev": "pnpm exec tsc --watch",
+    "typecheck": "tsc --noEmit"
+  },
+  "keywords": [
+    "kitsuden",
+    "kon",
+    "office",
+    "agents",
+    "oversight"
+  ],
+  "license": "MIT",
+  "peerDependencies": {
+    "drizzle-orm": "^0.45.0",
+    "hono": "^4.7.0"
+  },
+  "kitsuden": {
+    "type": "kon",
+    "id": "kon-office",
+    "core": false,
+    "defaultEnabled": false
+  }
+}
