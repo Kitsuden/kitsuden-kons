@@ -6,7 +6,7 @@ teams whose members book shared spaces and a desk that manages them.
 
 | Maturity | Category | Version | Mounted at | Requires |
 | --- | --- | --- | --- | --- |
-| beta | business | 1.1.0 | `/api/booking` | kon-media; core `auth` |
+| beta | business | 1.2.0 | `/api/booking` | kon-media; core `auth` |
 
 ## Install
 
@@ -49,6 +49,18 @@ from them. The room row is locked (`FOR UPDATE`) while a booking is created.
 The schema has recurrence columns (`recurrence`, `recurrence_end_date`, `parent_booking_id`) but
 no route writes them: recurring bookings are not implemented.
 
+## Limits
+
+- Maturity is `beta`. Recurring bookings do not exist, and a blackout's `isRecurring` flag is
+  stored but ignored: only its own date range blocks the room.
+- Opening days and hours are UTC only. With hours set, a booking fits inside one day's hours;
+  multi-day bookings need a room with no hours. A room with no hours is open around the clock,
+  and an empty `availableDays` opens every day.
+- Everything is UTC. A booking's `timezone` is stored as a label and changes no calculation.
+- No payments and no messages: the price is the hourly rate times the hours (the daily rate is
+  stored, never used), nothing is charged, no email is sent, and `reminder_sent_at` is never
+  written.
+
 ## HTTP API
 
 All paths are under `/api/booking`. "Staff" means a human admin or editor, or an agent whose key
@@ -63,7 +75,7 @@ opens the whole kon (see [Who can do what](#who-can-do-what)).
 | `POST /api/booking/rooms` | staff | Create a room (slug derived from the name if absent; 409 if taken). `amenityIds` links amenities. |
 | `PATCH /api/booking/rooms/:id` | staff | Partial update, plus `isActive`. `amenityIds` replaces the amenity list. |
 | `DELETE /api/booking/rooms/:id` | admin (not editors) | Delete a room and, in cascade, all its bookings, notes, amenity links and blackouts. |
-| `GET /api/booking/rooms/:id/slots` | any session (see note) | 30-minute steps of `duration` minutes (15-1440, default 60) for `date` (YYYY-MM-DD, UTC) within the room's hours (default 08:00-18:00 UTC), each marked available or not. |
+| `GET /api/booking/rooms/:id/slots` | any session (see note) | 30-minute steps of `duration` minutes (15-1440, default 60) for `date` (YYYY-MM-DD, UTC) within the room's hours (UTC; the whole day when the room has none), only those a booking would accept, each marked unavailable when it overlaps a booking or a blackout. No slots on a day the room does not open. |
 | `GET /api/booking/rooms/:id/blackout` | any session (see note) | Blackout periods of a room (past ones included), by start, in pages: `limit` (1-500, default 500), `offset`, `hasMore`. Staff also see the reason and who created them. |
 | `POST /api/booking/rooms/:id/blackout` | staff | Create a blackout period (`startDate`, `endDate`, optional `reason`, `isRecurring`). Existing bookings are not touched. |
 | `DELETE /api/booking/blackout/:blackoutId` | staff | Remove a blackout period. |
@@ -76,7 +88,7 @@ opens the whole kon (see [Who can do what](#who-can-do-what)).
 | Route | Who | What it does |
 | --- | --- | --- |
 | `GET /api/booking/bookings` | signed in | A user gets their own; staff get all and may filter by `userId`. Filters `roomId`, `status`, `startAfter`, `startBefore`, `limit` (max 100), `offset`. |
-| `POST /api/booking/bookings` | signed in | Book a room in the caller's name: `confirmed`, or `pending` if the room requires approval. 404 unknown room, 409 conflict, 422 limits. |
+| `POST /api/booking/bookings` | signed in | Book a room in the caller's name: `confirmed`, or `pending` if the room requires approval. 404 unknown room, 409 conflict, 422 limits (duration, notice, capacity, opening days and hours in UTC). |
 | `GET /api/booking/bookings/:id` | owner or staff | One booking with room and notes. The owner does not see staff fields or internal notes. |
 | `PATCH /api/booking/bookings/:id` | owner or staff | Edit descriptive fields. The owner (while pending or confirmed) may only change `status` to `cancelled`; staff may set any status, `metadata` and `rejectionReason`. |
 | `POST /api/booking/bookings/:id/cancel` | owner or staff | Cancel with an optional `reason`. The owner only while pending or confirmed. |
@@ -124,8 +136,8 @@ writing an internal note, cancelling a booking that is no longer pending or conf
 
 ## Configuration
 
-None. The kon reads no environment variables or settings. Room defaults (08:00-18:00 UTC when no
-hours are set, weekdays, 1-8 hours, 30 days ahead, capacity 4) are per room and set through the
+None. The kon reads no environment variables or settings. Room defaults (no hours, so open around
+the clock; weekdays; 1-8 hours, 30 days ahead, capacity 4) are per room and set through the
 API.
 
 ## Agents and MCP
@@ -153,7 +165,8 @@ operations sensitive in the panel. Details for agents: [AGENTS.md](AGENTS.md).
 | --- | --- |
 | `tests/unit/kon-booking-security.test.ts` | Roles, strict bodies, conflicts under row security, 404 for other people's bookings, internal notes, editor as staff, database RLS |
 | `tests/unit/kon-booking-agent-delete-room.test.ts` | Room deletion through the policy (admin agents yes, editors no); anonymous public reads at kon level |
-| `tests/unit/booking-slots-timezone.test.ts` | Slots computed in UTC on a server in another time zone |
+| `tests/unit/booking-slots-timezone.test.ts` | Slots computed in UTC on a server in another time zone; closed days have no slots and refuse bookings; a room with no hours lists the whole day; blackouts mark slots unavailable |
+| `tests/unit/kon-booking-opening-hours.test.ts` | Which bookings fit a room's opening days and hours |
 | `tests/unit/kon-booking-pagination.test.ts` | Pages of `list-rooms`, `list-blackouts` and `my-bookings` (`limit`, `offset`, `hasMore`); `includeBookings` and the deprecated `include_bookings` |
 | `tests/unit/effective-agents-in-kons.test.ts` | Agents with `admin`, `booking:*`, `kon:booking:*` see and manage all bookings |
 

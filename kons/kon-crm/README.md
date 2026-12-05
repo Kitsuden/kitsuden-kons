@@ -118,6 +118,21 @@ What the code does with them:
   `crm:deal:status-changed`, `crm:contact:created`, `crm:email:received`,
   `crm:observation:suggested`, `crm:observation:applied` (`crm.events.ts`).
 
+## Limits
+
+- Beta. The Gmail, Google Calendar and Microsoft inbox sync is tested only against faked provider
+  responses, and the end-to-end Playwright file (`tests/crm.integration.spec.ts`) skips every test
+  without a running test API and `KITSUDEN_API_TOKEN`.
+- Totals add deal values as stored, whatever their currency: the funnel, the forecast and company
+  stats convert nothing.
+- The inbox reads Google (Gmail, the primary calendar) and Microsoft Graph only, through Kitsuden
+  connections: no IMAP. It keeps headers and the provider's preview, never a body or attachment.
+- Inbound email takes `mailgun`, `postmark` or `generic` posts, rejects everything while
+  `CRM_INBOUND_ALLOWED_SENDERS` is empty, and never creates a contact.
+- Billing is kon-conta's job: without it the billing routes answer 409.
+- CSV import takes at most 5,000 rows (5 MB of text) per call. It never overwrites: a row that
+  matches a contact only fills that contact's empty fields.
+
 ## HTTP API
 
 All routes except `/api/crm/public/*` need a session and pass the host's staff gate. "view" and

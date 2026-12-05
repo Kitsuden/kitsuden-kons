@@ -397,6 +397,27 @@ describe("folder and group", () => {
     expect((await request("staff", "GET", `/documents/${g.id}`)).status).toBe(200);
     expect((await request("b", "GET", `/documents/${g.id}`)).status).toBe(404);
   });
+
+  test("folders nest at most kon.json `maxDepth` (5) deep: the sixth level is a 422", async () => {
+    let parentId: string | undefined;
+    for (let depth = 1; depth <= 5; depth++) {
+      const res = await request("admin", "POST", "/categories", {
+        name: `Depth ${depth}`,
+        slug: `depth-${depth}`,
+        allowedRoles: ["editor"],
+        ...(parentId ? { parentId } : {}),
+      });
+      expect(res.status, `depth ${depth}`).toBe(201);
+      parentId = (await json(res)).id;
+    }
+    const sixth = await request("admin", "POST", "/categories", {
+      name: "Depth 6",
+      slug: "depth-6",
+      allowedRoles: ["editor"],
+      parentId,
+    });
+    expect(sixth.status).toBe(422);
+  });
 });
 
 describe("allowlist and impersonation", () => {

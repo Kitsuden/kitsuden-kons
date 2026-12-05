@@ -146,6 +146,22 @@ with an optional comment, by whoever had the conversation; a new rating replaces
 Spending: each bot has prices per million input and output tokens. Every answer stores its tokens and cost;
 `dailyBudgetUsd` stops the bot for the day once spent.
 
+## Limits
+
+- Experimental. The routes and the kon-koe channel contract have unit tests; the **Assistants** admin
+  view (`admin-src/`) has none.
+- It cannot answer by itself: without the core's agent engine every question is a 409. Prices per
+  million tokens default to 0, so cost and `dailyBudgetUsd` count nothing until an admin sets them.
+- What the model sees: the last 10 question-and-answer pairs, a summary of what came before once a
+  conversation passes 30 messages, and 4 to 8 knowledge passages depending on the embedding model. A
+  question is at most 2,000 characters; a channel turn is cut, without error, to 4,000 characters of
+  message, 4,000 of store context and the last 40 history items.
+- Knowledge lives in the core (`ctx.knowledge`, Kitsuden 0.10 and later). On an older host it stays in
+  `chat_chunks`, where a database without pgvector holds at most 5,000 passages per bot and word search
+  reads them all on each question. A document cannot be edited: delete it and add it again.
+- No route deletes a single conversation and nothing expires them: messages stay until their bot
+  is deleted, and deleting a bot deletes its knowledge, conversations and usage history with it.
+
 ## HTTP API
 
 Admin (configure):

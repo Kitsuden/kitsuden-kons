@@ -65,6 +65,21 @@ came from), and a `search_vector` kept by a trigger.
   realtime channel.
 - **Cache.** List answers are cached for 60 seconds and invalidated by every write.
 
+## Limits
+
+- No scheduler. A post left in status `scheduled` never goes public by itself; only a `published`
+  post with a future `publishedAt` waits for its date. `blog:post:published` fires when the status
+  is set, not when that date arrives.
+- No version history: a save overwrites the post (`expectedUpdatedAt` only stops a concurrent save
+  when the client sends it), and a delete cannot be undone.
+- List search is a substring match on title and excerpt only; the body and the `search_vector`
+  column are not searched. A list page holds at most 100 posts.
+- No RSS feed and no sitemap: `rss`, `feed` and `sitemap` are only reserved slugs; the kon serves
+  neither.
+- The blog tables have no row security; every visibility rule lives in the handlers.
+- The Facebook re-scrape is an outbound call sent without an access token. No test covers it or the
+  image check.
+
 ## HTTP API
 
 Reads (anyone; staff also see unpublished posts):

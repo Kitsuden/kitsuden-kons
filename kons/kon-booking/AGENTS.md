@@ -94,7 +94,8 @@ agent opening the whole kon) manage rooms and every booking. Human docs: [README
   delete rooms" and `tests/unit/kon-booking-agent-delete-room.test.ts`.
 - **Status transitions:** check-in only from `confirmed`, check-out only from `checked_in`; the
   owner may only move to `cancelled`, and only while `pending` or `confirmed`.
-- **Slots are computed in UTC.** Guard: `tests/unit/booking-slots-timezone.test.ts`.
+- **Slots are computed in UTC, by the same rule as create-reservation** (`booking.hours.ts`), and a
+  slot over a booking or a blackout is unavailable. Guard: `tests/unit/booking-slots-timezone.test.ts`.
 - **Manage permission before the body** on `create-room`, `create-service`, `create-blackout`,
   `delete-blackout` (`MANAGES_ROOMS`): a caller without permission gets 403, not a 422 that leaks
   the schema.

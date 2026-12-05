@@ -33,6 +33,20 @@ uuid. If a record's slug changes, its marks are orphaned.
 
 The admin panel gets one grid view, **Collection marks**, over `collection_marks`.
 
+## Limits
+
+- Beta. Four routes, all covered by unit tests; there is no admin view beyond the raw grid.
+- A mark is yes or no. No quantities, duplicates, wishlist or "seen" state: `state` is always
+  `caught` and no route sets anything else.
+- Keys are not checked against the index. Marking checks that the dataset exists, not that
+  `entryKey` is one of its records, and not that the caller may read that dataset.
+- Marks have no foreign key to the index. Deleting a dataset or changing a record's slug leaves
+  its marks behind, orphaned.
+- Each collection is private to its owner: no route shows it to anyone else, no public profile,
+  no totals across readers.
+- `mark-many` stops at the 20,000 cap without saying which keys it left out; the caller compares
+  the returned list.
+
 ## HTTP API
 
 Every route needs a session (`access: "session"`); without one the answer is 401. `:datasetId` is
@@ -92,11 +106,11 @@ own collection. Notes for agents and for coding agents: [AGENTS.md](AGENTS.md).
 | File | What it covers |
 | --- | --- |
 | `tests/unit/kon-collection-routes.test.ts` | Forced row security, who may use each route (people, agents, fine scopes, denies), validation, mark/unmark/batch/empty, the 20,000 cap |
-| `tests/unit/kon-collection-and-analytics-security.test.ts` | One person cannot read, empty or mark for another; agents without scope; made-up indexes; per-person cap |
+| `tests/unit/kon-collection-security.test.ts` | One person cannot read, empty or mark for another; agents without scope; made-up indexes; per-person cap |
 
 ```bash
 pnpm vitest run tests/unit/kon-collection-routes.test.ts
-pnpm vitest run tests/unit/kon-collection-and-analytics-security.test.ts
+pnpm vitest run tests/unit/kon-collection-security.test.ts
 ```
 
 ## License

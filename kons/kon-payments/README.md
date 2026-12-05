@@ -54,6 +54,21 @@ Tables (from `kon.json`, created by `migrations/0000_initial.sql`):
 | `pay_events` | Log of every applied webhook event with its payload, amount and journal id. Unique by provider and external id: a retried webhook is not applied twice. |
 | `pay_checkouts` | Each one-time payment opened through `POST /api/payments/orders/checkout`: a 15-character reference, provider, amount in cents, currency, metadata and return URLs. Providers that report only an order number (Tilopay, Yappy) are matched here. Written and read by the system only. |
 
+## Limits
+
+- Experimental. The duplicate-event path of `applyPaymentEvent` and the kon-conta ledger bridge have
+  no dedicated test.
+- No refunds from here: no provider adapter can issue one. Refund in the provider's dashboard; the
+  kon only records the `payment.refunded` webhook that follows.
+- Any refund on a subscription, partial ones included, sets it to `canceled` and ends access at
+  once: the subscription path ignores the `partial` flag (kon-ecommerce reads it for orders).
+- Not every provider does everything. One-time payments: Stripe, Lemon Squeezy, Tilopay, Yappy (USD
+  only). Subscriptions: Stripe, Lemon Squeezy, Paddle, PayPal. Customer portal: Stripe and Lemon
+  Squeezy only.
+- No route shows or fixes anyone else's billing: a webhook whose payer matches no account stays in
+  `pay_events` without an owner, for someone to reconcile by hand outside this API.
+- One-time orders take at most 100 lines; a plan checkout takes a `quantity` of at most 100.
+
 ## HTTP API
 
 | Route | Who may call it | What it does |

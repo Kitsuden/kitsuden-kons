@@ -78,6 +78,20 @@ Served by the host at `/api/kons/kon-broadcast/graphics/<file>`:
 
 To run a MOBA broadcast end to end, read [VIEWER-GUIDE.md](VIEWER-GUIDE.md).
 
+## Limits
+
+- Maturity is `beta`. The suites cover sets, draft, telemetry and the bracket bridge; the three
+  admin views (`admin-src/`) have no tests.
+- Live telemetry is League of Legends only: both adapters (`riot-live-client`, `push`) read Riot's
+  Live Client. No other game feeds telemetry.
+- Gold is estimated. Riot does not publish it in spectator mode, so the difference is computed from
+  minions, kills and objectives with per-patch constants (`live/gold.ts`).
+- Telemetry sessions and pushed frames live in the memory of one API process: a restart stops them,
+  other processes do not see them, and a pushed frame older than 15 seconds counts as no data.
+- start.gg is read only: it lists the first 60 sets of an event and never writes a result back.
+  Results go only to `kon-esports`.
+- It sends no mail (the template is only registered), and its tables have no row security.
+
 ## HTTP API
 
 Public (OBS has no session):
@@ -155,7 +169,8 @@ have no row-security policy; the policy above, checked in the handlers, is what 
 - `konConfig["kon-broadcast"]` keys, read with `konSetting` (declared in `kon.json`
   `konConfigSchema`): `gameProfile` (default profile for new sets; falls back to `1v1`),
   `enableGames`, `enableDraft`, `enableLive`, `enableStandings`, `enableCatalog`.
-- No environment variable.
+- `STARTGG_TOKEN` (optional): the start.gg token the start.gg sets route uses when the request
+  brings no `token` of its own. It is read on each call and never stored.
 - The `riot-live-client` adapter reads `https://127.0.0.1:2999` on the machine that runs the API.
   When the game client is on another PC, use the local agent `tools/agent.mjs` and the `push`
   adapter instead (see [VIEWER-GUIDE.md](VIEWER-GUIDE.md)).

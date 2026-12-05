@@ -51,6 +51,22 @@ kon-cardsim, kon-wiki, kon-autobattler), so a site asks each one for a game's th
 - **Set it:** `game` in the body of `PUT /api/formulas/systems`. Left out, the game stays as it was; `null` clears it.
 - It is optional, and nothing checks that the game exists: kon-games does not have to be installed.
 
+## Limits
+
+- Numbers only: the engine knows numbers, variables, operators and ten functions. No strings,
+  lists, lookup tables or random rolls; `min` and `max` take exactly two arguments.
+- Forgiving arithmetic: division or modulo by zero and `sqrt` of a negative give 0, `exp` clamps to
+  ±50, and `evaluate` fills missing declared inputs with 0. A wrong formula or a forgotten input
+  returns a number, not an error.
+- No delete route and no history: saving a slug rewrites its stats in place and the previous
+  formulas are gone. Only a site admin removes a system, through
+  the core's `/api/items/<table>` (the admin panel's table views).
+- Hard caps: 300 stats per system, 2000 characters per formula, 500 inputs per evaluation. The
+  list of systems is not paged; it returns every system whole.
+- Beta: the route tests cover the 500-input cap, that a normal account cannot write, and the
+  `game` field; reading one system and the 422 on a stored system that no longer compiles have
+  none.
+
 ## HTTP API
 
 | Route | Who | What it does |

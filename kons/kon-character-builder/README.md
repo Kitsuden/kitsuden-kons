@@ -57,6 +57,22 @@ kon-cardsim, kon-wiki, kon-autobattler), so a site asks each one for a game's th
 - **Set it:** `game` in the body of `PUT /api/builder/definitions`. Left out, the game stays as it was; `null` clears it.
 - It is optional, and nothing checks that the game exists: kon-games does not have to be installed.
 
+## Limits
+
+- Beta. The engine, the routes and their access rules have unit tests; the **Definition** editor
+  in the admin panel (`admin-src/`) has none.
+- No route or MCP tool deletes a definition. `PUT` with `published: "draft"` sends it back to draft;
+  only a site admin removes one, through the core's `/api/items/<table>` (the admin panel's table
+  views).
+- A saved build is validated once, when it is saved, and never again. Change a definition or a
+  dataset's `idField` and old builds keep pointing at options that no longer exist.
+- Dataset-backed slots are read with the caller's own access to the dataset. A dataset the caller
+  cannot read gives an empty slot, reported in `meta.datasets`, not an error.
+- Link planner builds (`link:<game>:/<path>`) are not checked against anything: only the shape of
+  the `#…` fragment (up to 4,000 characters). The server never computes their stats.
+- A share code is plain base64url JSON, version 1 only, not signed. Decoding checks its shape; the
+  options it names are checked only by `compute-build` or `save-build`.
+
 ## HTTP API
 
 ### Definitions

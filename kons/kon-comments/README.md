@@ -42,6 +42,19 @@ afterwards. No other kon is required, but a thread can only hang from a subject 
 - **Rate limit per account:** at most 10 comments in 10 minutes and 100 per day for anyone who is
   not admin or editor (`COMMENT_LIMIT` in `index.ts`; `429` with `Retry-After: 600`).
 
+## Limits
+
+- Beta. Routes and engine have unit tests; the **Moderation** view is checked by reading its
+  source, never rendered in a test.
+- Only signed-in accounts comment. Spam control is a word list (substring match, read once at
+  startup) plus the rate limit: no captcha, no link check, no outside spam service.
+- The body is stored as sent: neither this kon nor the core's data layer sanitizes or renders it.
+  The page that shows it must escape it.
+- A thread comes back whole, with no pagination. The moderation queue shows at most the newest 200
+  comments of one status and has no offset.
+- Nobody is notified of a reply or of a comment waiting for moderation. An edit overwrites the text
+  and keeps no history.
+
 ## HTTP API
 
 | Route | Who | What it does |
