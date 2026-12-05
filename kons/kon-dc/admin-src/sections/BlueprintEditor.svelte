@@ -14,6 +14,7 @@
     Button,
     DropdownMenu,
     Field,
+    Icon,
     Input,
     MenuItem,
     Select,
@@ -376,7 +377,7 @@
                       <div class="row">
                         {#each row as c, k (k)}
                           {#if c.type === "button" || c.type === "link"}
-                            <span class={`dbtn dbtn--${c.style}`}>{c.label}{#if c.type === "link"} ↗{/if}</span>
+                            <span class={`dbtn dbtn--${c.style}`}>{c.label}{#if c.type === "link"} <Icon name="external" size={12} />{/if}</span>
                           {:else}
                             <span class="dselect">{c.label}{#if c.options?.length}<em> · {c.options.slice(0, 3).join(", ")}{c.options.length > 3 ? "…" : ""}</em>{/if}</span>
                           {/if}
@@ -474,7 +475,7 @@
 
   .detail h3 {
     margin: 0;
-    font-size: 1rem;
+    font-size: var(--kon-text-md);
   }
 
   .detail-head {
@@ -491,16 +492,14 @@
   }
 
   .kind {
-    font-size: 0.6875rem;
+    font-size: var(--kon-text-xs);
     font-weight: 600;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
     color: rgb(var(--ta-text-dim));
   }
 
   .quiet {
     margin: 0;
-    font-size: 0.8125rem;
+    font-size: var(--kon-text-sm);
     color: rgb(var(--ta-text-dim));
   }
 
@@ -524,11 +523,7 @@
     margin: 0;
     padding: 0;
     list-style: none;
-    font-size: 0.8125rem;
-  }
-
-  code {
-    font-size: 0.75rem;
+    font-size: var(--kon-text-sm);
   }
 
   /* The preview: Discord's message layout, drawn with the theme's tokens. */
@@ -547,13 +542,13 @@
     background: rgb(var(--ta-text) / 0.04);
     border: 1px solid rgb(var(--ta-border));
     border-radius: var(--ta-radius-lg);
-    font-size: 0.875rem;
+    font-size: var(--kon-text-sm);
   }
 
   .bot {
     align-self: flex-start;
     padding: 0 0.375rem;
-    font-size: 0.625rem;
+    font-size: var(--kon-text-xs);
     font-weight: 700;
     color: rgb(var(--ta-on-accent));
     background: rgb(var(--ta-accent));
@@ -615,7 +610,7 @@
   .dbtn,
   .dselect {
     padding: 0.25rem 0.75rem;
-    font-size: 0.8125rem;
+    font-size: var(--kon-text-sm);
     font-weight: 500;
     border-radius: 0.25rem;
   }

@@ -10,6 +10,12 @@
  *                 so a restart forgets nothing
  *   voice-roles   a role while a member is in a voice channel (Dyno's voice text linking): per
  *                 channel, or for any channel
+ *   boosts        thanks who boosts: a message, a role and coins, once per boost (premiumSince kept
+ *                 per member, so only the change from not boosting to boosting counts)
+ *   ranks         /ranks list | join | leave: roles members take themselves (Dyno's ranks), one at a
+ *                 time when exclusive
+ *   role-tools    /roleall add | remove | status | cancel: a role to many members, ~200 per scheduled
+ *                 run, with its progress in kv
  *
  * State lives in each module's `rt.kv` and `rt.lists`; the invite count is the shared economy's
  * `invites` currency, so the leaderboard is one query and blueprints and the member page can read it.
@@ -17,7 +23,7 @@
 
 import { z } from "@kitsuden/engine/zod";
 
-import { INTENTS, Snowflake } from "./dc.contract";
+import { INTENTS, Snowflake, type Choice } from "./dc.contract";
 import {
   baseVars,
   clip,
@@ -32,7 +38,7 @@ import {
   type ModuleRuntime,
   type Reply,
 } from "./dc.modules";
-import type { InviteInfo } from "./dc.rest";
+import type { InviteInfo, MemberRow } from "./dc.rest";
 
 const ME = (text: string): Reply => ({ content: clip(text), ephemeral: true });
 const idOf = (v: unknown) => (typeof v === "string" && /^\d{15,20}$/.test(v) ? v : null);
@@ -577,5 +583,399 @@ export const voiceRolesModule = defineDcModule({
   },
 });
 
-export const COMMUNITY_MODULES: DcModule[] = [invitesModule, stickyRolesModule, tempRolesModule, voiceRolesModule] as DcModule[];
+// ── Boosts ──────────────────────────────────────────────────────────────────────────────────────
+
+/** A boost first seen already running counts only when it started this recently. */
+const FRESH_BOOST_MS = 10 * 60_000;
+
+const BoostsConfig = z
+  .object({
+    channelId: Snowflake.optional().meta({ title: "Channel id", description: "Where the thank-you goes; empty = no message" }),
+    message: z
+      .string()
+      .min(1)
+      .max(2000)
+      .default("🚀 {{user.mention}} just boosted the server! We now have {{boost.count}} boosts.")
+      .meta({ title: "Message", description: "{{user.mention}}, {{user.name}}, {{boost.count}} (the server's boosts), {{boost.since}}" }),
+    roleId: Snowflake.optional().meta({ title: "Role to give", description: "Besides Discord's own booster role" }),
+    takeRoleWhenBoostEnds: z.boolean().default(true).meta({ title: "Take the role when the boost ends" }),
+    coins: z.number().int().min(0).max(1_000_000).default(0).meta({ title: "Coins as thanks" }),
+  })
+  .strict()
+  .refine((c) => !!c.channelId || !!c.roleId || c.coins > 0, { message: "Set a channel, a role or coins" });
+
+export const boostsModule = defineDcModule({
+  id: "boosts",
+  name: "Boost messages",
+  description: "Thanks who boosts the server: a message in a channel, a role and coins, once per boost.",
+  config: BoostsConfig,
+  intents: INTENTS.GUILD_MEMBERS,
+  events: ["GUILD_MEMBER_ADD", "GUILD_MEMBER_UPDATE"],
+  async onEvent(event, config, rt) {
+    const member = rt.user;
+    if (!member || event.isBot || !event.member) return;
+    if (event.type !== "GUILD_MEMBER_ADD" && event.type !== "GUILD_MEMBER_UPDATE") return;
+    const since = event.member.premiumSince ?? "";
+    // The last premiumSince seen: "" not boosting, an ISO date boosting, unset never seen.
+    const key = `since:${member.id}`;
+    const before = await rt.kv.get(key);
+    const known = typeof before === "string" ? before : undefined;
+    if (known === since) return;
+    // Claimed in one write: the same update delivered twice thanks once.
+    const claimed = rt.kv.swap ? await rt.kv.swap(key, known, since) : (await rt.kv.set(key, since), true);
+    if (!claimed) return;
+
+    if (!since) {
+      if (known && config.roleId && config.takeRoleWhenBoostEnds) {
+        await rt.rest.removeRole(rt.guildId, member.id, config.roleId).catch((err) => rt.logger.info("Boosts: the role was not taken", { message: messageOf(err) }));
+      }
+      if (known) rt.emit("dc:boost:ended", { guildId: rt.guildId, userId: member.id });
+      return;
+    }
+    const at = Date.parse(since);
+    const fresh = Number.isFinite(at) && rt.now().getTime() - at < FRESH_BOOST_MS;
+    // From not boosting to boosting; or a first sighting (or a new date) only when the boost is new.
+    if (known !== "" && !fresh) return;
+
+    if (config.roleId) {
+      await rt.rest.addRole(rt.guildId, member.id, config.roleId).catch((err) => rt.logger.warn("Boosts: the role was not given", { message: messageOf(err) }));
+    }
+    if (config.coins > 0) await rt.economy.add(member.id, "coins", config.coins);
+    if (config.channelId) {
+      const boosts = await rt.rest
+        .guildCounts(rt.guildId)
+        .then((c) => String(c.boosts))
+        .catch(() => "");
+      const text = render(config.message, { ...baseVars(rt), "boost.count": boosts, "boost.since": Number.isFinite(at) ? `<t:${Math.floor(at / 1000)}:R>` : "" });
+      await rt.rest.sendMessage(config.channelId, clip(text)).catch((err) => rt.logger.warn("Boosts: the message was not posted", { message: messageOf(err) }));
+    }
+    rt.emit("dc:boost:started", { guildId: rt.guildId, userId: member.id, since });
+  },
+});
+
+// ── Self-assignable ranks ───────────────────────────────────────────────────────────────────────
+
+const RanksConfig = z
+  .object({
+    ranks: z
+      .array(
+        z
+          .object({
+            roleId: Snowflake.meta({ title: "Role id" }),
+            name: z.string().trim().min(1).max(50).meta({ title: "Name", description: "What members type and see" }),
+          })
+          .strict()
+      )
+      .min(1)
+      .max(25)
+      .refine((r) => new Set(r.map((x) => x.roleId)).size === r.length, { message: "The same role twice" })
+      .refine((r) => new Set(r.map((x) => x.name.toLowerCase())).size === r.length, { message: "Two ranks with the same name" })
+      .meta({ title: "Ranks", description: "Roles members may take and leave themselves (up to 25)" }),
+    exclusive: z.boolean().default(false).meta({ title: "One rank at a time", description: "Joining one leaves the others" }),
+  })
+  .strict();
+type RanksConfig = z.output<typeof RanksConfig>;
+
+/** A rank by its role id (what autocomplete sends) or its name, any case. */
+function findRank(config: RanksConfig, typed: unknown) {
+  const t = String(typed ?? "").trim();
+  return config.ranks.find((r) => r.roleId === t) ?? config.ranks.find((r) => r.name.toLowerCase() === t.toLowerCase()) ?? null;
+}
+
+export const ranksModule = defineDcModule({
+  id: "ranks",
+  name: "Self-assignable ranks",
+  description: "/ranks list | join | leave: roles members take and leave themselves (Dyno's ranks), optionally one at a time.",
+  config: RanksConfig,
+  intents: 0,
+  events: [],
+  commands: () => [
+    {
+      name: "ranks",
+      description: "Roles you can take yourself",
+      type: 1,
+      options: [
+        { name: "list", description: "The ranks you can join", type: 1 },
+        {
+          name: "join",
+          description: "Take a rank",
+          type: 1,
+          options: [{ name: "rank", description: "Which rank", type: 3, required: true, autocomplete: true, max_length: 50 }],
+        },
+        {
+          name: "leave",
+          description: "Leave a rank",
+          type: 1,
+          options: [{ name: "rank", description: "Which rank", type: 3, required: true, autocomplete: true, max_length: 50 }],
+        },
+      ],
+    },
+  ],
+  plan: () => ({ reply: true, ephemeral: true }),
+
+  async onAutocomplete(request, config) {
+    const typed = request.focused.toLowerCase();
+    return config.ranks
+      .filter((r) => r.name.toLowerCase().includes(typed))
+      .slice(0, 25)
+      .map((r): Choice => ({ name: clip(r.name, 100), value: r.roleId }));
+  },
+
+  async onCommand(invocation, config, rt) {
+    if (invocation.name !== "ranks" || !rt.user) return null;
+    const held = new Set(rt.memberRoles);
+    if (invocation.subcommand === "list") {
+      const lines = config.ranks.map((r) => `${held.has(r.roleId) ? "✅" : "▫️"} **${r.name}** · <@&${r.roleId}>`);
+      const footer = config.exclusive ? rt.t("One rank at a time: joining one leaves the others.") : rt.t("Join with /ranks join, leave with /ranks leave.");
+      return { embeds: [{ title: `🏷️ ${rt.t("Self-assignable ranks")}`, description: clip(lines.join("\n"), 4000), footer: { text: footer }, color: BLURPLE }], ephemeral: true };
+    }
+    const rank = findRank(config, invocation.options.rank);
+    if (!rank) return ME(rt.t("There is no rank with that name: /ranks list shows them."));
+    const userId = rt.user.id;
+
+    if (invocation.subcommand === "leave") {
+      if (!held.has(rank.roleId)) return ME(rt.t("You are not in **{name}**.", { name: rank.name }));
+      try {
+        await rt.rest.removeRole(rt.guildId, userId, rank.roleId);
+      } catch (err) {
+        rt.logger.warn("Ranks: Discord refused the role", { message: messageOf(err) });
+        return ME(rt.t("I could not take that role: my role must be above it, with Manage Roles."));
+      }
+      return ME(rt.t("You left **{name}**.", { name: rank.name }));
+    }
+
+    if (invocation.subcommand !== "join") return null;
+    if (held.has(rank.roleId)) return ME(rt.t("You are already in **{name}**.", { name: rank.name }));
+    try {
+      await rt.rest.addRole(rt.guildId, userId, rank.roleId);
+    } catch (err) {
+      rt.logger.warn("Ranks: Discord refused the role", { message: messageOf(err) });
+      return ME(rt.t("I could not give that role: my role must be above it, with Manage Roles."));
+    }
+    const left: string[] = [];
+    if (config.exclusive) {
+      for (const other of config.ranks) {
+        if (other.roleId === rank.roleId || !held.has(other.roleId)) continue;
+        try {
+          await rt.rest.removeRole(rt.guildId, userId, other.roleId);
+          left.push(other.name);
+        } catch (err) {
+          rt.logger.info("Ranks: a rank was not taken", { message: messageOf(err) });
+        }
+      }
+    }
+    return ME(
+      left.length
+        ? rt.t("You joined **{name}** and left {left}.", { name: rank.name, left: left.map((n) => `**${n}**`).join(", ") })
+        : rt.t("You joined **{name}**.", { name: rank.name })
+    );
+  },
+});
+
+// ── Bulk role operations ────────────────────────────────────────────────────────────────────────
+
+/** Members read per run: a big server is worked through in chunks, never in one request. */
+const ROLEALL_CHUNK = 200;
+/** Pause between two chunks. */
+const ROLEALL_GAP_MS = 2000;
+
+interface RoleJob {
+  op: "add" | "remove";
+  roleId: string;
+  who: "everyone" | "humans" | "bots";
+  hasRoleId: string | null;
+  /** The last member id read (Discord pages members by id). */
+  after: string;
+  scanned: number;
+  changed: number;
+  failed: number;
+  state: "running" | "done" | "failed" | "cancelled";
+  by: string;
+  channelId: string | null;
+  startedAt: number;
+  endedAt?: number;
+}
+
+async function loadJob(rt: ModuleRuntime): Promise<RoleJob | null> {
+  const raw = await rt.kv.get("job");
+  if (typeof raw !== "string" || !raw) return null;
+  try {
+    return JSON.parse(raw) as RoleJob;
+  } catch {
+    return null;
+  }
+}
+
+const saveJob = (rt: ModuleRuntime, job: RoleJob) => rt.kv.set("job", JSON.stringify(job));
+
+/**
+ * Why the staff member may not hand out this role to everyone, or null: it must exist, not be managed
+ * by Discord or an integration, and sit below the bot's highest role and the member's (the owner's
+ * own rank is not checked).
+ */
+async function bulkRefusal(rt: ModuleRuntime, roleId: string): Promise<string | null> {
+  if (roleId === rt.guildId) return rt.t("That role cannot be given.");
+  const roles = await rt.rest.listRoles(rt.guildId);
+  const target = roles.find((r) => r.id === roleId);
+  if (!target) return rt.t("That role does not exist.");
+  if (target.managed) return rt.t("That role cannot be given.");
+  const top = (ids: string[]) => Math.max(0, ...roles.filter((r) => ids.includes(r.id)).map((r) => r.position));
+  if (rt.botUserId) {
+    const me = await rt.rest.getMember(rt.guildId, rt.botUserId).catch(() => null);
+    if (me && target.position >= top(me.roles)) return rt.t("That role is above my highest role: move my role above it first.");
+  }
+  if (rt.user && (await rt.rest.getGuildOwner(rt.guildId).catch(() => null)) === rt.user.id) return null;
+  return target.position < top(rt.memberRoles) ? null : rt.t("You can only give roles below your highest role.");
+}
+
+function jobLine(rt: ModuleRuntime, job: RoleJob): string {
+  const what = job.op === "add" ? rt.t("Giving <@&{role}>", { role: job.roleId }) : rt.t("Taking <@&{role}>", { role: job.roleId });
+  const state = { running: rt.t("still running"), done: rt.t("finished"), failed: rt.t("stopped: Discord refused"), cancelled: rt.t("cancelled by the staff") }[job.state];
+  return rt.t("{what} · {state} · {scanned} members read, {changed} changed, {failed} failed · started <t:{at}:R> by <@{by}>", {
+    what,
+    state,
+    scanned: number(job.scanned),
+    changed: number(job.changed),
+    failed: number(job.failed),
+    at: Math.floor(job.startedAt / 1000),
+    by: job.by,
+  });
+}
+
+const RoleToolsConfig = z.object({}).strict();
+
+export const roleToolsModule = defineDcModule({
+  id: "role-tools",
+  name: "Bulk roles",
+  description: "Staff: /roleall add | remove a role to everyone, humans or bots (optionally only who has another role), in chunks; /roleall status and cancel.",
+  config: RoleToolsConfig,
+  intents: 0,
+  events: [],
+  commands: () => {
+    const target = [
+      { name: "role", description: "Which role", type: 8, required: true },
+      {
+        name: "who",
+        description: "Everyone (default), only humans or only bots",
+        type: 3,
+        choices: [
+          { name: "everyone", value: "everyone" },
+          { name: "humans", value: "humans" },
+          { name: "bots", value: "bots" },
+        ],
+      },
+      { name: "has_role", description: "Only members who have this role", type: 8 },
+    ];
+    return [
+      {
+        name: "roleall",
+        description: "Staff: give or take a role from many members",
+        type: 1,
+        default_member_permissions: permissionBits(["manage_roles"]),
+        options: [
+          { name: "add", description: "Give a role to many members", type: 1, options: target },
+          { name: "remove", description: "Take a role from many members", type: 1, options: target },
+          { name: "status", description: "How far the bulk change is", type: 1 },
+          { name: "cancel", description: "Stop the bulk change", type: 1 },
+        ],
+      },
+    ];
+  },
+  plan: () => ({ reply: true, ephemeral: true }),
+
+  async onCommand(invocation, _config, rt) {
+    if (invocation.name !== "roleall" || !rt.user) return null;
+    if (!hasPermissions(rt.memberPermissions, ["manage_roles"])) return ME(rt.t("Only the staff (Manage Roles) can do that."));
+    const job = await loadJob(rt);
+
+    if (invocation.subcommand === "status") return ME(job ? jobLine(rt, job) : rt.t("No bulk role change yet."));
+    if (invocation.subcommand === "cancel") {
+      if (!job || job.state !== "running") return ME(rt.t("No bulk role change is running."));
+      await saveJob(rt, { ...job, state: "cancelled", endedAt: rt.now().getTime() });
+      await rt.schedule.cancel("roleall");
+      return ME(rt.t("Cancelled. {changed} members were changed.", { changed: number(job.changed) }));
+    }
+    if (invocation.subcommand !== "add" && invocation.subcommand !== "remove") return null;
+    if (job?.state === "running") return ME(rt.t("A bulk role change is already running: /roleall status shows it, /roleall cancel stops it."));
+    const roleId = idOf(invocation.options.role);
+    if (!roleId) return ME(rt.t("Pick the role to give or take."));
+    const refused = await bulkRefusal(rt, roleId).catch((err) => {
+      rt.logger.warn("Bulk roles: the roles could not be read", { message: messageOf(err) });
+      return rt.t("I could not read the server's roles.");
+    });
+    if (refused) return ME(refused);
+    const who = (["everyone", "humans", "bots"] as const).find((w) => w === invocation.options.who) ?? "everyone";
+    const next: RoleJob = {
+      op: invocation.subcommand,
+      roleId,
+      who,
+      hasRoleId: idOf(invocation.options.has_role),
+      after: "",
+      scanned: 0,
+      changed: 0,
+      failed: 0,
+      state: "running",
+      by: rt.user.id,
+      channelId: rt.channelId,
+      startedAt: rt.now().getTime(),
+    };
+    await saveJob(rt, next);
+    await rt.schedule.at(rt.now(), {}, "roleall");
+    rt.emit("dc:roleall:started", { guildId: rt.guildId, op: next.op, roleId, who, hasRoleId: next.hasRoleId, by: rt.user.id });
+    return ME(
+      rt.t("Started: {what}, about {n} members a run. /roleall status shows how far it is.", {
+        what: next.op === "add" ? rt.t("Giving <@&{role}>", { role: roleId }) : rt.t("Taking <@&{role}>", { role: roleId }),
+        n: ROLEALL_CHUNK,
+      })
+    );
+  },
+
+  async onSchedule(key, _payload, _config, rt) {
+    if (key !== "roleall") return;
+    const job = await loadJob(rt);
+    if (!job || job.state !== "running") return;
+    let page: MemberRow[] = [];
+    try {
+      page = await rt.rest.listMembers(rt.guildId, job.after || undefined, ROLEALL_CHUNK);
+    } catch (err) {
+      rt.logger.warn("Bulk roles: Discord refused the member list (the bot needs the Server Members intent)", { message: messageOf(err) });
+      job.state = "failed";
+    }
+    for (const m of page) {
+      if (job.state !== "running") break;
+      job.scanned++;
+      job.after = m.id;
+      if ((job.who === "humans" && m.bot) || (job.who === "bots" && !m.bot)) continue;
+      if (job.hasRoleId && !m.roles.includes(job.hasRoleId)) continue;
+      if (m.roles.includes(job.roleId) === (job.op === "add")) continue;
+      try {
+        if (job.op === "add") await rt.rest.addRole(rt.guildId, m.id, job.roleId);
+        else await rt.rest.removeRole(rt.guildId, m.id, job.roleId);
+        job.changed++;
+      } catch (err) {
+        const status = (err as { status?: unknown }).status;
+        // 404: the member left meanwhile. 403: the bot lost the permission or the role moved above it.
+        if (status === 404) continue;
+        job.failed++;
+        if (status === 403) job.state = "failed";
+        rt.logger.info("Bulk roles: a member was not changed", { message: messageOf(err) });
+      }
+    }
+    if (job.state === "running" && page.length < ROLEALL_CHUNK) job.state = "done";
+
+    // A /roleall cancel during this run wins.
+    const now = await loadJob(rt);
+    if (now?.state === "cancelled" && now.startedAt === job.startedAt) job.state = "cancelled";
+    if (job.state !== "running") job.endedAt = rt.now().getTime();
+    await saveJob(rt, job);
+    if (job.state === "running") {
+      await rt.schedule.at(new Date(rt.now().getTime() + ROLEALL_GAP_MS), {}, "roleall");
+      return;
+    }
+    rt.emit("dc:roleall:ended", { guildId: rt.guildId, state: job.state, changed: job.changed, failed: job.failed, scanned: job.scanned });
+    if (job.channelId && job.state !== "cancelled") await rt.rest.sendMessage(job.channelId, clip(`🏷️ ${jobLine(rt, job)}`)).catch(() => undefined);
+  },
+});
+
+export const COMMUNITY_MODULES: DcModule[] = [invitesModule, stickyRolesModule, tempRolesModule, voiceRolesModule, boostsModule, ranksModule, roleToolsModule] as DcModule[];
 for (const m of COMMUNITY_MODULES) registerDcModule(m);

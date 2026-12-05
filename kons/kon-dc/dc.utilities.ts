@@ -3,8 +3,9 @@
  * ============================================================================
  *
  *   autoresponder  rules: when a message matches a trigger (exact, contains, starts with, a whole
- *                  word; `*` stands for anything), answer with text or a reaction, in some channels
- *                  or for some roles, with a cooldown, optionally deleting the trigger
+ *                  word; `*` stands for anything; or an RE2 regular expression), answer with text or
+ *                  a reaction, in some channels or for some roles, with a cooldown, optionally
+ *                  deleting the trigger
  *   afk            /afk [reason]: who mentions an AFK member is told so and since when; the next
  *                  message of the member ends it (a "welcome back" and an [AFK] nickname are options)
  *   highlights     /highlight add | remove | list: a DM when a word appears in a channel the member
@@ -13,21 +14,23 @@
  * Reading message text needs Discord's privileged Message Content intent: the autoresponder and
  * highlights ask for it. AFK does not: Discord sends who a message pings without it.
  *
- * Triggers are matched with plain string search (`indexOf`), never with a regular expression built
- * from what the staff or a member typed: nothing here can backtrack.
+ * Triggers are matched with plain string search (`indexOf`). A `regex` trigger goes through
+ * dc.regex.ts (RE2: linear time, checked when the settings are saved), never through JavaScript's
+ * `RegExp`: nothing here can backtrack.
  */
 
 import { z } from "@kitsuden/engine/zod";
 
 import { INTENTS, LocalId, Snowflake } from "./dc.contract";
 import { baseVars, clip, defineDcModule, messageOf, registerDcModule, render, type DcModule, type ModuleRuntime, type Reply } from "./dc.modules";
+import { patternError, safeTest } from "./dc.regex";
 import type { ChannelInfo, DiscordRest } from "./dc.rest";
 
 const ME = (text: string): Reply => ({ content: clip(text), ephemeral: true });
 
 // ── Matching without regular expressions ────────────────────────────────────────────────────────
 
-export type MatchKind = "exact" | "contains" | "starts_with" | "word";
+export type MatchKind = "exact" | "contains" | "starts_with" | "word" | "regex";
 
 /** Letters, digits and `_` belong to a word (one character, a fixed pattern: linear). */
 const isWordChar = (c: string | undefined) => c !== undefined && c !== "" && /[\p{L}\p{N}_]/u.test(c);
@@ -38,13 +41,15 @@ const MAX_TEXT = 4000;
 /**
  * Whether `text` matches `trigger` (both compared in lower case). `*` in the trigger stands for any
  * run of characters, empty included. `exact` is the whole message, `starts_with` its beginning,
- * `contains` anywhere, `word` anywhere between word boundaries.
+ * `contains` anywhere, `word` anywhere between word boundaries. `regex`: the trigger is an RE2 pattern
+ * (case-insensitive), searched anywhere in the text by dc.regex.ts; an invalid one never matches.
  *
  * Literal pieces are found with `indexOf` from left to right. The leftmost place of each piece is
  * always the best one for the pieces after it, so no choice is ever undone: the work is linear in
  * the text for each piece, whatever anyone typed.
  */
 export function matchesTrigger(text: string, trigger: string, kind: MatchKind): boolean {
+  if (kind === "regex") return safeTest(trigger, text);
   const t = text.slice(0, MAX_TEXT).toLowerCase();
   const parts = trigger.toLowerCase().split("*");
   if (parts.every((p) => p === "")) return t.trim() !== "";
@@ -105,8 +110,15 @@ async function readJson<T>(rt: ModuleRuntime, key: string, fallback: T): Promise
 const Rule = z
   .object({
     id: LocalId.meta({ title: "Id" }),
-    trigger: z.string().min(1).max(200).meta({ title: "Trigger", description: "What to look for; * stands for anything (good * morning)" }),
-    match: z.enum(["exact", "contains", "starts_with", "word"]).default("word").meta({ title: "Match", description: "exact message, contains, starts with, or a whole word" }),
+    trigger: z
+      .string()
+      .min(1)
+      .max(200)
+      .meta({ title: "Trigger", description: "What to look for; * stands for anything (good * morning). With regex: an RE2 pattern, case-insensitive" }),
+    match: z
+      .enum(["exact", "contains", "starts_with", "word", "regex"])
+      .default("word")
+      .meta({ title: "Match", description: "exact message, contains, starts with, a whole word, or a regular expression (RE2)" }),
     response: z
       .string()
       .min(1)
@@ -122,7 +134,11 @@ const Rule = z
     deleteTrigger: z.boolean().default(false).meta({ title: "Delete the message that triggered it", description: "Needs Manage Messages" }),
   })
   .strict()
-  .refine((r) => r.response || r.reaction, { message: "Give a response, a reaction, or both" });
+  .refine((r) => r.response || r.reaction, { message: "Give a response, a reaction, or both" })
+  .superRefine((r, ctx) => {
+    const error = r.match === "regex" ? patternError(r.trigger) : null;
+    if (error) ctx.addIssue({ code: "custom", path: ["trigger"], message: error });
+  });
 type Rule = z.output<typeof Rule>;
 
 const AutoresponderConfig = z
@@ -147,7 +163,7 @@ function ruleApplies(rule: Rule, channelId: string, roles: string[]): boolean {
 export const autoresponderModule = defineDcModule({
   id: "autoresponder",
   name: "Autoresponder",
-  description: "Answers messages that match a trigger with text or a reaction (exact, contains, starts with, a word; * for anything).",
+  description: "Answers messages that match a trigger with text or a reaction (exact, contains, starts with, a word; * for anything; or a regular expression).",
   config: AutoresponderConfig,
   intents: INTENTS.GUILD_MESSAGES | INTENTS.MESSAGE_CONTENT,
   events: ["MESSAGE_CREATE"],

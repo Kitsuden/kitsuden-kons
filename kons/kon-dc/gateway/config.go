@@ -22,6 +22,8 @@ type Settings struct {
 	BatchMax      int           // BATCH_MAX (default 50, max 100: the kon's limit)
 	BatchInterval time.Duration // BATCH_INTERVAL_MS (default 250)
 	BufferSize    int           // BUFFER_SIZE (default 10000 events held while the API is down)
+	BrandedBots   bool          // BRANDED_BOTS: "off" never asks for them; anything else (default) does
+	BrandedPath   string        // BRANDED_BOTS_PATH (default /api/dc-ee/gateway/bots)
 }
 
 func envInt(name string, def int) (int, error) {
@@ -38,11 +40,13 @@ func envInt(name string, def int) (int, error) {
 
 func LoadSettings() (Settings, error) {
 	s := Settings{
-		BotToken:   strings.TrimSpace(os.Getenv("DISCORD_BOT_TOKEN")),
-		APIURL:     strings.TrimRight(strings.TrimSpace(os.Getenv("KITSUDEN_API_URL")), "/"),
-		APIToken:   strings.TrimSpace(os.Getenv("KITSUDEN_API_TOKEN")),
-		HealthAddr: strings.TrimSpace(os.Getenv("HEALTH_ADDR")),
-		DiscordAPI: strings.TrimRight(strings.TrimSpace(os.Getenv("DISCORD_API_BASE")), "/"),
+		BotToken:    strings.TrimSpace(os.Getenv("DISCORD_BOT_TOKEN")),
+		APIURL:      strings.TrimRight(strings.TrimSpace(os.Getenv("KITSUDEN_API_URL")), "/"),
+		APIToken:    strings.TrimSpace(os.Getenv("KITSUDEN_API_TOKEN")),
+		HealthAddr:  strings.TrimSpace(os.Getenv("HEALTH_ADDR")),
+		DiscordAPI:  strings.TrimRight(strings.TrimSpace(os.Getenv("DISCORD_API_BASE")), "/"),
+		BrandedBots: !strings.EqualFold(strings.TrimSpace(os.Getenv("BRANDED_BOTS")), "off"),
+		BrandedPath: strings.TrimSpace(os.Getenv("BRANDED_BOTS_PATH")),
 	}
 	if s.BotToken == "" {
 		return s, errors.New("DISCORD_BOT_TOKEN is required")
@@ -58,6 +62,12 @@ func LoadSettings() (Settings, error) {
 	}
 	if s.DiscordAPI == "" {
 		s.DiscordAPI = "https://discord.com/api/v10"
+	}
+	if s.BrandedPath == "" {
+		s.BrandedPath = "/api/dc-ee/gateway/bots"
+	}
+	if !strings.HasPrefix(s.BrandedPath, "/") {
+		return s, errors.New("BRANDED_BOTS_PATH must start with /")
 	}
 
 	var err error

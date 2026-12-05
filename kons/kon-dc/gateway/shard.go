@@ -129,6 +129,65 @@ type Shard struct {
 	Reconnects atomic.Int64
 	Problem    atomic.Pointer[string] // fatal or blocked reason, shown in /healthz
 	Fatal      atomic.Bool
+	LatencyMs  atomic.Int64 // last heartbeat round trip; -1 before the first ACK
+	Guilds     atomic.Int64 // servers in the last READY; -1 before it
+	Pushed     atomic.Int64 // events handed to the forwarder
+
+	// application is the bot's application id (READY, or given for a branded bot), stamped on
+	// every event so the kon keeps a server's events only from that server's bot.
+	application atomic.Pointer[string]
+	// onlyGuild, for a branded bot's session, is the one server whose events it forwards.
+	onlyGuild string
+}
+
+// SetApplication names the bot's application before READY (a branded bot's, known from the kon).
+func (s *Shard) SetApplication(id string) {
+	if id != "" {
+		s.application.Store(&id)
+	}
+}
+
+// guildOf is the server a dispatch belongs to: guild_id, or id for the GUILD_* events.
+func guildOf(t string, d json.RawMessage) string {
+	var g struct {
+		GuildID string `json:"guild_id"`
+		ID      string `json:"id"`
+	}
+	if json.Unmarshal(d, &g) != nil {
+		return ""
+	}
+	if t == "GUILD_CREATE" || t == "GUILD_UPDATE" || t == "GUILD_DELETE" {
+		return g.ID
+	}
+	return g.GuildID
+}
+
+// State is the shard as a state report says it (POST /api/dc/gateway/state).
+func (s *Shard) State() GatewayShardState {
+	st := GatewayShardState{ID: s.ID, Status: "connecting", Reconnects: s.Reconnects.Load()}
+	switch {
+	case s.Fatal.Load():
+		st.Status = "stopped"
+	case s.Ready.Load():
+		st.Status = "ready"
+	case s.Problem.Load() != nil:
+		st.Status = "blocked"
+	}
+	if l := s.LatencyMs.Load(); l >= 0 {
+		st.LatencyMs = &l
+	}
+	if g := s.Guilds.Load(); g >= 0 {
+		n := int(g)
+		st.Guilds = &n
+	}
+	if p := s.Problem.Load(); p != nil {
+		msg := *p
+		if len(msg) > 300 {
+			msg = msg[:300]
+		}
+		st.Problem = &msg
+	}
+	return st
 }
 
 func NewShard(id, count int, token, gatewayURL string, intents int, fwd *Forwarder, gate *IdentifyGate, log *slog.Logger) *Shard {
@@ -138,6 +197,8 @@ func NewShard(id, count int, token, gatewayURL string, intents int, fwd *Forward
 	}
 	s.intents.Store(int64(intents))
 	s.seq.Store(-1)
+	s.LatencyMs.Store(-1)
+	s.Guilds.Store(-1)
 	return s
 }
 
@@ -258,11 +319,13 @@ func (s *Shard) connect(ctx context.Context) error {
 
 	var acked atomic.Bool
 	acked.Store(true)
+	var beatSentAt atomic.Int64 // unix ms of the last heartbeat sent
 	sendHeartbeat := func() error {
 		var d any
 		if seq := s.seq.Load(); seq >= 0 {
 			d = seq
 		}
+		beatSentAt.Store(time.Now().UnixMilli())
 		return wsjson.Write(connCtx, conn, outbound{Op: opHeartbeat, D: d})
 	}
 
@@ -327,6 +390,9 @@ func (s *Shard) connect(ctx context.Context) error {
 		if err != nil {
 			code := websocket.CloseStatus(err)
 			if reason, ok := fatalCloses[code]; ok {
+				if code == 4004 && s.onlyGuild != "" {
+					reason = "authentication failed: Discord refused this server's own bot token (give it again on the owner page)"
+				}
 				return &fatalError{reason: fmt.Sprintf("%d %s", code, reason)}
 			}
 			if reason, ok := configCloses[code]; ok {
@@ -354,6 +420,9 @@ func (s *Shard) connect(ctx context.Context) error {
 			}
 		case opHeartbeatAck:
 			acked.Store(true)
+			if sent := beatSentAt.Load(); sent > 0 {
+				s.LatencyMs.Store(max(0, time.Now().UnixMilli()-sent))
+			}
 		case opReconnect:
 			return errReconnect
 		case opInvalidSession:
@@ -378,12 +447,17 @@ func (s *Shard) dispatch(p inbound) {
 			User             struct {
 				Username string `json:"username"`
 			} `json:"user"`
-			Guilds []json.RawMessage `json:"guilds"`
+			Guilds      []json.RawMessage `json:"guilds"`
+			Application struct {
+				ID string `json:"id"`
+			} `json:"application"`
 		}
 		if err := json.Unmarshal(p.D, &r); err == nil {
+			s.SetApplication(r.Application.ID)
 			s.setSession(r.SessionID, r.ResumeGatewayURL)
 			s.Ready.Store(true)
 			s.Problem.Store(nil)
+			s.Guilds.Store(int64(len(r.Guilds)))
 			s.log.Info("ready", "bot", r.User.Username, "guilds", len(r.Guilds), "intents", s.intents.Load())
 		}
 		return
@@ -395,8 +469,13 @@ func (s *Shard) dispatch(p inbound) {
 	if p.S == nil {
 		return
 	}
+	// A branded bot invited to other servers: only its own server's events matter.
+	if s.onlyGuild != "" && guildOf(p.T, p.D) != s.onlyGuild {
+		return
+	}
 	d := p.D
-	if p.T == "GUILD_CREATE" || p.T == "GUILD_UPDATE" {
+	switch p.T {
+	case "GUILD_CREATE":
 		// Only what the kon stores: the full payload (members, channels…) can be megabytes.
 		// preferred_locale is the server's language, which the kon stores with it.
 		var g struct {
@@ -409,12 +488,30 @@ func (s *Shard) dispatch(p inbound) {
 			return
 		}
 		d, _ = json.Marshal(g)
+	case "GUILD_UPDATE":
+		// The same, plus what the vanity and boost watches read.
+		var g struct {
+			ID              string  `json:"id"`
+			Name            string  `json:"name"`
+			PreferredLocale string  `json:"preferred_locale,omitempty"`
+			VanityURLCode   *string `json:"vanity_url_code"`
+			PremiumTier     int     `json:"premium_tier"`
+		}
+		if json.Unmarshal(p.D, &g) != nil {
+			return
+		}
+		d, _ = json.Marshal(g)
 	}
-	s.fwd.Push(GatewayEventEnvelope{
+	env := GatewayEventEnvelope{
 		T:          p.T,
 		S:          *p.S,
 		Shard:      [2]int{s.ID, s.Count},
 		ReceivedAt: time.Now().UTC().Format(time.RFC3339Nano),
 		D:          d,
-	})
+	}
+	if app := s.application.Load(); app != nil {
+		env.Bot = *app
+	}
+	s.Pushed.Add(1)
+	s.fwd.Push(env)
 }

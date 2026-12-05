@@ -112,33 +112,33 @@
     border: 1px solid rgb(var(--ta-border));
     border-radius: var(--ta-radius-lg);
   }
-  .ta-kpi-label { font-size: 0.75rem; color: rgb(var(--ta-text-dim)); }
+  .ta-kpi-label { font-size: var(--ta-text-xs, 0.75rem); color: rgb(var(--ta-text-dim)); }
   /* A narrow card puts the sparkline under the figure instead of breaking the figure ("35.1 / K"). */
   .ta-kpi-main { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 0.5rem 0.75rem; min-width: 0; }
-  .ta-kpi-value { font-size: 1.75rem; font-weight: 700; line-height: 1.1; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; min-width: 0; overflow-wrap: break-word; }
+  .ta-kpi-value { font-size: 1.75rem; font-weight: var(--ta-weight-bold, 700); line-height: 1.1; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; min-width: 0; overflow-wrap: break-word; }
   .ta-kpi-unit { margin-left: 0.125rem; font-size: 0.875rem; font-weight: 500; color: rgb(var(--ta-text-dim)); }
   .ta-kpi :global(.ta-kpi-trend) { margin-bottom: 0.125rem; }
 
-  .ta-kpi-delta { display: flex; flex-wrap: wrap; align-items: center; gap: 0.375rem; margin: 0; font-size: 0.75rem; }
+  .ta-kpi-delta { display: flex; flex-wrap: wrap; align-items: center; gap: 0.375rem; margin: 0; font-size: var(--ta-text-xs, 0.75rem); }
   .ta-kpi-change {
     display: inline-flex;
     align-items: center;
     gap: 0.25rem;
     padding: 0.0625rem 0.4375rem;
-    font-weight: 600;
+    font-weight: var(--ta-weight-strong, 600);
     font-variant-numeric: tabular-nums;
     color: rgb(var(--ta-text-dim));
     border: 1px solid rgb(var(--ta-border));
     border-radius: 9999px;
   }
-  .ta-kpi-change > [aria-hidden] { font-size: 0.5625rem; }
+  .ta-kpi-change > [aria-hidden] { font-size: var(--ta-text-xs, 0.75rem); }
   /* Good is a filled pill, bad an outlined one: the verdict does not hang on the hue.
      The tone is mixed with the text colour so it reads on both themes. */
   .ta-kpi-delta--good .ta-kpi-change { color: color-mix(in srgb, rgb(var(--ta-success)) 65%, rgb(var(--ta-text))); background: rgb(var(--ta-success) / 0.14); border-color: transparent; }
   .ta-kpi-delta--bad .ta-kpi-change { color: color-mix(in srgb, rgb(var(--ta-danger)) 65%, rgb(var(--ta-text))); border-color: rgb(var(--ta-danger) / 0.6); border-style: dashed; }
   .ta-kpi-delta-label { color: rgb(var(--ta-text-dim)); }
 
-  .ta-kpi-target { display: flex; align-items: center; gap: 0.5rem; margin-top: 0.125rem; font-size: 0.6875rem; color: rgb(var(--ta-text-dim)); }
+  .ta-kpi-target { display: flex; align-items: center; gap: 0.5rem; margin-top: 0.125rem; font-size: var(--ta-text-xs, 0.75rem); color: rgb(var(--ta-text-dim)); }
   .ta-kpi-track { flex: 1; height: 0.25rem; overflow: hidden; border-radius: 9999px; background: rgb(var(--ta-elevated)); }
   .ta-kpi-bar { display: block; height: 100%; border-radius: inherit; background: rgb(var(--ta-accent)); }
   .ta-kpi-target-text { white-space: nowrap; font-variant-numeric: tabular-nums; }

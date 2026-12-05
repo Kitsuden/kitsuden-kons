@@ -22,18 +22,30 @@
  *   · IDENTIFY at most once per 5 s per `shard % max_concurrency` bucket;
  *   · the shard never blocks on the engine: a bounded buffer drops the OLDEST events when full.
  *
+ * Branded bots (kon-dc-ee), as the Go worker's `gateway/branded.go` does: a server on a plan with its
+ * own bot gets one more session, opened with that bot's token, next to the installation's shards and
+ * through the same forwarder. The list comes from the extensions' `brandedBots` hook (no HTTP); without
+ * kon-dc-ee there is no hook and no session. Each session is a shard of one, identifies with that
+ * server's own intents (`config(guildId)`), forwards only that server's events stamped with the bot's
+ * application id (`bot`: the engine keeps a server's events only from its own bot), is closed when its
+ * bot leaves the list or its token changes, and stops for good on 4004 until a new token comes.
+ *
  * Nothing here reads the environment or the database: `runGateway` gets everything it needs, so
  * the tests drive it with a fake socket and a fake clock-free engine.
  */
 
 import {
   GATEWAY_CONTRACT_VERSION,
+  type GatewayBrandedSession,
   type GatewayConfig,
   type GatewayEventBatch,
   type GatewayEventEnvelope,
   type GatewayEventName,
   type GatewayIngestResult,
+  type GatewayShardState,
+  type GatewayStateReport,
 } from "./dc.contract";
+import { brandedBotsOf, type BrandedBot } from "./dc.extensions";
 
 // Gateway opcodes (https://discord.com/developers/docs/topics/opcodes-and-status-codes).
 const OP = { dispatch: 0, heartbeat: 1, identify: 2, resume: 6, reconnect: 7, invalidSession: 9, hello: 10, heartbeatAck: 11 } as const;
@@ -45,6 +57,8 @@ const FATAL_CLOSES: Record<number, string> = {
   4011: "sharding required: set DISCORD_SHARD_COUNT or leave it 0",
   4012: "invalid API version",
 };
+/** A branded bot's 4004: its token is the server owner's to give again, not DISCORD_BOT_TOKEN. */
+const BRANDED_4004 = "authentication failed: Discord refused this server's own bot token (give it again on the owner page)";
 /** Close codes only a different config fixes: wait for the next revision instead of hammering. */
 const CONFIG_CLOSES: Record<number, string> = {
   4013: "invalid intents",
@@ -82,8 +96,11 @@ export interface GatewayOptions {
   token: string;
   /** `https://discord.com/api/v10` (DISCORD_API_BASE). */
   apiBase: string;
-  /** What to identify with and forward: the engine's `gatewayConfig`. */
-  config(): Promise<GatewayConfig>;
+  /**
+   * What to identify with and forward: the engine's `gatewayConfig`. With a server id, that server's
+   * own config: what its branded bot's session identifies with.
+   */
+  config(guildId?: string): Promise<GatewayConfig>;
   /** Where batches go: the engine's `ingest`. */
   ingest(batch: GatewayEventBatch): Promise<GatewayIngestResult>;
   logger: GatewayLogger;
@@ -95,6 +112,21 @@ export interface GatewayOptions {
   batchMax?: number;
   batchIntervalMs?: number;
   bufferSize?: number;
+  /** Where the connection's state goes every `reportEveryMs` (Watchtower): the engine's health recorder. */
+  report?: (state: GatewayStateReport) => Promise<void>;
+  /** Default 30 s. */
+  reportEveryMs?: number;
+  /** This process, in the report (default `api-<pid>`). */
+  workerId?: string;
+  /**
+   * The branded bots to open sessions for; null = none (no kon-dc-ee). Default: the extensions'
+   * `brandedBots` hook (`brandedBotsOf`).
+   */
+  brandedBots?: () => Promise<BrandedBot[] | null>;
+  /** How often the branded list is read again (default 60 s, the Go worker's config poll). */
+  brandedEveryMs?: number;
+  /** How often each branded session's intents are read again (default 5 min, up to 100 per pass). */
+  brandedConfigEveryMs?: number;
   /** Tests inject these. Discord's own rules are the defaults: 5 s between IDENTIFYs, 1 s first reconnect. */
   identifyIntervalMs?: number;
   reconnectMs?: number;
@@ -158,6 +190,8 @@ export class Forwarder {
   forwarded = 0;
   dropped = 0;
   filtered = 0;
+  /** When the engine last accepted a batch (RFC 3339). */
+  lastOkAt: string | null = null;
   private buf: GatewayEventEnvelope[] = [];
   private events = new Set<string>();
   private wake: (() => void) | null = null;
@@ -209,6 +243,7 @@ export class Forwarder {
         try {
           const res = await this.ingest({ contract: GATEWAY_CONTRACT_VERSION, events: batch });
           backoff = 0;
+          this.lastOkAt = new Date().toISOString();
           this.forwarded += res.accepted;
           this.dropped += res.dropped;
           if (res.dropped > 0) this.logger.warn("Discord gateway: the engine's queue is full; it dropped events", { dropped: res.dropped });
@@ -247,9 +282,29 @@ export class Shard {
   reconnects = 0;
   problem: string | null = null;
   fatal = false;
+  /** The last heartbeat's round trip to Discord. */
+  latencyMs: number | null = null;
+  /** Servers in the last READY. */
+  guilds: number | null = null;
+  /** Events handed to the forwarder (a branded session's `forwarded`). */
+  pushed = 0;
+
+  /** As a state report says it (Watchtower). */
+  state(): GatewayShardState {
+    return {
+      id: this.id,
+      status: this.fatal ? "stopped" : this.ready ? "ready" : this.problem ? "blocked" : "connecting",
+      latencyMs: this.latencyMs,
+      reconnects: this.reconnects,
+      guilds: this.guilds,
+      problem: this.problem ? this.problem.slice(0, 300) : null,
+    };
+  }
 
   private intents: number;
   private sessionId = "";
+  /** The bot's application id, from READY: stamped on every event (kept across resumes). */
+  private application: string | null = null;
   private resumeUrl = "";
   private seq = -1;
   private reidentify: (() => void) | null = null;
@@ -268,9 +323,14 @@ export class Shard {
       socket: SocketFactory;
       random: () => number;
       reconnectMs: number;
+      /** A branded bot's session: the one server whose events it forwards. */
+      onlyGuild?: string;
+      /** A branded bot's application id, known before READY and stamped on every event. */
+      application?: string;
     }
   ) {
     this.intents = o.intents;
+    this.application = o.application ?? null;
   }
 
   /** New intents end the session on purpose: intents are fixed per session. */
@@ -349,8 +409,12 @@ export class Shard {
       let acked = true;
       let settled = false;
       let helloSeen = false;
+      let beatSentAt = 0;
       const send = (op: number, d: unknown) => ws.send(JSON.stringify({ op, d }));
-      const sendHeartbeat = () => send(OP.heartbeat, this.seq >= 0 ? this.seq : null);
+      const sendHeartbeat = () => {
+        beatSentAt = Date.now();
+        send(OP.heartbeat, this.seq >= 0 ? this.seq : null);
+      };
 
       const finish = (err?: Error) => {
         if (settled) return;
@@ -385,7 +449,7 @@ export class Shard {
 
       ws.addEventListener("close", (e) => {
         const code = e.code;
-        if (FATAL_CLOSES[code]) return finish(new FatalError(`${code} ${FATAL_CLOSES[code]}`));
+        if (FATAL_CLOSES[code]) return finish(new FatalError(`${code} ${code === 4004 && this.o.onlyGuild ? BRANDED_4004 : FATAL_CLOSES[code]}`));
         if (CONFIG_CLOSES[code]) return finish(new BlockedError(`${code} ${CONFIG_CLOSES[code]}`));
         if (FRESH_SESSION_CLOSES.has(code)) this.resetSession();
         finish(new Error(`closed ${code}${e.reason ? ` ${e.reason}` : ""}`));
@@ -442,6 +506,7 @@ export class Shard {
             break;
           case OP.heartbeatAck:
             acked = true;
+            if (beatSentAt) this.latencyMs = Math.max(0, Date.now() - beatSentAt);
             break;
           case OP.reconnect:
             ws.close(CLOSE_RESUMABLE, "reconnect requested");
@@ -480,6 +545,10 @@ export class Shard {
       this.resumeUrl = typeof d.resume_gateway_url === "string" ? d.resume_gateway_url : "";
       this.ready = true;
       this.problem = null;
+      this.guilds = Array.isArray(d.guilds) ? d.guilds.length : null;
+      const app = d.application as { id?: unknown } | undefined;
+      // A branded session keeps the application the kon named: the one the engine checks events against.
+      if (!this.o.application && typeof app?.id === "string" && /^\d{15,20}$/.test(app.id)) this.application = app.id;
       const user = d.user as { username?: string } | undefined;
       this.o.logger.info("Discord gateway ready", {
         shard: this.id,
@@ -495,14 +564,25 @@ export class Shard {
       return;
     }
     if (typeof p.s !== "number" || !p.t) return;
+    // A branded bot invited to other servers: only its own server's events matter.
+    if (this.o.onlyGuild && guildOf(p.t, d) !== this.o.onlyGuild) return;
+    this.pushed++;
     this.o.forwarder.push({
       t: p.t as GatewayEventName,
       s: p.s,
       shard: [this.id, this.count],
       receivedAt: new Date().toISOString(),
       d: trimPayload(p.t, d),
+      // Which bot read it: the kon keeps a server's events only from that server's bot.
+      ...(this.application ? { bot: this.application } : {}),
     });
   }
+}
+
+/** The server a dispatch belongs to: `guild_id`, or `id` for the GUILD_* events. */
+export function guildOf(t: string, d: Record<string, unknown>): string {
+  const v = t === "GUILD_CREATE" || t === "GUILD_UPDATE" || t === "GUILD_DELETE" ? d.id : d.guild_id;
+  return typeof v === "string" ? v : "";
 }
 
 /**
@@ -514,6 +594,11 @@ export function trimPayload(t: string, d: Record<string, unknown>): Record<strin
   const out: Record<string, unknown> = { id: d.id, name: d.name };
   if (d.unavailable !== undefined) out.unavailable = d.unavailable;
   if (d.preferred_locale !== undefined) out.preferred_locale = d.preferred_locale;
+  // The vanity and boost watches read these from GUILD_UPDATE.
+  if (t === "GUILD_UPDATE") {
+    out.vanity_url_code = d.vanity_url_code ?? null;
+    out.premium_tier = d.premium_tier ?? 0;
+  }
   return out;
 }
 
@@ -549,11 +634,180 @@ async function retry<T>(what: string, o: GatewayOptions, signal: AbortSignal, fn
   return null;
 }
 
+const SNOWFLAKE = /^\d{15,20}$/;
+
+/** The same logger with fixed fields on every line (a branded session names its server and bot). */
+function withMeta(logger: GatewayLogger, meta: Record<string, unknown>): GatewayLogger {
+  return {
+    info: (m, x) => logger.info(m, { ...meta, ...x }),
+    warn: (m, x) => logger.warn(m, { ...meta, ...x }),
+    error: (m, x) => logger.error(m, { ...meta, ...x }),
+  };
+}
+
+interface BrandedSession {
+  bot: BrandedBot;
+  shard: Shard;
+  stop: AbortController;
+  /** Settles once the session's socket is closed. */
+  done: Promise<void>;
+  revision: string;
+  checkedAt: number;
+}
+
+/**
+ * The branded bots' sessions (gateway/branded.go's BrandedManager): opened, closed and refreshed to
+ * match the extensions' list. A session whose token Discord refused (4004) stays listed as stopped and
+ * is not opened again until its bot's token or application changes.
+ */
+export class BrandedSessions {
+  private sessions = new Map<string, BrandedSession>();
+
+  constructor(
+    private readonly o: {
+      list: () => Promise<BrandedBot[] | null>;
+      config: (guildId: string) => Promise<GatewayConfig>;
+      gatewayUrl: string;
+      forwarder: Forwarder;
+      logger: GatewayLogger;
+      socket: SocketFactory;
+      random: () => number;
+      reconnectMs: number;
+      identifyIntervalMs: number;
+      configEveryMs: number;
+      /** How many sessions' configs are read per pass. */
+      configBatch?: number;
+    }
+  ) {}
+
+  get size(): number {
+    return this.sessions.size;
+  }
+
+  /** Reads the list and opens, closes or reopens sessions to match it. A failed read keeps them as they are. */
+  async sync(signal: AbortSignal): Promise<void> {
+    if (signal.aborted) return;
+    let list: BrandedBot[] | null;
+    try {
+      list = await this.o.list();
+    } catch (err) {
+      this.o.logger.warn("Discord gateway: could not list the branded bots; the open sessions stay", { message: messageOf(err) });
+      return;
+    }
+    if (!list) {
+      if (this.sessions.size) this.o.logger.info("Discord gateway: no branded bots any more (kon-dc-ee is off); closing their sessions");
+      void this.closeAll();
+      return;
+    }
+
+    const want = new Map<string, BrandedBot>();
+    for (const b of list) {
+      if (!b || !SNOWFLAKE.test(b.guildId) || !SNOWFLAKE.test(b.applicationId) || typeof b.token !== "string" || !b.token) continue;
+      if (!want.has(b.guildId)) want.set(b.guildId, b);
+    }
+
+    // Close what is gone or changed; a new token or application reopens below.
+    for (const [g, s] of this.sessions) {
+      const b = want.get(g);
+      if (b && b.applicationId === s.bot.applicationId && b.token === s.bot.token) continue;
+      this.close(g, s);
+      this.o.logger.info("Discord gateway: branded session closed", { guild: g, application: s.bot.applicationId });
+    }
+
+    for (const g of [...want.keys()].sort()) {
+      if (signal.aborted) return;
+      if (this.sessions.has(g)) continue;
+      const b = want.get(g)!;
+      let cfg: GatewayConfig;
+      try {
+        cfg = await this.o.config(g);
+      } catch (err) {
+        this.o.logger.warn("Discord gateway: could not read a branded server's config; will try at the next pass", { guild: g, message: messageOf(err) });
+        continue;
+      }
+      if (signal.aborted || this.sessions.has(g)) continue;
+      this.open(b, cfg, signal);
+    }
+  }
+
+  private open(b: BrandedBot, cfg: GatewayConfig, signal: AbortSignal): void {
+    const logger = withMeta(this.o.logger, { guild: b.guildId, application: b.applicationId });
+    const shard = new Shard(0, 1, {
+      token: b.token,
+      gatewayUrl: this.o.gatewayUrl,
+      intents: cfg.intents,
+      forwarder: this.o.forwarder,
+      // Its own bot, its own identify budget.
+      gate: new IdentifyGate(1, this.o.identifyIntervalMs),
+      logger,
+      socket: this.o.socket,
+      random: this.o.random,
+      reconnectMs: this.o.reconnectMs,
+      onlyGuild: b.guildId,
+      application: b.applicationId,
+    });
+    const stop = new AbortController();
+    const onAbort = () => stop.abort();
+    signal.addEventListener("abort", onAbort, { once: true });
+    const done = shard
+      .run(stop.signal)
+      .catch((err) => logger.error("Discord gateway: branded session failed", { message: messageOf(err) }))
+      .finally(() => signal.removeEventListener("abort", onAbort));
+    this.sessions.set(b.guildId, { bot: b, shard, stop, done, revision: cfg.revision, checkedAt: Date.now() });
+    logger.info("Discord gateway: branded session opened", { intents: cfg.intents });
+  }
+
+  private close(guildId: string, s: BrandedSession): void {
+    s.stop.abort();
+    this.sessions.delete(guildId);
+  }
+
+  /** Reads again the intents of the sessions checked longest ago, and identifies again those that changed. */
+  async refreshConfigs(signal: AbortSignal): Promise<void> {
+    const before = Date.now() - this.o.configEveryMs;
+    const due = [...this.sessions.values()]
+      .filter((s) => s.checkedAt < before)
+      .sort((a, b) => a.checkedAt - b.checkedAt)
+      .slice(0, this.o.configBatch ?? 100);
+    for (const s of due) {
+      if (signal.aborted) return;
+      let cfg: GatewayConfig;
+      try {
+        cfg = await this.o.config(s.bot.guildId);
+      } catch (err) {
+        this.o.logger.warn("Discord gateway: could not refresh a branded server's config", { guild: s.bot.guildId, message: messageOf(err) });
+        continue;
+      }
+      s.checkedAt = Date.now();
+      if (cfg.revision === s.revision) continue;
+      s.revision = cfg.revision;
+      this.o.logger.info("Discord gateway: a branded server's config changed", { guild: s.bot.guildId, intents: cfg.intents });
+      s.shard.setIntents(cfg.intents);
+    }
+  }
+
+  /** Each session as the state report carries it (`branded`), by server id. */
+  states(): GatewayBrandedSession[] {
+    return [...this.sessions.values()]
+      .sort((a, b) => (a.bot.guildId < b.bot.guildId ? -1 : 1))
+      .map((s) => ({ guildId: s.bot.guildId, applicationId: s.bot.applicationId, shard: s.shard.state(), forwarded: s.shard.pushed }));
+  }
+
+  /** Closes every session; resolves once their sockets are closed. */
+  closeAll(): Promise<void> {
+    const done = [...this.sessions.values()].map((s) => s.done);
+    for (const [g, s] of this.sessions) this.close(g, s);
+    return Promise.all(done).then(() => undefined);
+  }
+}
+
 /** What `runGateway` exposes while it runs, for the kon's status. */
 export interface GatewayState {
   shards: Shard[];
   forwarder: Forwarder | null;
   problem: string | null;
+  /** The branded bots' sessions, once the shards started. */
+  branded?: BrandedSessions | null;
 }
 
 /**
@@ -571,9 +825,21 @@ export async function runGateway(o: GatewayOptions, signal: AbortSignal, state: 
       return new WS(url);
     });
 
+  const workerId = (o.workerId ?? `api-${typeof process !== "undefined" ? process.pid : 0}`).slice(0, 80);
+  const send = async (r: Omit<GatewayStateReport, "contract" | "workerId" | "kind" | "version">) => {
+    if (!o.report) return;
+    try {
+      await o.report({ contract: GATEWAY_CONTRACT_VERSION, workerId, kind: "api", version: "kon-dc", ...r });
+    } catch (err) {
+      o.logger.warn("Discord gateway: could not report its state", { message: messageOf(err) });
+    }
+  };
+
   const idle = async (problem: string) => {
     state.problem = problem;
     o.logger.error(`Discord gateway stopped: ${problem}`);
+    // Watchtower shows why: one stopped shard with the reason.
+    await send({ shardCount: 1, shards: [{ id: 0, status: "stopped", latencyMs: null, reconnects: 0, guilds: null, problem: problem.slice(0, 300) }], forwarded: 0, dropped: 0, pending: 0, lastBatchOkAt: null });
     await sleep(2 ** 31 - 1, signal);
   };
 
@@ -609,6 +875,35 @@ export async function runGateway(o: GatewayOptions, signal: AbortSignal, state: 
   state.forwarder = forwarder;
   o.logger.info("Discord gateway starting", { shards: ids, shardCount: count, intents: cfg.intents, events: cfg.events });
 
+  // Servers' own bots (kon-dc-ee): one session each, through the same forwarder.
+  const branded = new BrandedSessions({
+    list: o.brandedBots ?? brandedBotsOf,
+    config: (guildId) => o.config(guildId),
+    gatewayUrl: gb.url,
+    forwarder,
+    logger: o.logger,
+    socket,
+    random,
+    reconnectMs,
+    identifyIntervalMs: o.identifyIntervalMs ?? 5000,
+    configEveryMs: Math.max(o.brandedConfigEveryMs ?? 300_000, 0),
+  });
+  state.branded = branded;
+  // The list is read at once and then like the Go worker's config poll. Without kon-dc-ee the hook is
+  // unset, the list is null and nothing opens; kon-dc-ee registering later is seen at the next pass.
+  const brandedLoop = async () => {
+    const every = Math.max(o.brandedEveryMs ?? 60_000, 50);
+    try {
+      while (!signal.aborted) {
+        await branded.sync(signal);
+        await branded.refreshConfigs(signal);
+        await sleep(every, signal);
+      }
+    } finally {
+      await branded.closeAll();
+    }
+  };
+
   // A module switched on or off changes the intents: identify again with them.
   const poll = async () => {
     let revision = cfg.revision;
@@ -628,9 +923,29 @@ export async function runGateway(o: GatewayOptions, signal: AbortSignal, state: 
     }
   };
 
+  // Every 30 s (and right away) the connection's state goes to Watchtower.
+  const reporter = async () => {
+    if (!o.report) return;
+    const every = Math.max(o.reportEveryMs ?? 30_000, 50);
+    while (!signal.aborted) {
+      const brandedStates = branded.states().slice(0, 1000);
+      await send({
+        shardCount: count,
+        shards: shards.map((s) => s.state()),
+        forwarded: forwarder.forwarded,
+        dropped: forwarder.dropped,
+        pending: forwarder.pending,
+        lastBatchOkAt: forwarder.lastOkAt,
+        // As the Go worker: listed only when there are any.
+        ...(brandedStates.length ? { branded: brandedStates } : {}),
+      });
+      await sleep(every, signal);
+    }
+  };
+
   // The forwarder and the poller run until the signal aborts, so this waits for the stop even when
   // every shard closed for good (their `problem` says why).
-  await Promise.all([forwarder.run(signal), poll(), ...shards.map((s) => s.run(signal))]);
+  await Promise.all([forwarder.run(signal), poll(), reporter(), brandedLoop(), ...shards.map((s) => s.run(signal))]);
 }
 
 /** `DISCORD_GATEWAY=worker` turns the worker on; anything else leaves the gateway to `gateway/` (Go) or to nobody. */
