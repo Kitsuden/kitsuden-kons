@@ -1,4 +1,4 @@
-<!-- The actions of a table row behind one "⋯" button: DataTable's `rowActions` keeps it in view. -->
+<!-- The actions of a table row behind one "more" (⋯) button: DataTable's `rowActions` keeps it in view. -->
 <script lang="ts" module>
   export interface RowAction {
     label: string;
@@ -12,7 +12,7 @@
 </script>
 
 <script lang="ts">
-  import { Button, DropdownMenu, MenuItem, MenuSeparator } from "$lib/components";
+  import { Button, DropdownMenu, Icon, MenuItem, MenuSeparator } from "$lib/components";
 
   const { label, items }: { label: string; items: RowAction[] } = $props();
 </script>
@@ -20,7 +20,7 @@
 {#if items.length}
   <DropdownMenu {label} placement="bottom-end">
     {#snippet trigger(props)}
-      <Button {...props} variant="ghost" size="icon" ariaLabel={label}><span aria-hidden="true">⋯</span></Button>
+      <Button {...props} variant="ghost" size="icon" ariaLabel={label}><Icon name="more" /></Button>
     {/snippet}
     {#each items as item (item.label)}
       {#if item.separated}<MenuSeparator />{/if}

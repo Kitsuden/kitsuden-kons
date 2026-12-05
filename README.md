@@ -106,7 +106,7 @@ use a kon has had, not how many features it has:
 | `kon-newsletter` | beta | 1.2.1 | 1 | `/api/newsletter` | Members, double opt-in, segments and campaigns. Delivery delegated to Resend, Mailgun, Postal or any SMTP |
 | `kon-wiki` | beta | 1.3.0 | 1 | `/api/wiki` | Wikis with history, one per game (/<game>/wiki/): immutable revisions, diff, revert and [[wiki]] links with… |
 | `kon-chat` | experimental | 1.2.0 | 1 | `/api/chat` | Chatbots over the core's agents: for the team with tool groups, public on a website answering from what you… |
-| `kon-dc` | experimental | 0.5.0 | 1 | `/api/dc` | Discord bots built from declarative blueprints: modules you switch on per server, slash commands over HTTP… |
+| `kon-dc` | experimental | 0.6.0 | 1 | `/api/dc` | Discord bots built from declarative blueprints: modules you switch on per server, slash commands over HTTP… |
 
 ### Gaming
 
@@ -128,7 +128,7 @@ use a kon has had, not how many features it has:
 
 | Kon | Maturity | Version | SDK | Mounted at | What it does |
 | --- | --- | --- | --- | --- | --- |
-| `kon-ingest` | experimental | 0.2.2 | 1 | `/api/ingest` | Extracts text from documents (text, markdown, HTML; PDF with the optional 'unpdf'; images and scans through… |
+| `kon-ingest` | experimental | 0.2.3 | 1 | `/api/ingest` | Extracts text from documents (text, markdown, HTML; PDF with the optional 'unpdf'; images and scans through… |
 | `kon-vlkr` | experimental | 2.1.0 | 1 | `/api/vlkr` | Everything about documents and OCR in Kitsuden, through vlkr (the CPU-first reader that validates what it… |
 <!-- KONS:END -->
 

@@ -14,6 +14,7 @@
     DataTable,
     DescriptionList,
     Dialog,
+    EmptyState,
     Field,
     Input,
     KpiCard,
@@ -33,6 +34,7 @@
   import RowMenu from "../../ui/RowMenu.svelte";
   import { createLoad, message } from "../../ui/load.svelte";
   import { failed, toast } from "../../ui/notify";
+  import { unsaved } from "../../ui/unsaved.svelte";
 
   const { guildId }: { guildId: string } = $props();
   const api = useApi();
@@ -159,6 +161,8 @@
     }
   }
   const fileDays = $derived((file?.activity.days ?? []).map((d) => ({ ...d, day: d.date.slice(5) })));
+  // Escape, the X or a click outside ask before throwing away what was typed.
+  const guard = unsaved(() => adjust, { open: () => adjustOpen });
 </script>
 
 <Panel title="Economy" description="Balances members hold in this server: coins, XP and any currency a blueprint uses.">
@@ -207,6 +211,14 @@
     onRetry={load.load}
     emptyText="Nobody holds this currency yet."
   >
+    {#snippet empty()}
+      <EmptyState
+        size="sm"
+        level={null}
+        title="Nobody holds this currency yet"
+        description="Members appear here once they earn it with the economy's commands, or an admin grants it."
+      />
+    {/snippet}
     {#snippet cell(r, col)}
       {#if col.key === "member"}
         <button class="member" type="button" onclick={() => openFile(r.userId)}>
@@ -233,7 +245,7 @@
   </DataTable>
 </Panel>
 
-<Dialog bind:open={adjustOpen} title="Give, take or set a balance" closeLabel={CLOSE}>
+<Dialog bind:open={adjustOpen} canClose={guard.canClose} title="Give, take or set a balance" closeLabel={CLOSE}>
   <FormGrid label="Change a balance" onsubmit={saveAdjust}>
     <Field label="Member id" required error={userIdError}>
       <Input bind:value={adjust.userId} inputmode="numeric" placeholder="123456789012345678" />
@@ -380,7 +392,7 @@
   }
 
   .member code {
-    font-size: 0.75rem;
+    font-size: var(--kon-text-xs);
     color: rgb(var(--ta-text-dim));
   }
 
@@ -392,8 +404,6 @@
 
   h3 {
     margin: 0 0 0.5rem;
-    font-size: 0.875rem;
-    font-weight: 600;
   }
 
   .chips {
@@ -407,7 +417,7 @@
 
   .quiet {
     margin: 0;
-    font-size: 0.8125rem;
+    font-size: var(--kon-text-sm);
     color: rgb(var(--ta-text-dim));
   }
 </style>

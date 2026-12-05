@@ -312,7 +312,7 @@
   }
 
   .ta-tag-input-problem {
-    font-size: 0.75rem;
+    font-size: var(--ta-text-xs, 0.75rem);
     color: rgb(var(--ta-danger));
   }
 

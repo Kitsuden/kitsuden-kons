@@ -86,7 +86,7 @@
   .ta-radio-legend {
     padding: 0;
     margin-bottom: 0.375rem;
-    font-size: 0.75rem;
+    font-size: var(--ta-text-xs, 0.75rem);
     font-weight: 500;
     color: rgb(var(--ta-text-dim));
   }
@@ -135,7 +135,7 @@
   }
 
   .ta-radio-description {
-    font-size: 0.75rem;
+    font-size: var(--ta-text-xs, 0.75rem);
     color: rgb(var(--ta-text-dim));
   }
 
