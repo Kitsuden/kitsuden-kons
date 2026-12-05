@@ -641,7 +641,7 @@ export function vlkrOperations(ctx: KonContext): AnyOperation[] {
       permission: TEAM_ONLY,
       input: { body: SubmitBody },
       output: { schema: z.object({ jobId: z.string(), created: z.boolean() }) },
-      errors: ["KITSUDEN_E_VALIDATION", "KITSUDEN_E_PAYLOAD_TOO_LARGE"],
+      errors: ["KITSUDEN_E_VALIDATION", "KITSUDEN_E_PAYLOAD_TOO_LARGE", "KITSUDEN_E_BAD_GATEWAY"],
     },
     async (c, input) => {
       const user = userValue(c)!;
@@ -681,7 +681,7 @@ export function vlkrOperations(ctx: KonContext): AnyOperation[] {
       permission: ON_THE_DOCUMENT,
       input: { params: ParamJob, body: z.object({ reapply: z.boolean().optional() }).strict(), validatesHandler: true },
       output: { schema: z.object({ found: z.boolean(), events: z.array(z.string()), applied: z.string().optional(), answered: z.boolean().optional() }) },
-      errors: ["KITSUDEN_E_NOT_FOUND"],
+      errors: ["KITSUDEN_E_NOT_FOUND", "KITSUDEN_E_BAD_GATEWAY"],
     },
     async (c, _input, h) => {
       const user = userValue(c);
