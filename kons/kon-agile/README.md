@@ -104,8 +104,8 @@ and the kon emits `agile:agent_work` on the host's event bus. An agent (or its r
 `<agile-workspace>` (`admin/workspace.js`) configures and oversees: project details and
 automation, members and agents, states, labels and fields, planning, squads and schedules,
 intakes, agent work and cost, issues (archive, restore, delete) and history. Daily work on the
-board belongs to a frontend or to MCP. It is written in Svelte 5 in `admin-src/` with a copy of
-the tallao components (`admin-src/tallao/`, listed in `admin-src/tallao.json`).
+board belongs to a frontend or to MCP. It is written in Svelte 5 in `admin-src/` with the tallao
+components (the `tallao` npm package, bundled into `admin/workspace.js`).
 
 ## Limits
 

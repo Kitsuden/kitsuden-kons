@@ -26,7 +26,7 @@
     Select,
     Skeleton,
     type DescriptionItem,
-  } from "$lib/components";
+  } from "tallao";
 
   import { untrack } from "svelte";
 

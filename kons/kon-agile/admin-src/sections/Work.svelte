@@ -18,7 +18,7 @@
     Textarea,
     type DataColumn,
     type FilterValues,
-  } from "$lib/components";
+  } from "tallao";
   import { untrack } from "svelte";
 
   import { seg } from "../api";

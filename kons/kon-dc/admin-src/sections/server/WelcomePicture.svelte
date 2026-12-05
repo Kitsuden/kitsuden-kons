@@ -6,7 +6,7 @@
 <script lang="ts">
   import { untrack } from "svelte";
 
-  import { Alert, Button, Field } from "$lib/components";
+  import { Alert, Button, Field } from "tallao";
 
   import { useApi } from "../../context";
   import { message } from "../../ui/load.svelte";

@@ -30,7 +30,7 @@
 <script lang="ts">
   import { tick, untrack } from "svelte";
 
-  import { Badge, Button, ConfirmDialog, Field, Input, Select, Switch } from "$lib/components";
+  import { Badge, Button, ConfirmDialog, Field, Input, Select, Switch } from "tallao";
 
   import { ApiError, createApi, seg } from "./api";
   import Board from "./Board.svelte";

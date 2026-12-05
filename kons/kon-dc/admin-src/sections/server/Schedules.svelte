@@ -6,7 +6,7 @@
 <script lang="ts">
   import { untrack } from "svelte";
 
-  import { Badge, Button, ConfirmDialog, DataTable, Dialog, EmptyState, type DataColumn } from "$lib/components";
+  import { Badge, Button, ConfirmDialog, DataTable, Dialog, EmptyState, type DataColumn } from "tallao";
 
   import { useApi, when } from "../../context";
   import type { ScheduleRow } from "../../types";

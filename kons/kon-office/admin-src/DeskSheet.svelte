@@ -4,7 +4,7 @@
   sits. Arranging moves the desk; nothing here acts on the agent.
 -->
 <script lang="ts">
-  import { AgentDesk, Button, Field, Select, Sheet, StatusLight, type StatusLightStatus } from "$lib/components";
+  import { AgentDesk, Button, Field, Select, Sheet, StatusLight, type StatusLightStatus } from "tallao";
   import { untrack } from "svelte";
 
   import { defaultLook, LOOKS, MAX_SEAT_SHOWN, toneOf, type Desk, type DeskState, type Member } from "./floor";

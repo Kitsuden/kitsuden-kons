@@ -3,7 +3,7 @@
   round and the cut.
 -->
 <script lang="ts">
-  import { Alert, Badge, Button, DataTable, EmptyState, type DataColumn } from "$lib/components";
+  import { Alert, Badge, Button, DataTable, EmptyState, type DataColumn } from "tallao";
 
   import { useBooth } from "../store.svelte";
   import type { SwissStanding } from "../types";

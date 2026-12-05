@@ -19,8 +19,8 @@
 <script lang="ts">
   import { untrack } from "svelte";
 
-  import { Alert, Badge, Button, DataTable, EmptyState } from "$lib/components";
-  import type { DataColumn } from "$lib/components";
+  import { Alert, Badge, Button, DataTable, EmptyState } from "tallao";
+  import type { DataColumn } from "tallao";
 
   import { createApi } from "./api";
   import Loadable from "./ui/Loadable.svelte";

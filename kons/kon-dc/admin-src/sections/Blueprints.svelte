@@ -24,7 +24,7 @@
     SchemaForm,
     Textarea,
     type DataColumn,
-  } from "$lib/components";
+  } from "tallao";
 
   import { useApi, when } from "../context";
   import type { Blueprint, Generated, Template } from "../types";

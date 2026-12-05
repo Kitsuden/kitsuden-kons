@@ -64,7 +64,6 @@ in `tierlist.engine.ts`.
 | `admin-src/format.ts` | Helpers: slug from title, initials, grouped view, the row colours of a new list (`rankedColors`, from the theme's series tokens), diff groups and `diffMarkdown` (the diff as markdown). |
 | `admin-src/types.ts` | Types of what the editor reads. |
 | `admin-src/views.json` | Which views `pnpm build:admin` builds. |
-| `admin-src/tallao.json`, `admin-src/tallao/` | The tallao components the view uses, copied by `pnpm sync:tallao`; do not edit the copy. |
 | `migrations/0001`–`0002` | Table, indexes, `manual` column. |
 | `migrations/0003_public_templates_rls.sql`, `0005_english_rls.sql` | Row security for templates. |
 | `migrations/0004_english_names.sql` | Renames stored Spanish scopes and tool names to English. |
@@ -94,8 +93,8 @@ in `tierlist.engine.ts`.
 - Behaviour change: bump `version` in `package.json` and run `pnpm kon:sync`, which copies it to
   `kon.json` (the API reads it from `kon.json`).
 - Admin view: edit `admin-src/`, then `pnpm build:admin kon-tierlist` (writes
-  `admin/tierlist-editor.js`, which is committed) and `pnpm check:admin kon-tierlist`. To update
-  the tallao copy, `pnpm sync:tallao kon-tierlist` (needs `TALLAO_DIR`).
+  `admin/tierlist-editor.js`, which is committed) and `pnpm check:admin kon-tierlist`.
+  tallao is the npm package (root devDependency, `catalog:` in `pnpm-workspace.yaml`); a newer tallao is a catalog bump, then `pnpm build:admin`.
 - Do not rename an operation `id`: it is the MCP tool name and the fine scope.
 
 ## Tests

@@ -53,7 +53,7 @@ Fields (the same in `office.schema.ts`, `migrations/0000_initial.sql` and `Place
   - `sprites.ts` — the pixel art as text for tallao's PixelSprite, Kitsuden's own.
   - `labels.ts` — the view's words in English and Spanish; `Lang.svelte` sets tallao's.
   - `realtime.ts` — the core's WebSocket client (copied from kon-koe).
-  - `ui/` — the shared view shell (copied from kon-crm); `tallao/` — copied by `pnpm sync:tallao`.
+  - `ui/` — the shared view shell (copied from kon-crm). tallao comes from npm (`"tallao"`).
 
 ## Rules that must hold
 
@@ -68,7 +68,7 @@ Fields (the same in `office.schema.ts`, `migrations/0000_initial.sql` and `Place
   the calm motion level.
 - The room's art stays Kitsuden's own (sprites.ts): never copy another product's sprites, tiles or
   layout.
-- `admin-src/tallao/` is a copy: change tallao and run `pnpm sync:tallao kon-office`, never edit it.
+- tallao is the npm package (root devDependency, `catalog:` in `pnpm-workspace.yaml`); a newer tallao is a catalog bump, then `pnpm build:admin`.
 
 ## Changing it
 

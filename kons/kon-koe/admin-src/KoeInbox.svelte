@@ -17,8 +17,16 @@
   back. Every visible word is in inbox/strings.ts.
 -->
 <script lang="ts">
-  import { Button, EmptyState, Popover, Skeleton, Switch, ThemeScope, Toaster } from "$lib/components";
-  import { toast } from "$lib/toast.svelte";
+  import {
+    Button,
+    EmptyState,
+    Popover,
+    Skeleton,
+    Switch,
+    ThemeScope,
+    Toaster,
+    toast,
+  } from "tallao";
   import { onDestroy, onMount, tick } from "svelte";
 
   import ContactPane from "./inbox/ContactPane.svelte";

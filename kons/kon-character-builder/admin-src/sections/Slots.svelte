@@ -1,6 +1,6 @@
 <!-- Where the options the reader chooses come from. -->
 <script lang="ts">
-  import { Badge, Button, EmptyState } from "$lib/components";
+  import { Badge, Button, EmptyState } from "tallao";
 
   import { useEditor } from "../editor.svelte";
   import Panel from "../ui/Panel.svelte";

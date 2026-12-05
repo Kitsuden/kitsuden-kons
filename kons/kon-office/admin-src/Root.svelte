@@ -12,7 +12,7 @@
   wrapper inside the shadow root, where tallao's `[data-tallao-motion]` rules can see it.
 -->
 <script lang="ts">
-  import { motion } from "$lib/motion";
+  import { motion } from "tallao/motion";
   import type { Snippet } from "svelte";
 
   import { createApi, type Api } from "./api";

@@ -11,8 +11,8 @@
   Oversight only: nothing here runs, approves or stops an agent. Arranging a desk is all it stores.
 -->
 <script lang="ts">
-  import { Badge, Button, EmptyState, PixelSprite, Skeleton, SpeechBubble, Stage } from "$lib/components";
-  import { scaleIn } from "$lib/motion";
+  import { Badge, Button, EmptyState, PixelSprite, Skeleton, SpeechBubble, Stage } from "tallao";
+  import { scaleIn } from "tallao/motion";
 
   import type { Api } from "./api";
   import DeskSheet from "./DeskSheet.svelte";

@@ -23,7 +23,7 @@
   "New project" last), then the tabs; each tab holds its sections one under another.
 -->
 <script lang="ts">
-  import { Button, Checkbox, EmptyState, Select, Skeleton, Tabs } from "$lib/components";
+  import { Button, Checkbox, EmptyState, Select, Skeleton, Tabs } from "tallao";
 
   import { createApi } from "./api";
   import Cycles from "./sections/Cycles.svelte";

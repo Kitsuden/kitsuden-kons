@@ -4,6 +4,12 @@ settings:
   autoInstallPeers: false
   excludeLinksFromLockfile: false
 
+catalogs:
+  default:
+    tallao:
+      specifier: 0.8.5
+      version: 0.8.5
+
 overrides:
   exceljs>uuid: 11.1.1
 
@@ -17,9 +23,6 @@ importers:
       '@electric-sql/pglite':
         specifier: link:.kitsuden/node_modules/@electric-sql/pglite
         version: link:.kitsuden/node_modules/@electric-sql/pglite
-      '@floating-ui/dom':
-        specifier: ^1.8.0
-        version: 1.8.0
       '@kitsuden/engine':
         specifier: link:.kitsuden/packages/engine
         version: link:.kitsuden/packages/engine
@@ -50,6 +53,9 @@ importers:
       svelte-check:
         specifier: link:.kitsuden/packages/admin/node_modules/svelte-check
         version: link:.kitsuden/packages/admin/node_modules/svelte-check
+      tallao:
+        specifier: 'catalog:'
+        version: 0.8.5(svelte@kitsuden+packages+admin+node_modules+svelte)
       typescript:
         specifier: link:.kitsuden/node_modules/typescript
         version: link:.kitsuden/node_modules/typescript
@@ -1491,6 +1497,44 @@ packages:
 
   string_decoder@1.3.0:
     resolution: {integrity: sha512-hkRX8U1WjJFd8LsDJ2yQ/wWWxaopEsABU1XfkM8A+j0+85JAGppt16cr1Whg6KIbb4okU6Mql6BOj+uup/wKeA==}
+
+  tallao@0.8.5:
+    resolution: {integrity: sha512-YDmT4PmHLgblA1VgTBVj1/Gw1C9LHz1Hq5OWDvfW0/ET5H+N1Nmhzkue1ud7ZXG+yMDjkov2v1yK6z58xZnZ6Q==}
+    engines: {node: '>=18'}
+    hasBin: true
+    peerDependencies:
+      '@codemirror/commands': ^6
+      '@codemirror/lang-javascript': ^6
+      '@codemirror/lang-json': ^6
+      '@codemirror/lang-markdown': ^6
+      '@codemirror/language': ^6
+      '@codemirror/state': ^6
+      '@codemirror/view': ^6
+      '@lezer/highlight': ^1
+      leaflet: ^1.9.4
+      sveaflet: ^0.1.5
+      svelte: ^5.29.0
+    peerDependenciesMeta:
+      '@codemirror/commands':
+        optional: true
+      '@codemirror/lang-javascript':
+        optional: true
+      '@codemirror/lang-json':
+        optional: true
+      '@codemirror/lang-markdown':
+        optional: true
+      '@codemirror/language':
+        optional: true
+      '@codemirror/state':
+        optional: true
+      '@codemirror/view':
+        optional: true
+      '@lezer/highlight':
+        optional: true
+      leaflet:
+        optional: true
+      sveaflet:
+        optional: true
 
   tar-stream@2.2.0:
     resolution: {integrity: sha512-ujeqbceABgwMZxEJnk2HDY2DlnUZ+9oEcb1KzTVfYHio0UE6dG71n60d8D2I4qNvleWrrXpmjpt7vZeF1LnMZQ==}
@@ -2951,6 +2995,11 @@ snapshots:
   string_decoder@1.3.0:
     dependencies:
       safe-buffer: 5.2.1
+
+  tallao@0.8.5(svelte@kitsuden+packages+admin+node_modules+svelte):
+    dependencies:
+      '@floating-ui/dom': 1.8.0
+      svelte: link:.kitsuden/packages/admin/node_modules/svelte
 
   tar-stream@2.2.0:
     dependencies:

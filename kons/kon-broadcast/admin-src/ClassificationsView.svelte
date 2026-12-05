@@ -28,7 +28,7 @@
     TableHead,
     TableHeader,
     TableRow,
-  } from "$lib/components";
+  } from "tallao";
 
   import { untrack } from "svelte";
 

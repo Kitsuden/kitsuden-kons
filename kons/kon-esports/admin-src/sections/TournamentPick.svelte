@@ -1,6 +1,6 @@
 <!-- Chooses the tournament the booth operates: nobody passes it one. -->
 <script lang="ts">
-  import { Badge, Field, Select } from "$lib/components";
+  import { Badge, Field, Select } from "tallao";
 
   import { useBooth } from "../store.svelte";
   import Loadable from "../ui/Loadable.svelte";
