@@ -42,7 +42,8 @@ trail). One ledger for the whole installation: there are no per-user rows. Human
   accounting" before any lookup.
 - **Idempotency.** POSTs are not idempotent: pass `idempotency_key` (MCP) or `Idempotency-Key`
   (REST) when retrying. `seed-chart-of-accounts` is declared idempotent. Through the bridge,
-  `externalRef` makes a repeated call record once (`created: false`).
+  `externalRef` makes a repeated call record once (`created: false`), on the same project only: a
+  ref used on another project is a 409 that returns nothing of that row.
 - **Refused on purpose:**
   - Editing or deleting a posted journal: reverse it (`reverse-journal`).
   - Creating a journal with `status: "reversed"`: 422; reversal only through `/reverse`.

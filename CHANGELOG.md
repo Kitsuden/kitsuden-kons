@@ -5,6 +5,22 @@ its maturity in the table of the [README](README.md). This file records releases
 
 ## Unreleased
 
+- **Security: the open findings of the 2026-11-19 audit in kon-conta, kon-crm and kon-koe.**
+  - **kon-conta 1.2.1:** an `externalRef` replay of work, an expense or a client-funds payment matches only
+    on its own project. The ref is unique across the ledger, and a CRM editor could read another
+    project's row (rates, amounts) or take a ref before its owner; a ref used on another project is now
+    a 409 that shows nothing of that row. `update-journal` and `delete-journal` ask for `draft` in the
+    write itself, so a journal posted between the check and the write is no longer rewritten or deleted.
+  - **kon-crm 1.3.0:** `log-deal-work` and `record-deal-expense` send kon-conta the ref scoped to the deal
+    (`crm:<dealId>:<ref>`): the same ref on two deals is two entries. A retry of a ref recorded before this
+    version records once more. Inbound email: provider `mailgun` also needs `CRM_INBOUND_MAILGUN_TOKEN`,
+    a secret in the route URL, because Mailgun's HMAC covers no part of the email and the account key signs
+    every other webhook (kon-newsletter's too); **set it, or Mailgun inbound answers 404.** SPF and DKIM
+    count only aligned with the From domain, and on Postmark only the first `Received-SPF` is read.
+  - **kon-koe 0.3.1:** a web-chat visitor's email no longer joins it to an existing contact, and the bot
+    looks up orders and CRM deals by email or phone only for contacts known through a channel that vouches
+    for the address. Contacts already joined this way are not split.
+
 - kon-dc 0.6.0: feeds for Steam game news, Kick going live, and TikTok, X and Instagram through an
   RSSHub bridge; statistics channels (`stat-channels`: members, humans, bots, online, boosts, a
   role, YouTube subscribers, Bluesky followers); `/search` and `/youtube` (`search`); AI characters
