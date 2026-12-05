@@ -38,6 +38,23 @@ Tables (from `kon.json`): `directory_organizations`, `directory_departments`,
 `directory_org_chart_cache`. The last one is created by the migrations but no route reads or
 writes it; the org chart is computed on each request.
 
+## Limits
+
+- Beta: the org chart route has no test. The tests cover projections, documents, statistics, the
+  reporting chain, row security and pagination.
+- This kon's API only creates organizations, departments and positions: none of its routes edits,
+  deactivates or deletes one. A site admin can still change or delete rows through the core's
+  `/api/items/<table>`, which the admin panel's table views use.
+- An employee document is a record pointing at a kon-media file: no route of this kon edits or
+  removes the record (the admin items API can), and the file itself is stored by kon-media.
+- Offboarding is a soft delete: the profile stays in the database, inactive and `terminated`.
+  Nothing in the kon erases an employee for good.
+- Hard caps: the org chart reads at most 5000 employees of an organization and is rebuilt on every
+  request; a department lists at most 1000 employees; search returns at most 20 employees and 10
+  departments, matched by name (HR also by e-mail), not full text.
+- No import, export or sync with an HR system or an identity provider: profiles are created one
+  request at a time.
+
 ## HTTP API
 
 What each employee field shows depends on who asks (see [Who can do what](#who-can-do-what)).

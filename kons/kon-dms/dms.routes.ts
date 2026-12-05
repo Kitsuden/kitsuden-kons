@@ -96,6 +96,13 @@ import {
 } from "./dms.schema";
 import { respondWithError } from "./http-errors";
 import { ANY_ACCOUNT, KON_ID, registry } from "./operations";
+import manifest from "./kon.json" with { type: "json" };
+
+/**
+ * How deep folders may nest: `kon.json` `features.categories.maxDepth`. A top-level folder is
+ * depth 1, so with 5 a folder at level 4 (the fifth) takes no children.
+ */
+export const MAX_FOLDER_DEPTH: number = manifest.features?.categories?.maxDepth ?? 5;
 
 // ═══════════════════════════════════════════════════════════════════════════
 // Enum filters by query string (an unknown value is ignored)
@@ -918,7 +925,7 @@ export function dmsOperations(ctx: KonContext): AnyOperation[] {
       id: "create-folder",
       summary: "Create a document folder",
       description:
-        "Creates a folder (category). Admin only (403 otherwise): folders carry an ACL, `allowedRoles` = roles that may read the documents inside. `slug` defaults from the name; `parentId` must exist (422). Returns the folder (201); 409 when the slug is taken.",
+        "Creates a folder (category). Admin only (403 otherwise): folders carry an ACL, `allowedRoles` = roles that may read the documents inside. `slug` defaults from the name; `parentId` must exist and be less than `kon.json` `features.categories.maxDepth` (5) deep (422). Returns the folder (201); 409 when the slug is taken.",
       access: "session",
       permission: ANY_ACCOUNT,
       input: { body: categorySchema },
@@ -942,6 +949,11 @@ export function dmsOperations(ctx: KonContext): AnyOperation[] {
           .where(eq(dmsCategories.id, body.parentId))
           .limit(1);
         if (!parent) throw AppError.validation("parentId does not exist", { field: "parentId" });
+        if (parent.level + 1 >= MAX_FOLDER_DEPTH) {
+          throw AppError.validation(`Folders nest at most ${MAX_FOLDER_DEPTH} deep`, {
+            field: "parentId",
+          });
+        }
         level = parent.level + 1;
         path = `${parent.path}/${slugFinal}`;
       }

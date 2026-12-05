@@ -95,6 +95,24 @@ runs without accounting.
 - **One price.** It mirrors the sales price of each variant, not pricelists, and does not know
   whether that price includes tax: that is a setting of the Odoo website.
 
+## Limits
+
+Beyond what the list above says it does not do:
+
+- Experimental (0.1.0). It speaks only Odoo's JSON-2 API (`/json/2/`), which Odoo 19 introduced;
+  an older Odoo cannot connect.
+  The suite runs against an in-memory Odoo; the live test is skipped unless `ODOO_LIVE_*` is set.
+- A payment is accepted only for exactly the amount due, in the order's currency. Any other
+  amount, or money that arrives before Odoo gave a total, becomes a `payment_mismatch` conflict for
+  a person.
+- No refunds. A paid order whose units were sold meanwhile is a `paid_unavailable` conflict; the
+  money is returned by hand in the payment provider.
+- Expiring unpaid orders (every minute), the nightly catalog walk and the clean-up of old notices
+  and carts all run as kon schedules. A host that does not run kon schedules does none of them:
+  held units stay held until the order is confirmed or cancelled, and `start-sync` is run by hand.
+- At most 200 lines per order. Change notices older than 30 days and carts untouched for 30 days
+  without an order are deleted by the daily clean-up.
+
 ## HTTP API
 
 Public, read from the mirror. None of these calls Odoo.

@@ -71,6 +71,21 @@ Design rules the code follows:
 - **Quantities of different units are never added.** Reports give them per unit and compare work
   by value.
 
+## Limits
+
+- Beta: the invoice template routes and recording an invoice's delivery have no test.
+- One set of books per installation: `conta_settings` is a single row (`id = 'default'`) with one
+  base currency. There are no companies or entities to keep apart.
+- Invoices are always in the base currency, with one tax rate per invoice applied to fees net of
+  discount; passed-on expenses carry no tax.
+- Exchange rates are typed by whoever posts (default `1`): nothing fetches them, and every line of
+  one journal must use the same rate.
+- It sends and prints nothing, and nothing runs on a timer. No PDF, no email, no electronic
+  invoicing or tax filing; a reminder or a delivery only records that it happened, and recurring
+  fees are billed only when someone calls `run-recurring-fees`.
+- Bank statements arrive already parsed as JSON lines (up to 5,000 per import): no CSV, OFX or
+  CAMT reader, no bank feed.
+
 ## HTTP API
 
 All routes except `GET /api/conta` need a session and an accounting role. "view" = admin,

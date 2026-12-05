@@ -6,7 +6,7 @@ let the team and agents edit the text of those pages without fighting the data l
 
 | Maturity | Category | Version | Mounted at | Requires |
 | --- | --- | --- | --- | --- |
-| beta | gaming | 2.2.0 | `/api/games` | — (core: `auth`; images from the core media library, `/api/media`) |
+| beta | gaming | 2.2.1 | `/api/games` | — (core: `auth`; images from the core media library, `/api/media`) |
 
 ## Install
 
@@ -37,6 +37,20 @@ cover in the media library.
 
 The admin panel gets the views of `kon.json`: **All Games** (grid), **By Status** (kanban by
 `status`) and **Collections**.
+
+## Limits
+
+- No sync with IGDB, Steam or any other catalog: `externalIds` are stored as given and the kon
+  makes no outbound request.
+- One language: a game has a single `title`, `subtitle`, `description` and `excerpt`, with no
+  per-language fields.
+- Platforms and tags can only be listed and created: no route renames or deletes one.
+- `list-games` filters by title (`search`), `featured` and, for staff, `status` only; there is no
+  filter by platform, tag or genre, and a page holds at most 100 games.
+- Deleting a game is final: the row, its platform and tag links and its collection entries go, and
+  nothing keeps a copy.
+- Beta: the tests cover permissions, drafts, the editorial layer and collections; the `sort` and
+  `search` of `list-games` and creating platforms and tags have no test.
 
 ## HTTP API
 

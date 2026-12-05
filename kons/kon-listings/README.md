@@ -53,6 +53,20 @@ Check them against the specification the portal gives you and edit the JSON file
 A listing missing an element the portal requires is left out of the XML instead of being sent
 broken; `GET /api/listings/feeds/:id/check` lists which and why.
 
+## Limits
+
+- Experimental (0.2.0). Both shipped portal mappings start `verified: false`: nobody has checked
+  them against a portal's own specification, and the tests only check that they are well formed.
+- Images are https URLs stored as given, at most 50 per listing. The kon does not upload, copy,
+  resize or host them; the portal downloads them from wherever they live.
+- An inquiry is stored and announced as `listings:inquiry.received`; the kon itself e-mails nobody,
+  neither the team nor the visitor. Five inquiries per address every ten minutes.
+- Search is a substring match on the title only (`q`), one attribute filter at a time (`attr`), and
+  pages of at most 100. Latitude and longitude are stored, but nothing searches by distance or area.
+- Portals only pull: a feed is an XML file of at most 20,000 published listings of one vertical, one
+  feed per portal and vertical. Nothing is pushed to a portal through its API.
+- One language per listing: title and description are single columns, with no translations.
+
 ## HTTP API
 
 | Route | Who |

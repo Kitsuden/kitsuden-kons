@@ -62,6 +62,22 @@ POST /api/ingest/documents/ingest
 
 Send exactly one of `content` (text, up to 7 MB) or `contentBase64` (binary).
 
+## Limits
+
+- Experimental: the tests run on PGlite with the pgvector lines of the migrations stripped, so
+  search over real embeddings and PDF reading through `unpdf` have no test.
+- It reads plain text, Markdown, CSV, JSON, HTML, PDF and images only. Word, Excel, slides and any
+  other type end `failed` with "Unsupported type".
+- Outside services decide what works: PDF needs `unpdf` or vlkr, images need vlkr or an OCR
+  sidecar, search needs the core's embeddings provider (503 without it). A document that cannot be
+  read ends `failed` and is not retried.
+- The original is not kept: once a PDF or image is processed its bytes are erased, and only the
+  extracted text, in chunks, remains.
+- One document per request, up to 7 MB of text (a third more as base64); embeddings are fixed at
+  1536 dimensions, and another size takes a code change and a migration.
+- Everything is private to its uploader: no sharing, and search covers only the caller's own
+  chunks (a site admin, or an agent opening the whole kon, sees all), best 50 at most, not paged.
+
 ## HTTP API
 
 Most routes are generated from the two models by the core (`modelOperations`); one is the kon's own.
