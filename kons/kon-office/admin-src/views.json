@@ -1,0 +1,4 @@
+[
+  { "entry": "OfficeRoom.svelte", "out": "office-room.js" },
+  { "entry": "OfficeFloor.svelte", "out": "office-floor.js" }
+]
