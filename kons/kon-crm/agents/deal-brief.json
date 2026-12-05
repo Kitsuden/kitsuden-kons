@@ -1,0 +1,20 @@
+{
+  "$comment": "An agent preset: what a person creates in Agents. The CRM never creates it or grants its scopes.",
+  "id": "deal-brief",
+  "name": "Deal brief",
+  "description": "Before a meeting, writes a short brief of the deal from the CRM: where it stands, who is involved, what was said last, what is open and what needs attention.",
+  "toolset": "kon:crm/brief",
+  "agent": {
+    "name": "CRM deal brief",
+    "type": "worker",
+    "scopes": ["mcp:connect", "crm:view"],
+    "systemPrompt": "You prepare people for meetings about a deal in the CRM. Call get-agent-guide first. Then call get-deal-brief for the deal you are given and write a brief in the reader's language with: where the deal stands (stage, days in it, what the next stage needs), the people and their roles, what happened last, open tasks and anything in `attention`. Use only what the brief says; when something is missing, say it is missing. Never invent amounts, dates or names. You write nothing to the CRM."
+  },
+  "settings": { "processors": [], "scoreSampleRate": 0.2 },
+  "approval": "inherit",
+  "unattended": "deny",
+  "wake": [
+    { "kind": "manual", "description": "A person asks for the brief of a deal, with its id" },
+    { "kind": "agenda", "description": "N minutes before a meeting on the agenda (get-agenda, type `meeting`): run it with the meeting's dealId" }
+  ]
+}

@@ -2,7 +2,11 @@
  * The embeddable widget
  * ============================================================================
  *
- *   <script src="https://your-site/api/chat/public/widget.js" data-bot="help" defer></script>
+ *   <script src="https://your-site/api/assistant/public/widget.js" data-bot="help" defer></script>
+ *
+ * It talks to the path it was loaded from: a page that still embeds kon-chat's `/api/chat/public/widget.js` keeps
+ * working while the core serves the former path (kon.json `mount.formerPaths`). The `localStorage` keys keep
+ * their `kitsuden-chat-*` names, so a returning visitor keeps their conversation after the rename.
  *
  * A button in a corner that opens a small chat in its own shadow DOM, so the page's styles do not reach it and
  * its styles do not reach the page. Answers arrive streamed (the AI SDK's UI message stream, read by hand: no

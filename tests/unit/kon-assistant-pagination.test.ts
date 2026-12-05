@@ -1,5 +1,5 @@
 /**
- * kon-chat: lists that grow with use take a page size
+ * kon-assistant (was kon-chat): lists that grow with use take a page size
  * ============================================================================
  *
  * A bot's conversations and rated answers page with `limit` (default and cap 200, what they always returned)
@@ -15,8 +15,8 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { createTestKonContext } from "../../.kitsuden/apps/api/src/lib/test-kon-context";
 import { rlsHost } from "../../.kitsuden/tests/unit/helpers/rls-host";
-import { createKonChat } from "../../kons/kon-chat";
-import { registerChatPolicy } from "../../kons/kon-chat/chat.policy";
+import { createKonAssistant } from "../../kons/kon-assistant";
+import { registerChatPolicy } from "../../kons/kon-assistant/chat.policy";
 
 import { APP_ROLE, dropToAppRole, migratedBase, requestAs, testAuth } from "./helpers/safe-kons-bench";
 
@@ -36,15 +36,15 @@ async function asOwner(text: string, params: unknown[] = []) {
 }
 
 beforeAll(async () => {
-  const migrations = readdirSync(resolve(__dirname, "../../kons/kon-chat/migrations"))
+  const migrations = readdirSync(resolve(__dirname, "../../kons/kon-assistant/migrations"))
     .filter((f) => f.endsWith(".sql"))
     .sort();
-  client = await migratedBase("kon-chat", migrations);
+  client = await migratedBase("kon-assistant", migrations);
   const db = await dropToAppRole(client);
   const auth = testAuth();
   const host = rlsHost(db, auth);
   const ctx = createTestKonContext({ db: host.db as never, auth: auth as never } as never);
-  request = requestAs(host.mount(createKonChat(ctx)));
+  request = requestAs(host.mount(createKonAssistant(ctx)));
   registerChatPolicy();
 
   const bot = await request("admin", "POST", "/bots", { slug: "pages", name: "Pages", agentId: "agent-pages", audience: "team" });
@@ -66,7 +66,7 @@ beforeEach(() => {
   registerChatPolicy();
 });
 
-describe("kon-chat list pagination", () => {
+describe("kon-assistant list pagination", () => {
   const idOf = (row: { id?: string; messageId?: string }) => row.id ?? row.messageId;
 
   for (const list of ["knowledge", "conversations", "feedback"]) {

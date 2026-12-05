@@ -1,8 +1,8 @@
 /**
- * kon-chat: the edges of every route — who is turned away, what is refused, what each limit does
+ * kon-assistant: the edges of every route — who is turned away, what is refused, what each limit does
  * ============================================================================
  *
- * `kon-chat.test.ts` walks the main story (set a bot up, teach it, a visitor and the team talk to
+ * `kon-assistant.test.ts` walks the main story (set a bot up, teach it, a visitor and the team talk to
  * it, stream, approvals, fork, attachments, budget). This file covers what that story skips, on the
  * same bench: the kon's migrations (listed from the folder) on PGlite as a NON-superuser role, the
  * host's per-request RLS transaction (`rlsHost`), and the core's agent engine replaced by a recorder.
@@ -28,12 +28,12 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { createTestKonContext } from "../../.kitsuden/apps/api/src/lib/test-kon-context";
 import { rlsHost } from "../../.kitsuden/tests/unit/helpers/rls-host";
-import { createKonChat, kon } from "../../kons/kon-chat";
-import { registerChatPolicy } from "../../kons/kon-chat/chat.policy";
+import { createKonAssistant, kon } from "../../kons/kon-assistant";
+import { registerChatPolicy } from "../../kons/kon-assistant/chat.policy";
 
 import { ACTORS, dropToAppRole, migratedBase, requestAs, testAuth } from "./helpers/safe-kons-bench";
 
-const KON = "kon-chat";
+const KON = "kon-assistant";
 const migrations = () =>
   readdirSync(resolve(__dirname, `../../kons/${KON}/migrations`))
     .filter((f) => f.endsWith(".sql"))
@@ -84,7 +84,7 @@ beforeAll(async () => {
   const auth = testAuth();
   const host = rlsHost(db, auth);
   const ctx = createTestKonContext({ db: host.db as never, auth: auth as never, agents } as never);
-  request = requestAs(host.mount(createKonChat(ctx)));
+  request = requestAs(host.mount(createKonAssistant(ctx)));
   registerChatPolicy();
 
   bots.ops = await createBot({ slug: "ops", name: "Ops", agentId: "agent-ops", audience: "team" });
@@ -160,54 +160,60 @@ describe("who reaches what", () => {
   });
 
   it("a denial beats an `admin` key", async () => {
-    const key = agentKey("admin", "!kon:chat:delete-chatbot", "!chat:create-chatbot");
+    const key = agentKey("admin", "!kon:assistant:delete-chatbot", "!assistant:create-chatbot");
     expect((await request(key, "DELETE", `/bots/${bots.ops!.id}`)).status).toBe(403);
     expect((await request(key, "POST", "/bots", { slug: "denied", name: "D", agentId: "a", audience: "team" })).status).toBe(403);
     expect(await sys("SELECT 1 FROM chat_bots WHERE id = $1", [bots.ops!.id])).toHaveLength(1);
   });
 
-  // Fixed (found by this test): the HTTP policy lets an agent with the kon's scope (`chat:*`)
+  // Fixed (found by this test): the HTTP policy lets an agent with the kon's scope (`assistant:*`)
   // configure bots, and `list-chatbots` / `create-chatbot` are MCP tools, but the RLS of
   // `chat_bots` only knows the HUMAN roles (`admin`, `editor`) and never calls the core's
-  // `kitsuden_effective_admin('chat')`. So such an agent sees an EMPTY list, and creating a bot
+  // `kitsuden_effective_admin('assistant')`. So such an agent sees an EMPTY list, and creating a bot
   // breaks on the row-level security check. The same class of bug the core fixed for dms, members,
   // booking and directory (tests/unit/effective-agents-in-kons.test.ts).
-  it("an agent with `chat:*` sees the bots it may configure", async () => {
-    const res = await request(agentKey("chat:*"), "GET", "/bots");
+  it("an agent with `assistant:*` sees the bots it may configure", async () => {
+    const res = await request(agentKey("assistant:*"), "GET", "/bots");
     expect(res.status).toBe(200);
     expect((await json(res)).data.length).toBeGreaterThan(0);
   });
 
-  it("an agent with `chat:*` can create a bot it is allowed to create", async () => {
-    const res = await request(agentKey("chat:*"), "POST", "/bots", { slug: "by-agent", name: "A", agentId: "a", audience: "team" });
+  it("an agent with `assistant:*` can create a bot it is allowed to create", async () => {
+    const res = await request(agentKey("assistant:*"), "POST", "/bots", { slug: "by-agent", name: "A", agentId: "a", audience: "team" });
     expect(res.status).toBe(201);
   });
 
-  // Fixed (0002_fine_scopes_in_rls): a fine scope (`kon:chat:<operation>`) or the policy scope
-  // `chat:configure` passed the HTTP check, but the row security admitted an agent only when its
+  // Fixed (0002_fine_scopes_in_rls): a fine scope (`kon:assistant:<operation>`) or the policy scope
+  // `assistant:configure` passed the HTTP check, but the row security admitted an agent only when its
   // key opened the whole kon, so the list came back empty and a write failed.
   it("a fine scope reaches the rows of its own operation: list, create, teach", async () => {
-    const list = await request(agentKey("kon:chat:list-chatbots"), "GET", "/bots");
+    const list = await request(agentKey("kon:assistant:list-chatbots"), "GET", "/bots");
     expect(list.status).toBe(200);
     expect((await json(list)).data.length).toBeGreaterThan(0);
 
-    const created = await request(agentKey("kon:chat:create-chatbot"), "POST", "/bots", { slug: "by-fine-scope", name: "F", agentId: "a", audience: "team" });
+    const created = await request(agentKey("kon:assistant:create-chatbot"), "POST", "/bots", { slug: "by-fine-scope", name: "F", agentId: "a", audience: "team" });
     expect(created.status).toBe(201);
     expect(await sys("SELECT 1 FROM chat_bots WHERE slug = 'by-fine-scope'")).toHaveLength(1);
 
-    const taught = await request(agentKey("kon:chat:add-chatbot-knowledge"), "POST", `/bots/${bots.ops!.id}/knowledge`, { title: "Fine", content: "Taught with a fine scope." });
+    const taught = await request(agentKey("kon:assistant:add-chatbot-knowledge"), "POST", `/bots/${bots.ops!.id}/knowledge`, { title: "Fine", content: "Taught with a fine scope." });
     expect(taught.status).toBe(201);
-    const knowledge = await request(agentKey("kon:chat:list-chatbot-knowledge"), "GET", `/bots/${bots.ops!.id}/knowledge`);
+    const knowledge = await request(agentKey("kon:assistant:list-chatbot-knowledge"), "GET", `/bots/${bots.ops!.id}/knowledge`);
     expect((await json(knowledge)).data.map((d: { title: string }) => d.title)).toContain("Fine");
+
+    // 0004: reindexing replaces the passages, so its fine scope must reach documents and chunks.
+    const reindexed = await request(agentKey("kon:assistant:reindex-chatbot-knowledge"), "POST", `/bots/${bots.ops!.id}/knowledge/reindex`);
+    expect(reindexed.status).toBe(200);
+    expect((await json(reindexed)).data.documents).toBeGreaterThan(0);
+    expect(await sys(`SELECT 1 FROM chat_chunks c JOIN chat_documents d ON d.id = c.document_id WHERE d.title = 'Fine'`)).toHaveLength(1);
   });
 
-  it("`chat:configure` reaches every admin table; a fine scope does not reach another operation's rows", async () => {
-    const res = await request(agentKey("chat:configure"), "GET", "/bots");
+  it("`assistant:configure` reaches every admin table; a fine scope does not reach another operation's rows", async () => {
+    const res = await request(agentKey("assistant:configure"), "GET", "/bots");
     expect((await json(res)).data.length).toBeGreaterThan(0);
     // `list-chatbots` reads bots, not what they were taught: the other operation stays closed.
-    expect((await request(agentKey("kon:chat:list-chatbots"), "GET", `/bots/${bots.ops!.id}/knowledge`)).status).toBe(403);
+    expect((await request(agentKey("kon:assistant:list-chatbots"), "GET", `/bots/${bots.ops!.id}/knowledge`)).status).toBe(403);
     // A denial of the kon beats the fine scope, also in the rows.
-    expect((await request(agentKey("kon:chat:list-chatbots", "!chat:*"), "GET", "/bots")).status).toBe(403);
+    expect((await request(agentKey("kon:assistant:list-chatbots", "!assistant:*"), "GET", "/bots")).status).toBe(403);
   });
 
   it("the public routes need no session, and the kon declares its own per-connection limit for them", async () => {

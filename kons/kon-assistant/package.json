@@ -1,7 +1,7 @@
 {
-  "name": "@kitsuden/kon-chat",
-  "version": "1.2.0",
-  "description": "Chatbots over the core's agents, with knowledge search and an embeddable widget",
+  "name": "@kitsuden/kon-assistant",
+  "version": "2.0.0",
+  "description": "The conversational face of the core's agents: team assistants, public website bots with an embeddable widget, and channel bots for koe",
   "type": "module",
   "main": "./index.ts",
   "files": [
@@ -30,6 +30,7 @@
   "keywords": [
     "kitsuden",
     "kon",
+    "assistant",
     "chat",
     "chatbot",
     "rag"
@@ -45,7 +46,7 @@
   },
   "kitsuden": {
     "type": "kon",
-    "id": "kon-chat",
+    "id": "kon-assistant",
     "core": false,
     "defaultEnabled": false,
     "host": "Provided by the Kitsuden host: @kitsuden/shared, @kitsuden/engine (compatibility = \"sdk\" in kon.json)"
@@ -53,7 +54,7 @@
   "repository": {
     "type": "git",
     "url": "https://github.com/Kitsuden/kitsuden-kons.git",
-    "directory": "kons/kon-chat"
+    "directory": "kons/kon-assistant"
   },
   "dependencies": {
     "@paralleldrive/cuid2": "^3.3.0"

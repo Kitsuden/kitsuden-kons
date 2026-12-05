@@ -38,6 +38,7 @@ import { agentOperations } from "./crm.agents";
 import { evidenceOperations } from "./crm.evidence";
 import { emitCrm, useCrmEvents } from "./crm.events";
 import { inboundOperations } from "./crm.inbound";
+import { jobOperations } from "./crm.jobs";
 import { customFieldFilters, likePattern, readableFields, recordOperations } from "./crm.records";
 import type { CrmDb } from "./crm.db";
 import { importOperations } from "./crm.import";
@@ -3215,6 +3216,7 @@ export function crmOperations(ctx: KonContext): AnyOperation[] {
   workOperations(crmRoutes);
   recordOperations(crmRoutes);
   agentOperations(crmRoutes);
+  jobOperations(crmRoutes);
   evidenceOperations(crmRoutes);
   scoringOperations(crmRoutes);
   presetOperations(crmRoutes, ctx);

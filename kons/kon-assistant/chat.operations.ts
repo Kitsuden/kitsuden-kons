@@ -1,12 +1,12 @@
 /**
- * kon-chat's operations
+ * kon-assistant's operations (kon-chat until 2.0; the core still serves them at `/api/chat` for one version)
  * ============================================================================
  *
  * Admins set bots up, give them knowledge and read what happened (conversations, feedback, spending). The team
  * talks to team bots; anyone talks to a public bot through `/public/…`, which the core's gates leave open and the
  * kon limits by itself. Each way of talking comes twice: a plain answer, and the same answer streamed in the AI
  * SDK's protocol (`/stream`). A channel bot has no route to talk to: another kon (koe) reaches it through the
- * `chat-channel-turns` queue (chat.channel.ts); here it is only set up and overseen.
+ * `assistant:channel-turns` queue (chat.channel.ts); here it is only set up and overseen.
  */
 
 import { createHash } from "node:crypto";
@@ -19,7 +19,7 @@ import type { Context } from "hono";
 import { z } from "@kitsuden/engine/zod";
 
 import { CHANNEL_TOOLSET, channelUsageByDay } from "./chat.channel";
-import { addDocument, textOfFile } from "./chat.knowledge";
+import { addDocument, forgetInCore, reindexBot, textOfFile } from "./chat.knowledge";
 import { chatBots, chatConversations, chatDocuments, chatMessages } from "./chat.schema";
 import { MAX_MESSAGE_CHARS, converse, fork, mayUse, messagesOf, rate, spentSince, speakersConversation, type Bot, type Speaker } from "./chat.service";
 import { streamTurn } from "./chat.stream";
@@ -252,6 +252,8 @@ export function chatOperations(ctx: KonContext): AnyOperation[] {
     async (c, input) => {
       const removed = await db().delete(chatBots).where(eq(chatBots.id, input.params.id)).returning({ id: chatBots.id });
       if (removed.length === 0) throw AppError.notFound("Bot not found");
+      // Its passages in the core's knowledge go with it.
+      await forgetInCore(ctx.knowledge, input.params.id);
       return c.json({ data: { id: input.params.id, deleted: true } });
     }
   );
@@ -307,8 +309,32 @@ export function chatOperations(ctx: KonContext): AnyOperation[] {
       if (!bot) throw AppError.notFound("Bot not found");
       const user = c.get("user") as { id?: string } | undefined;
       try {
-        const doc = await addDocument(db(), ctx.ai?.embed.bind(ctx.ai), { botId: bot.id, ...input.body, createdBy: user?.id ?? null });
+        const doc = await addDocument(db(), ctx.ai, { botId: bot.id, ...input.body, createdBy: user?.id ?? null }, ctx.knowledge);
         return c.json({ data: doc }, 201);
+      } catch (err) {
+        if ((err as { code?: string }).code === "too-much") throw AppError.badRequest((err as Error).message);
+        throw err;
+      }
+    }
+  );
+
+  app.post(
+    "/bots/:id/knowledge/reindex",
+    {
+      id: "reindex-chatbot-knowledge",
+      summary: "Cut and embed a chatbot's documents again",
+      description:
+        "Every document and attachment of the bot, in passages as long as the core's embeddings model reads, embedded by the model in use. Run it after the core changes its embeddings model (passages made by another model drop out of the search by meaning) or after upgrading from a version with longer passages. On a host with the core's knowledge the documents are indexed there and `status` says how many passages and sources it holds and how many were made by another model (`stale`). Takes a while on a large bot. 400 when, without pgvector and the core's knowledge, the new passages would pass 5,000. Admin only.",
+      access: "session",
+      permission: CONFIGURE,
+      input: { params: ParamId },
+      output: { schema: Output },
+    },
+    async (c, input) => {
+      const bot = await botBy("id", input.params.id);
+      if (!bot) throw AppError.notFound("Bot not found");
+      try {
+        return c.json({ data: await reindexBot(db(), ctx.ai, bot.id, ctx.knowledge) });
       } catch (err) {
         if ((err as { code?: string }).code === "too-much") throw AppError.badRequest((err as Error).message);
         throw err;
@@ -328,8 +354,12 @@ export function chatOperations(ctx: KonContext): AnyOperation[] {
       output: { schema: Output },
     },
     async (c, input) => {
-      const removed = await db().delete(chatDocuments).where(eq(chatDocuments.id, input.params.id)).returning({ id: chatDocuments.id });
+      const removed = await db()
+        .delete(chatDocuments)
+        .where(eq(chatDocuments.id, input.params.id))
+        .returning({ id: chatDocuments.id, botId: chatDocuments.botId });
       if (removed.length === 0) throw AppError.notFound("Document not found");
+      await forgetInCore(ctx.knowledge, removed[0].botId, input.params.id);
       return c.json({ data: { id: input.params.id, deleted: true } });
     }
   );
@@ -706,7 +736,7 @@ export function chatOperations(ctx: KonContext): AnyOperation[] {
       id: "get-chat-widget",
       summary: "Embeddable chat widget (JavaScript)",
       // No `<script>` tag in the text: the contract rules (Spectral) refuse one in a description.
-      description: "A self-contained script that adds a chat button to a page: load this URL in a script element with `data-bot` set to the bot's slug. It streams answers and lets the visitor rate them. Public.",
+      description: "A self-contained script that adds a chat button to a page: load this URL in a script element with `data-bot` set to the bot's slug. It streams answers and lets the visitor rate them. Pages that still load it from `/api/chat` (kon-chat) keep working for one version. Public.",
       access: "public",
       output: { type: "application/javascript" },
       mcp: { exclude: "JavaScript asset for web pages, not data" },
@@ -743,7 +773,7 @@ export function chatOperations(ctx: KonContext): AnyOperation[] {
         conversationId = createId();
         await root.insert(chatConversations).values({ id: conversationId, botId: bot.id, userId: speaker.userId ?? null, visitorKey: speaker.visitorKey ?? null });
       }
-      const doc = await addDocument(root, ctx.ai?.embed.bind(ctx.ai), { botId: bot.id, conversationId, title: body.title, content: text, createdBy: speaker.userId ?? null });
+      const doc = await addDocument(root, ctx.ai, { botId: bot.id, conversationId, title: body.title, content: text, createdBy: speaker.userId ?? null }, ctx.knowledge);
       return { conversationId, documentId: doc.id, chunkCount: doc.chunkCount, embedded: doc.embedded };
     });
   }

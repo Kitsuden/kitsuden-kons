@@ -1,9 +1,9 @@
 /**
- * kon-chat: channel bots, answering another kon's customers through a queue
+ * kon-assistant: channel bots, answering another kon's customers through a queue
  * ============================================================================
  *
  * The migrations on PGlite as a NON-superuser role; the core's agent engine replaced by a recorder; the queue
- * replaced by a recorder of what is dispatched. The `chat-channel-turns` handler is called as the host's worker
+ * replaced by a recorder of what is dispatched. The `assistant:channel-turns` handler is called as the host's worker
  * would, so what is tested is the contract koe relies on: what the run is asked (knowledge, store context, the
  * handoff rule, read-only tools), what goes back on the reply queue, what is counted (the bot's day and
  * budget, a conversation's hour), what is recorded (cost, no text), and that a repeated job is a no-op.
@@ -18,9 +18,9 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createTestKonContext } from "../../.kitsuden/apps/api/src/lib/test-kon-context";
 import { configureQueue, type QueueJob } from "../../.kitsuden/packages/engine/src/queue";
 import { rlsHost } from "../../.kitsuden/tests/unit/helpers/rls-host";
-import { createKonChat, handoffOf, processChannelTurn } from "../../kons/kon-chat";
-import { normalizeHistory } from "../../kons/kon-chat/chat.channel";
-import { registerChatPolicy } from "../../kons/kon-chat/chat.policy";
+import { createKonAssistant, handoffOf, processChannelTurn } from "../../kons/kon-assistant";
+import { normalizeHistory } from "../../kons/kon-assistant/chat.channel";
+import { registerChatPolicy } from "../../kons/kon-assistant/chat.policy";
 
 import { APP_ROLE, dropToAppRole, migratedBase, requestAs, testAuth } from "./helpers/safe-kons-bench";
 
@@ -67,7 +67,7 @@ function turn(botSlug: string, extra: Record<string, unknown> = {}) {
   };
 }
 
-const job = (payload: unknown, attempt = 1, maxAttempts = 1): QueueJob<unknown> => ({ id: "j", queue: "chat-channel-turns", name: "turn", payload, attempt, maxAttempts, actor: null, requestId: null });
+const job = (payload: unknown, attempt = 1, maxAttempts = 1): QueueJob<unknown> => ({ id: "j", queue: "assistant:channel-turns", name: "turn", payload, attempt, maxAttempts, actor: null, requestId: null });
 
 /** Runs one turn and returns what went back on the reply queue. */
 async function answer(payload: unknown, on = ctx) {
@@ -84,15 +84,15 @@ async function createBot(body: Record<string, unknown>) {
 }
 
 beforeAll(async () => {
-  const dir = resolve(__dirname, "../../kons/kon-chat/migrations");
-  client = await migratedBase("kon-chat", readdirSync(dir).filter((f) => f.endsWith(".sql")).sort());
+  const dir = resolve(__dirname, "../../kons/kon-assistant/migrations");
+  client = await migratedBase("kon-assistant", readdirSync(dir).filter((f) => f.endsWith(".sql")).sort());
   const db = await dropToAppRole(client);
   const auth = testAuth();
   const host = rlsHost(db, auth);
   registerChatPolicy();
   ctx = createTestKonContext({ db: host.db as never, auth: auth as never, agents } as never);
   bare = createTestKonContext({ db: host.db as never, auth: auth as never } as never);
-  request = requestAs(host.mount(createKonChat(ctx)));
+  request = requestAs(host.mount(createKonAssistant(ctx)));
   configureQueue({
     dispatch: async (queue, name, payload) => {
       dispatched.push({ queue, name, payload });
@@ -174,7 +174,7 @@ describe("a channel turn", () => {
     const [row] = await rows<any>("SELECT * FROM chat_channel_turns WHERE ref_message_id = $1", [out!.payload.ref.messageId]);
     expect(row).toMatchObject({ status: "answered", bot_id: bot.id, tokens_in: 1000, tokens_out: 500, trace_id: "trace-9", tool_calls: ["ecommerce__get-order"] });
     expect(Number(row.cost_usd)).toBeCloseTo(0.014, 6);
-    // No text of the customer's is kept, and no kon-chat conversation exists for it.
+    // No text of the customer's is kept, and no kon-assistant conversation exists for it.
     expect(JSON.stringify(row)).not.toContain("Cuánto");
     expect(await rows("SELECT 1 FROM chat_conversations")).toHaveLength(0);
   });
