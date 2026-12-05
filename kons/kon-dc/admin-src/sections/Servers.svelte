@@ -15,6 +15,7 @@
     Button,
     DataTable,
     Dialog,
+    EmptyState,
     Field,
     Input,
     SchemaForm,
@@ -41,6 +42,8 @@
   import Economy from "./server/Economy.svelte";
   import Plan from "./server/Plan.svelte";
   import Schedules from "./server/Schedules.svelte";
+  import WelcomePicture from "./server/WelcomePicture.svelte";
+  import { unsaved } from "../ui/unsaved.svelte";
 
   const api = useApi();
   const SNOWFLAKE = /^\d{15,20}$/;
@@ -253,9 +256,13 @@
       redrawing = false;
     }
   }
+  // Escape, the X or a click outside ask before throwing away what was typed.
+  const guard = unsaved(() => formValue, { open: () => settingsOpen });
+  // Escape, the X or a click outside ask before throwing away what was typed.
+  const guard2 = unsaved(() => post, { open: () => postOpen });
 </script>
 
-<Panel title="Server">
+<Panel title="Server" description="The Discord server these settings apply to.">
   <Loadable
     load={guildsLoad}
     empty={guilds.length === 0}
@@ -298,7 +305,7 @@
       {:else if id === "plan"}
         <Plan {guildId} {modules} onGoModules={() => (remembered.serverTab = "modules")} />
       {:else}
-  <Panel title="Modules">
+  <Panel title="Modules" description="Which modules are on in this server and with what settings.">
     <DataTable
       caption="Modules of this server"
       rows={modules}
@@ -332,7 +339,7 @@
     </DataTable>
   </Panel>
 
-  <Panel title="Slash commands">
+  <Panel title="Slash commands" description="The commands Discord should offer here, and pushing them to Discord.">
     {#snippet status()}
       <Badge>{commands.length}</Badge>
     {/snippet}
@@ -342,7 +349,12 @@
     {#if commandsError}
       <Alert variant="error" title="These commands cannot be synced">{commandsError}</Alert>
     {:else if commands.length === 0}
-      <p class="quiet">No module that is on has commands.</p>
+      <EmptyState
+        size="sm"
+        level={null}
+        title="No commands to offer"
+        description="No module that is on has commands. Switch one on in this server, then sync it to Discord."
+      />
     {:else}
       <ul class="commands">
         {#each commands as c (c.name)}
@@ -352,7 +364,7 @@
     {/if}
   </Panel>
 
-  <Panel title="Live panels">
+  <Panel title="Live panels" description="Messages the bot keeps up to date in a channel.">
     {#snippet actions()}
       <Button variant="ghost" size="sm" loading={redrawing} disabled={panels.length === 0} onclick={redraw}>Redraw all</Button>
       <Button size="sm" disabled={withPanels.length === 0} onclick={openPost}>Post a panel</Button>
@@ -368,6 +380,16 @@
       onRetry={panelsLoad.load}
       emptyText="No panels in this server"
     >
+      {#snippet empty()}
+        <EmptyState
+          size="sm"
+          level={null}
+          title="No panels in this server"
+          description="A panel is a message the bot keeps up to date in a channel. Post one from a module that has panels."
+          actionLabel={withPanels.length ? "Post a panel" : undefined}
+          onAction={withPanels.length ? openPost : undefined}
+        />
+      {/snippet}
       {#snippet cell(p, col)}
         {#if col.key === "channelId"}<code>{p.channelId}</code>{:else}{col.value?.(p)}{/if}
       {/snippet}
@@ -379,7 +401,7 @@
   </Tabs>
 {/if}
 
-<Dialog bind:open={settingsOpen} title={editing ? `${editing.name}: settings` : "Settings"} closeLabel={CLOSE} size="lg">
+<Dialog bind:open={settingsOpen} canClose={guard.canClose} title={editing ? `${editing.name}: settings` : "Settings"} closeLabel={CLOSE} size="lg">
   <div class="dialog-stack">
   {#if editing}
     <p class="quiet">{editing.description}</p>
@@ -392,6 +414,8 @@
         <Textarea bind:value={jsonText} rows={12} mono spellcheck="false" />
       </Field>
     {/if}
+    <!-- Its own picture is a file, not a setting: uploaded on its own route (Plus and Pro). -->
+    {#if editing.id === "welcome"}<WelcomePicture {guildId} />{/if}
   {/if}
   </div>
   {#snippet footer()}
@@ -400,7 +424,7 @@
   {/snippet}
 </Dialog>
 
-<Dialog bind:open={postOpen} title="Post a live panel" closeLabel={CLOSE}>
+<Dialog bind:open={postOpen} canClose={guard2.canClose} title="Post a live panel" closeLabel={CLOSE}>
   <FormGrid label="Post a live panel" onsubmit={() => SNOWFLAKE.test(post.channelId) && post.panelId && postPanel()}>
     <Field label="Module">
       <Select
@@ -450,7 +474,7 @@
   .description,
   .quiet {
     margin: 0;
-    font-size: 0.8125rem;
+    font-size: var(--kon-text-sm);
     color: rgb(var(--ta-text-dim));
   }
 
@@ -460,9 +484,5 @@
     margin: 0;
     padding: 0;
     list-style: none;
-  }
-
-  code {
-    font-size: 0.8125rem;
   }
 </style>

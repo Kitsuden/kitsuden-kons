@@ -42,14 +42,50 @@ function v4Private(ip: string): boolean {
   );
 }
 
-/** Is this address one a feed must never reach? */
+/** An IPv6 address as eight 16-bit groups, or null when it is not one (handles `::` and a dotted tail). */
+function v6Groups(ip: string): number[] | null {
+  let text = ip.toLowerCase().replace(/%.*$/, "");
+  const dotted = /(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(text);
+  if (dotted) {
+    const o = dotted.slice(1).map(Number);
+    if (o.some((n) => n > 255)) return null;
+    text = text.slice(0, dotted.index) + ((o[0]! << 8) | o[1]!).toString(16) + ":" + ((o[2]! << 8) | o[3]!).toString(16);
+  }
+  const halves = text.split("::");
+  if (halves.length > 2) return null;
+  const head = halves[0] ? halves[0].split(":") : [];
+  const tail = halves.length === 2 && halves[1] ? halves[1].split(":") : [];
+  const fill = halves.length === 2 ? 8 - head.length - tail.length : 0;
+  if (fill < 0 || (halves.length === 1 && head.length !== 8)) return null;
+  const groups = [...head, ...Array<string>(fill).fill("0"), ...tail].map((g) => (/^[0-9a-f]{1,4}$/.test(g) ? parseInt(g, 16) : NaN));
+  return groups.length === 8 && groups.every((g) => !Number.isNaN(g)) ? groups : null;
+}
+
+const v4Of = (hi: number, lo: number) => `${hi >> 8}.${hi & 255}.${lo >> 8}.${lo & 255}`;
+
+/**
+ * Is this address one a feed must never reach? IPv6 is read by value, not by its spelling: the URL
+ * parser writes `::ffff:127.0.0.1` as `::ffff:7f00:1`, and an IPv4 address also hides inside
+ * IPv4-compatible (`::7f00:1`), 6to4 (`2002:7f00:1::`), NAT64 (`64:ff9b::7f00:1`) and Teredo forms.
+ */
 export function privateAddress(ip: string): boolean {
   if (isIP(ip) === 4) return v4Private(ip);
-  const v6 = ip.toLowerCase();
-  if (v6 === "::" || v6 === "::1") return true;
-  const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(v6);
-  if (mapped) return v4Private(mapped[1]);
-  return /^(fc|fd|fe8|fe9|fea|feb|ff)/.test(v6) || v6.startsWith("64:ff9b:") || v6.startsWith("2001:db8:");
+  const g = v6Groups(ip);
+  if (!g) return true; // not an address we can read: refuse
+  const first96Zero = g.slice(0, 6).every((x) => x === 0);
+  if (first96Zero) return true; // ::, ::1 and the deprecated IPv4-compatible forms
+  if (g.slice(0, 5).every((x) => x === 0) && g[5] === 0xffff) return v4Private(v4Of(g[6]!, g[7]!)); // ::ffff:a.b.c.d
+  if (g[0] === 0x64 && g[1] === 0xff9b) return true; // NAT64 (local-use prefix included)
+  if (g[0] === 0x2002) return v4Private(v4Of(g[1]!, g[2]!)); // 6to4 embeds the IPv4 address
+  if (g[0] === 0x2001 && g[1] === 0) return true; // Teredo
+  const top = g[0]!;
+  return (
+    (top & 0xfe00) === 0xfc00 || // fc00::/7 unique local
+    (top & 0xffc0) === 0xfe80 || // fe80::/10 link-local
+    (top & 0xffc0) === 0xfec0 || // fec0::/10 site-local
+    (top & 0xff00) === 0xff00 || // multicast
+    (top === 0x2001 && g[1] === 0xdb8) // documentation
+  );
 }
 
 /** Throws FetchRefused unless the URL may be fetched. */
@@ -151,9 +187,54 @@ const decode = (s: string) =>
       .replace(/&amp;/g, "&")
   ).trim();
 
+/** ASCII-only lowercase: same length as the input, so an index in one is an index in the other. */
+const lowerAscii = (text: string) => text.replace(/[A-Z]/g, (c) => c.toLowerCase());
+const BOUNDARY = /[\s>/]/;
+
+/**
+ * The text inside the first <name>…</name>, found with indexOf: a regex with a lazy body tried from
+ * every "<name" of a hostile feed (a megabyte of unclosed tags) rescans the rest each time, which is
+ * quadratic. This reads the document once.
+ */
 function tag(block: string, name: string): string {
-  const m = new RegExp(`<${name}(?:\\s[^>]*)?>([\\s\\S]*?)</${name}>`, "i").exec(block);
-  return m ? decode(m[1]) : "";
+  const lower = lowerAscii(block);
+  const n = name.toLowerCase();
+  let i = lower.indexOf("<" + n);
+  while (i >= 0 && !BOUNDARY.test(lower[i + n.length + 1] ?? "")) i = lower.indexOf("<" + n, i + 1);
+  if (i < 0) return "";
+  const gt = lower.indexOf(">", i);
+  if (gt < 0) return "";
+  const close = lower.indexOf("</" + n + ">", gt + 1);
+  return close < 0 ? "" : decode(block.slice(gt + 1, close));
+}
+
+/** An entry larger than this is not a real entry: skipped, never parsed. */
+const MAX_ENTRY_CHARS = 30_000;
+
+/** The first 30 <item>/<entry> blocks, in one pass over the document. */
+function entryBlocks(xml: string): string[] {
+  const lower = lowerAscii(xml);
+  const out: string[] = [];
+  let from = 0;
+  while (out.length < 30) {
+    let start = -1;
+    let name = "";
+    for (const candidate of ["item", "entry"]) {
+      let i = lower.indexOf("<" + candidate, from);
+      while (i >= 0 && !BOUNDARY.test(lower[i + candidate.length + 1] ?? "")) i = lower.indexOf("<" + candidate, i + 1);
+      if (i >= 0 && (start < 0 || i < start)) {
+        start = i;
+        name = candidate;
+      }
+    }
+    if (start < 0) break;
+    const close = lower.indexOf("</" + name + ">", start);
+    if (close < 0) break;
+    const end = close + name.length + 3;
+    if (end - start <= MAX_ENTRY_CHARS) out.push(xml.slice(start, end));
+    from = end;
+  }
+  return out;
 }
 
 function attr(block: string, name: string, attribute: string, where?: RegExp): string {
@@ -168,7 +249,7 @@ function attr(block: string, name: string, attribute: string, where?: RegExp): s
 
 /** The entries of an RSS 2.0 or Atom document, newest first as the feed lists them (up to 30). */
 export function parseFeed(xml: string): FeedEntry[] {
-  const blocks = [...xml.matchAll(/<(item|entry)\b[\s\S]*?<\/\1>/gi)].slice(0, 30).map((m) => m[0]);
+  const blocks = entryBlocks(xml);
   return blocks
     .map((b) => {
       const link = tag(b, "link") || attr(b, "link", "href", /rel="alternate"|^(?![\s\S]*rel=)/) || attr(b, "link", "href");

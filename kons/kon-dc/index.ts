@@ -127,8 +127,12 @@ const gatewayWorker: KonWorker = {
       {
         token: s.botToken,
         apiBase: s.apiBase,
-        config: () => engine.gatewayConfig(),
+        // With a server id: that server's own config, for its branded bot's session.
+        config: (guildId) => engine.gatewayConfig(guildId),
         ingest: (batch) => engine.ingest(batch),
+        // Watchtower's "connection" tile: shards, latency, reconnects, every 30 s.
+        report: (state) => engine.health.reportGateway(state),
+        workerId: `api-${w.workerId}`.slice(0, 80),
         logger: ctx.logger,
         ...shardSettings(),
       },
@@ -156,12 +160,14 @@ export const kon: KonDefinition = defineKonSdk({
   // to admin/bot.js and loaded by the admin at runtime as a Web Component.
   admin: {
     category: manifest.admin.category as "tools",
-    views: manifest.admin.views.map((v) => ({
+    // Typed as a view, not as what the JSON holds today: with only the `element` view left, the
+    // type inferred from kon.json has no `table`, and `"table" in v` made it `unknown`.
+    views: (manifest.admin.views as Array<{ id: string; type: string; title: string; table?: string; element?: string; src?: string }>).map((v) => ({
       id: v.id,
       type: v.type as "grid" | "element",
       title: v.title,
-      ...("table" in v ? { table: v.table } : {}),
-      ...("element" in v ? { element: v.element, src: v.src } : {}),
+      ...(v.table ? { table: v.table } : {}),
+      ...(v.element ? { element: v.element, src: v.src } : {}),
     })),
   },
   dependencies: { kons: [], core: ["auth"] },
