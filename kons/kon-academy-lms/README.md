@@ -51,6 +51,21 @@ allows 5 attempts and cannot be retaken once passed; the correct options never r
 certificate needs the course completed and its survey sent. Field values and enums are listed in
 [API.md](API.md).
 
+## Limits
+
+- Maturity is `beta`. Over HTTP the suites check access and refusals; the content of the Excel
+  files and the certificate PDF is only checked by the Bun service tests, not through the routes.
+- Quizzes are single choice: one option per question. The 5-attempt cap is fixed in code for every
+  quiz, and a quiz's `timeLimitMinutes` is stored but not enforced.
+- No email and no reminders: an assignment's `dueDate` is stored, and nothing is sent or done when
+  it passes.
+- User sync cannot create accounts: it writes academy profiles of existing accounts only, and
+  `deactivateMissing` is accepted but not applied.
+- No file storage of its own: topic files are kon-media references or external video URLs, and the
+  media helper routes only check and parse, they upload nothing.
+- Certificates use one built-in PDF layout; the template mode of `services/pdf.service.ts` is not
+  reachable from any route.
+
 ## HTTP API
 
 All routes need a session except `GET /api/academy/certificates/verify/:code`. "Signed in" =

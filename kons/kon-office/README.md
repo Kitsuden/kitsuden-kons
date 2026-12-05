@@ -68,6 +68,17 @@ where each agent sits and how it is drawn:
 
 It also keeps who moved the desk last (`updated_by`), which no route returns.
 
+## Limits
+
+- Experimental, and oversight only: nothing here runs, approves or stops an agent. Approving is in the
+  core's approvals inbox.
+- At most 100 desks (numbered 1 to 100), one agent at each.
+- The last runs are read for the first 60 agents only, five per agent; a desk past those shows none.
+  Queued kon-agile work is counted from the first 20 projects.
+- Without the core's `agents:activity` channel nothing is live: the screens re-read every 30 seconds.
+  With it, a full re-read every 2 minutes at most corrects any event that was missed.
+- Labels in English and Spanish only.
+
 ## HTTP API
 
 | Route | Who |

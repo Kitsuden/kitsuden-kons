@@ -50,6 +50,18 @@ kon-cardsim, kon-wiki, kon-autobattler), so a site asks each one for a game's th
 - It is optional, and nothing checks that the game exists: kon-games does not have to be installed.
 - A personal list forked from a template copies the template's game.
 
+## Limits
+
+- Beta. Templates have no draft: a publish is public at once.
+- Publishing rewrites the template in place and keeps no earlier version. To diff two patches, keep
+  the old list as another row (another template slug) and compare against its id.
+- No route deletes a template. A personal list can only have its items moved: no route lists,
+  renames or deletes it, adds items to it or changes its tiers.
+- A share code carries only the placement and is not stored: when the template drops items or
+  tiers, an old code loses them, and when the template is gone the code opens nothing.
+- Hard caps: 1-12 tiers, 1,000 items per template or synced catalog, 200 items per `add-items`
+  call. Item images are `http(s)` URLs; the kon stores no files.
+
 ## HTTP API
 
 All paths are under `/api/tierlist`.

@@ -17,6 +17,7 @@ const ID = "0b9f7c1e-2a3d-4e5f-8a9b-0c1d2e3f4a5b";
 
 function mount(user: Record<string, unknown> | null) {
   const deleted: string[] = [];
+  const invalidated: string[] = [];
   const of = vi.fn(() => ({
     where: () => ({
       returning: async () => {
@@ -33,9 +34,13 @@ function mount(user: Record<string, unknown> | null) {
         await next();
       },
     },
-    cache: { invalidate: async () => {} },
+    cache: {
+      invalidate: async (pattern: string) => {
+        invalidated.push(pattern);
+      },
+    },
   } as never;
-  return { app: createGamesRouter(ctx), del: of };
+  return { app: createGamesRouter(ctx), del: of, invalidated };
 }
 
 const remove = (user: Record<string, unknown> | null) => {
@@ -59,6 +64,18 @@ describe("DELETE /api/games/:id", () => {
     expect((await remove({ id: "ad-1", role: "admin" }).res).status).toBe(200);
     expect((await remove({ id: "ag", role: "agent", scopes: ["games:*"] }).res).status).toBe(200);
     expect((await remove({ id: "ag", role: "agent", scopes: ["game:delete"] }).res).status).toBe(200);
+  });
+
+  it("a delete drops the cached collections: the game's entries went with it", async () => {
+    const { m, res } = remove({ id: "ad-1", role: "admin" });
+    expect((await res).status).toBe(200);
+    expect(m.invalidated).toContain("collections:*");
+  });
+
+  it("a refused delete leaves the cache alone", async () => {
+    const { m, res } = remove({ id: "ed-1", role: "editor" });
+    expect((await res).status).toBe(403);
+    expect(m.invalidated).toEqual([]);
   });
 
   it("a denial wins: `games:*` + `!game:delete` does not delete", async () => {

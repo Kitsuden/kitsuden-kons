@@ -35,6 +35,19 @@ Configuration). The kon's migration creates `vlkr_documents`, copies the links k
 `kon-vekstudio` in `ocr_documents` (who sent each job, which record it was linked to) and renames
 the stored scopes of both old kons, so agents and OAuth grants keep working.
 
+## Limits
+
+- Experimental. The tests run on PGlite with `fetch` stubbed: they check who reaches which route,
+  and nothing is tested against a real vlkr server.
+- The kon does no OCR itself. If the vlkr server cannot be reached, proxied routes answer 502 and
+  health says `degraded`; no headers within 30 seconds gives a 504. A 5xx from vlkr passes through.
+- The document, its result and the training data stay on the vlkr server. `vlkr_documents` is a
+  mirror of job ids, verdicts and links, not a copy of the documents.
+- The mirror is updated only when a job is sent or its detail is read through this kon: a queued
+  job that finishes keeps its old state here until someone fetches it. No route deletes a row.
+- Only the team (admin, editor) may send documents; ordinary accounts cannot. MCP tools only read
+  and link the mirror: sending a document and reading its result go through the proxy.
+
 ## HTTP API
 
 Declared operations (OpenAPI and MCP):

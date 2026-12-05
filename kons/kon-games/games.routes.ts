@@ -1256,6 +1256,8 @@ export function gamesOperations(ctx: KonContext): AnyOperation[] {
 
       if (!deleted) return c.json({ error: "Game not found" }, 404);
 
+      // The cascade took its collection entries: the cached shelves still listed it.
+      await ctx.cache.invalidate("collections:*");
       return c.json({ deleted: true, id: deleted.id });
     }
   );

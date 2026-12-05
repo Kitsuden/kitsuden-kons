@@ -87,7 +87,13 @@ beforeEach(() => {
 
 describe("rooms: public read, staff management", () => {
   it("an anonymous user and a user do NOT create rooms; staff does", async () => {
-    const room = { name: "Sala Norte", capacity: 6, hourlyRate: "10.00" };
+    // Open every day: the bookings below fall on whatever weekday the run lands on.
+    const room = {
+      name: "Sala Norte",
+      capacity: 6,
+      hourlyRate: "10.00",
+      availableDays: [0, 1, 2, 3, 4, 5, 6],
+    };
     expect((await request("anon", "POST", "/rooms", room)).status).toBe(401);
     expect((await request("a", "POST", "/rooms", room)).status).toBe(403);
 
