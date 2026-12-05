@@ -101,9 +101,10 @@ import "./dc.housing";
 import "./dc.achievements";
 import "./dc.filters";
 import "./dc.info";
-import "./dc.events";
+import { FEED_REFRESH_MINUTES, eventsFeed, setEventsFeedSiteUrl } from "./dc.events";
 import "./dc.quests";
 import "./dc.counting";
+import "./dc.permissions";
 import { RESOURCE, registerDcPolicy } from "./dc.policy";
 import { discordSettings, verifyInteraction } from "./dc.rest";
 import { BLUEPRINT_STATUSES, ITEM_KINDS, ITEM_RARITIES, dcBlueprints, dcGuildModules, dcGuildPlans, dcGuilds, dcItems, dcPanels } from "./dc.schema";
@@ -363,6 +364,8 @@ export function dcOperations(ctx: KonContext, options: DcEngineOptions = {}): An
   const engine = Object.keys(options).length === 0 ? dcEngineOf(ctx) : createDcEngine(ctx, options);
   const asSystem = <T>(fn: () => Promise<T>): Promise<T> => (ctx.db.asSystem ? ctx.db.asSystem(fn) : fn());
   const team = (action: "view" | "create" | "update" | "delete") => ({ policy: { resource: RESOURCE, action } });
+  // `/events-feed` shows the calendar feed's full address with the installation's public URL.
+  setEventsFeedSiteUrl(ctx.config?.siteUrl);
 
   /** The member page's routes: the page, the Discord login, a server's data, buying. */
   function memberOperations(): AnyOperation[] {
@@ -551,6 +554,33 @@ export function dcOperations(ctx: KonContext, options: DcEngineOptions = {}): An
           });
           if (result.status !== 200) return c.json({ error: "message" in result ? result.message : "Not found" }, result.status);
           return { ok: result.ok, message: result.message };
+        },
+      }),
+
+      defineOperation({
+        id: "events-feed",
+        method: "GET",
+        route: "/guilds/:guildId/events.ics",
+        summary: "A server's events as a calendar feed (ICS)",
+        description:
+          "One VCALENDAR with the server's upcoming events and those ended or cancelled in the last week, for Google Calendar's \"From URL\" and other calendar apps. The `key` is the server's feed key (`/events-feed` in Discord shows the address; `regenerate` replaces it). 404 when the events module is off or the key is wrong.",
+        access: "public",
+        input: { params: GuildParam, query: z.object({ key: z.string().max(200).optional() }) },
+        output: { type: "text/calendar" },
+        errors: ["KITSUDEN_E_NOT_FOUND"],
+        mcp: { exclude: "A calendar feed for calendar apps, opened with a secret key in its URL, not for agents" },
+        handle: async ({ params, query }, { c }) => {
+          const ics = await engine.asSystem(async () => {
+            const found = await engine.runtimeOf(params.guildId, "events", null);
+            return found ? eventsFeed(found.rt, found.guildName, query.key) : null;
+          });
+          c.header("cache-control", "private, no-store");
+          if (!ics) return c.text("Not found", 404);
+          c.header("content-type", "text/calendar; charset=utf-8");
+          c.header("cache-control", `private, max-age=${FEED_REFRESH_MINUTES * 60}`);
+          c.header("x-content-type-options", "nosniff");
+          c.header("referrer-policy", "no-referrer");
+          return c.body(ics);
         },
       }),
     ];

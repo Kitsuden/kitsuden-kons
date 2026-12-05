@@ -8,7 +8,7 @@
 import { generateKeyPairSync, sign } from "node:crypto";
 
 import type { PGlite } from "@electric-sql/pglite";
-import { AppError } from "@kitsuden/engine";
+import { AppError, inertCtx, operationsOf } from "@kitsuden/engine";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createTestKonContext } from "../../.kitsuden/apps/api/src/lib/test-kon-context";
@@ -18,7 +18,7 @@ import { buildIcs, formatStart, icsEscape, icsFold, nextOccurrence, parseStart }
 import { TEXTS_EVENTS } from "../../kons/kon-dc/dc.i18n.events";
 import { registerDcPolicy } from "../../kons/kon-dc/dc.policy";
 import type { DiscordRest, DiscordSettings, MessagePayload } from "../../kons/kon-dc/dc.rest";
-import { createDcRouter } from "../../kons/kon-dc/dc.routes";
+import { createDcRouter, dcOperations } from "../../kons/kon-dc/dc.routes";
 
 import { dropToAppRole, migratedBase, requestAs, testAuth } from "./helpers/safe-kons-bench";
 
@@ -490,5 +490,78 @@ describe("kon-dc events: sign-ups on a live card", () => {
 
   it("answers in Spanish to a Spanish client", async () => {
     expect(await said({ ...command("list"), locale: "es-ES" })).toBe("No hay eventos próximos en este servidor.");
+  });
+
+  it("a calendar feed: a secret address, one VCALENDAR of the server's events, and regenerate replaces the key", async () => {
+    const MANAGE_GUILD = String(1n << 5n);
+    const feedCommand = (who: Who, regenerate?: boolean) => ({
+      type: 2,
+      id: "1",
+      token: "interaction-token",
+      guild_id: GUILD,
+      channel_id: CHANNEL,
+      member: memberOf(who),
+      data: { name: "events-feed", options: regenerate === undefined ? [] : [{ name: "regenerate", type: 5, value: regenerate }] },
+    });
+    const feed = (key?: string) => app.request(`/guilds/${GUILD}/events.ics${key === undefined ? "" : `?key=${encodeURIComponent(key)}`}`);
+    const keyIn = (text: string) => /\/api\/dc\/guilds\/\d+\/events\.ics\?key=([A-Za-z0-9_-]+)/.exec(text)?.[1] ?? "";
+
+    // No key made yet: nothing is served, with or without a guess.
+    expect((await feed()).status).toBe(404);
+    expect((await feed("a".repeat(43))).status).toBe(404);
+
+    expect(await said(feedCommand(staff))).toBe("Only the staff (Manage Server) can do that.");
+    const shown = await said(feedCommand({ permissions: MANAGE_GUILD }));
+    expect(shown).toContain("This server's calendar feed:");
+    expect(shown).toContain("From URL");
+    const key = keyIn(shown);
+    // 32 random bytes in base64url.
+    expect(key).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(keyIn(await said(feedCommand({ permissions: MANAGE_GUILD })))).toBe(key);
+
+    const start = Math.floor((now() + 2 * 86_400_000) / 60_000) * 60_000;
+    await create({}, { title: "Feed party", start: formatStart(start, TZ), minutes: "90" }, staff);
+
+    const res = await feed(key);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toContain("text/calendar");
+    expect(res.headers.get("cache-control")).toBe("private, max-age=300");
+    const ics = await res.text();
+    expect(ics.startsWith("BEGIN:VCALENDAR\r\nVERSION:2.0\r\n")).toBe(true);
+    expect(ics.endsWith("END:VCALENDAR\r\n")).toBe(true);
+    expect(ics).toContain("X-WR-CALNAME:Events of Events\r\n");
+    expect(ics).toContain("REFRESH-INTERVAL;VALUE=DURATION:PT5M\r\n");
+    expect(ics).toContain("SUMMARY:Feed party\r\n");
+    const iso = new Date(start).toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
+    expect(ics).toContain(`DTSTART:${iso}\r\n`);
+    // The event that ended a moment ago is still there; a repeating series appears once.
+    expect(ics).toContain("SUMMARY:Movie\r\n");
+    const uids = ics.split("\r\n").filter((l) => l.startsWith("UID:"));
+    expect(uids.length).toBeGreaterThanOrEqual(2);
+    expect(new Set(uids).size).toBe(uids.length);
+    expect(ics.split("BEGIN:VEVENT").length - 1).toBe(uids.length);
+
+    // A wrong key, one character off, is refused like no key at all.
+    const wrong = `${key.slice(0, -1)}${key.endsWith("A") ? "B" : "A"}`;
+    expect((await feed(wrong)).status).toBe(404);
+    expect((await feed("")).status).toBe(404);
+
+    // Regenerate: the old address stops working, the new one serves.
+    const again = await said(feedCommand({ permissions: MANAGE_GUILD }, true));
+    expect(again).toContain("New calendar feed address. The old one no longer works");
+    const fresh = keyIn(again);
+    expect(fresh).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(fresh).not.toBe(key);
+    expect((await feed(key)).status).toBe(404);
+    expect((await feed(fresh)).status).toBe(200);
+  });
+});
+
+describe("operations from an inert context", () => {
+  // The repository's guards list every kon's operations with `inertCtx()`, a proxy that answers every
+  // property with itself: reading its site URL must not loop.
+  it("builds kon-dc's operations without hanging", () => {
+    const ops = operationsOf({ operations: (ctx) => dcOperations(ctx) }, inertCtx());
+    expect(ops.some((o) => o.id === "events-feed")).toBe(true);
   });
 });

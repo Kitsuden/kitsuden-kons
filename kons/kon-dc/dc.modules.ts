@@ -57,11 +57,12 @@ import {
   type ScopeList,
 } from "./dc.contract";
 import { KonCallError, type KitsudenClient } from "./dc.kitsuden";
-import type { CardKit } from "./dc.cards";
+import { cardStyleOf, cardStyleSettings, cardThemeOf, type CardImageRefusal, type CardKit, type CardStyleInput } from "./dc.cards";
 import type { Lang, Vars } from "./dc.i18n";
 import type { TwitchClient } from "./dc.feeds";
 import type { WebServices } from "./dc.web";
 import type { TextFetcher } from "./dc.http";
+import { safeTest } from "./dc.regex";
 import {
   DiscordApiError,
   type DiscordFile,
@@ -1642,7 +1643,7 @@ export function blueprintIntents(definition: BlueprintDefinition): number {
     if (t.on === "member_join" || t.on === "member_leave") intents |= INTENTS.GUILD_MEMBERS;
     if (t.on === "message") {
       intents |= INTENTS.GUILD_MESSAGES;
-      if (t.match?.contains || t.match?.startsWith) intents |= INTENTS.MESSAGE_CONTENT;
+      if (t.match?.contains || t.match?.startsWith || t.match?.regex) intents |= INTENTS.MESSAGE_CONTENT;
     }
     if (t.on === "reaction_add" || t.on === "reaction_remove") intents |= INTENTS.GUILD_MESSAGE_REACTIONS;
     if (t.on === "voice_join" || t.on === "voice_leave") intents |= INTENTS.GUILD_VOICE_STATES;
@@ -1941,6 +1942,8 @@ export function blueprintModule(row: { id: string; name: string; description: st
         const content = (event.content ?? "").toLowerCase();
         if (m?.contains && !content.includes(m.contains.toLowerCase())) continue;
         if (m?.startsWith && !content.startsWith(m.startsWith.toLowerCase())) continue;
+        // RE2 (dc.regex.ts): linear time, checked when the blueprint was saved.
+        if (m?.regex && !safeTest(m.regex, event.content ?? "")) continue;
         if (trigger.on === "voice_join" || trigger.on === "voice_leave") {
           const v = event.voice;
           if (!v) continue;
@@ -2036,6 +2039,9 @@ export async function askAgent(
 
 // ── Built-in modules ────────────────────────────────────────────────────────────────────────────
 
+/** A welcome card colour. */
+const WelcomeHex = z.string().regex(/^#[0-9a-fA-F]{6}$/, "A colour as #rrggbb");
+
 export const welcomeModule = defineDcModule({
   id: "welcome",
   name: "Welcome",
@@ -2056,10 +2062,61 @@ export const welcomeModule = defineDcModule({
         .boolean()
         .default(false)
         .meta({ title: "Image card", description: "Attach a card with the member's avatar, name and member number (text only when the bot draws no images)" }),
+      // The card's look: all optional, so a server that sets none gets the card it always had.
+      cardTitle: z
+        .string()
+        .min(1)
+        .max(60)
+        .optional()
+        .meta({ title: "Card title", description: "{user}, {server} and {count} are filled in; empty = Welcome to the server!" }),
+      cardSubtitle: z
+        .string()
+        .min(1)
+        .max(60)
+        .optional()
+        .meta({ title: "Card subtitle", description: "{user}, {server} and {count} are filled in; empty = the member number" }),
+      cardAccent: WelcomeHex.optional().meta({ title: "Card accent colour", description: "#rrggbb" }),
+      cardBackground: WelcomeHex.optional().meta({ title: "Card background colour", description: "#rrggbb" }),
+      ...cardStyleSettings,
+      cardImage: z
+        .boolean()
+        .optional()
+        .meta({ title: "Card picture from /welcome-image", description: "Plus and Pro: the picture the staff upload with /welcome-image, over the gallery or the colour" }),
     })
     .strict(),
   intents: INTENTS.GUILD_MEMBERS,
   events: ["GUILD_MEMBER_ADD", "GUILD_MEMBER_REMOVE"],
+  // `/welcome-image` exists only while the card and its picture are on: other servers never see it.
+  commands: (config) =>
+    config.card && config.cardImage
+      ? [
+          {
+            name: "welcome-image",
+            description: "Staff: the welcome card's background picture",
+            type: 1,
+            default_member_permissions: permissionBits(["manage_guild"]),
+            options: [
+              { name: "image", description: "A PNG, JPEG or WebP picture, 1 MB at most (Plus and Pro)", type: 11 },
+              { name: "remove", description: "Remove the current picture", type: 5 },
+            ],
+          },
+        ]
+      : [],
+  plan: () => ({ reply: true, ephemeral: true }),
+  async onCommand(invocation, config, rt) {
+    if (invocation.name !== "welcome-image" || !rt.user) return null;
+    const ME = (content: string): Reply => ({ content, ephemeral: true });
+    if (!hasPermissions(rt.memberPermissions, ["manage_guild"])) return ME(rt.t("Only the staff (Manage Server) can do that."));
+    if (invocation.options.remove === true) {
+      await rt.cards.removeImage({ card: "welcome" });
+      return ME(rt.t("The welcome card's picture is removed."));
+    }
+    const url = typeof invocation.options.image === "string" ? invocation.options.image : null;
+    if (!url) return ME(rt.t("Attach a picture, or remove the current one."));
+    const saved = await rt.cards.saveImage({ card: "welcome" }, url);
+    if ("refused" in saved) return ME(cardImageRefusal(rt, saved.refused));
+    return ME(rt.t("The welcome card now uses this picture."));
+  },
   async onEvent(event, config, rt) {
     if (event.isBot) return;
     if (event.type === "GUILD_MEMBER_REMOVE") {
@@ -2068,7 +2125,7 @@ export const welcomeModule = defineDcModule({
     }
     if (event.type !== "GUILD_MEMBER_ADD") return;
     const text = clip(render(config.message, baseVars(rt)));
-    const card = config.card && rt.user ? await welcomeCard(rt, rt.user) : null;
+    const card = config.card && rt.user ? await welcomeCard(rt, rt.user, config) : null;
     await rt.rest.sendMessage(config.channelId, card ? { content: text, files: [card] } : text);
     if (config.dmMessage && rt.user) {
       try {
@@ -2080,23 +2137,66 @@ export const welcomeModule = defineDcModule({
   },
 });
 
+/** What a member reads when a card picture is not saved. */
+export function cardImageRefusal(rt: Pick<ModuleRuntime, "t">, refused: CardImageRefusal): string {
+  switch (refused) {
+    case "plan":
+      return rt.t("Custom background pictures need the Plus or Pro plan on this server.");
+    case "size":
+      return rt.t("That picture is over 1 MB.");
+    case "type":
+      return rt.t("That file is not a PNG, JPEG or WebP picture.");
+    case "fetch":
+      return rt.t("I could not download that picture from Discord; try again.");
+    default:
+      return rt.t("This bot cannot keep pictures right now.");
+  }
+}
+
+/** The welcome card's look, as far as `welcomeCard` reads it. */
+interface WelcomeLook {
+  cardTitle?: string;
+  cardSubtitle?: string;
+  cardAccent?: string;
+  cardBackground?: string;
+  cardText?: string;
+  cardBackdrop?: string;
+  cardOverlay?: number;
+  cardAvatar?: string;
+  cardImage?: boolean;
+}
+
+/** `{user}`, `{server}` and `{count}` filled in, by plain string replacement (never a pattern built from input). */
+function fillCardTemplate(template: string, vars: { user: string; server: string; count: string }): string {
+  return template.split("{user}").join(vars.user).split("{server}").join(vars.server).split("{count}").join(vars.count);
+}
+
 /**
  * The welcome card: the generic stat card with the member's avatar, their name as the big value and
- * their member number (Discord's approximate count) under it. Null when the bot draws no images or
- * drawing failed: the welcome goes out as text.
+ * their member number (Discord's approximate count) under it, or the server's own title and subtitle;
+ * the server's colours, gallery background or picture. Null when the bot draws no images or drawing
+ * failed: the welcome goes out as text.
  */
-async function welcomeCard(rt: ModuleRuntime, user: DiscordUserRef): Promise<DiscordFile | null> {
+async function welcomeCard(rt: ModuleRuntime, user: DiscordUserRef, look: WelcomeLook = {}): Promise<DiscordFile | null> {
   try {
     const members = await rt.rest
       .guildCounts(rt.guildId)
       .then((c) => c.members)
       .catch(() => 0);
+    const count = new Intl.NumberFormat("en-US").format(members);
+    const templates = [look.cardTitle, look.cardSubtitle].filter((t): t is string => !!t);
+    const server = templates.some((t) => t.includes("{server}")) ? await rt.rest.getGuild(rt.guildId).then((g) => g?.name ?? "").catch(() => "") : "";
+    const fill = (t: string) => fillCardTemplate(t, { user: user.name, server, count });
+    const style: CardStyleInput | undefined = look.cardImage ? { ...cardStyleOf(look), imageSlot: { card: "welcome" } } : cardStyleOf(look);
+    const customColours = !!(look.cardAccent || look.cardBackground || look.cardText);
     return await rt.cards.stat(
       {
-        title: rt.t("Welcome to the server!"),
+        title: look.cardTitle ? fill(look.cardTitle) : rt.t("Welcome to the server!"),
         value: user.name,
-        subtitle: members > 0 ? rt.t("Member #{n}", { n: new Intl.NumberFormat("en-US").format(members) }) : undefined,
+        subtitle: look.cardSubtitle ? fill(look.cardSubtitle) : members > 0 ? rt.t("Member #{n}", { n: count }) : undefined,
         user: { id: user.id, name: user.name, avatar: user.avatar ?? null },
+        ...(customColours ? { theme: cardThemeOf(look) } : {}),
+        ...(style ? { style } : {}),
       },
       "welcome"
     );

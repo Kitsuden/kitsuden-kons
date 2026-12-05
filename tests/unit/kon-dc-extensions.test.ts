@@ -14,7 +14,8 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import { createTestKonContext } from "../../.kitsuden/apps/api/src/lib/test-kon-context";
 import { rlsHost } from "../../.kitsuden/tests/unit/helpers/rls-host";
 import { registerDcExtension } from "../../kons/kon-dc";
-import { dcExtensions, registryId, type DcExtension } from "../../kons/kon-dc/dc.extensions";
+import { brandedBotsOf, dcExtensions, registryId, type DcExtension } from "../../kons/kon-dc/dc.extensions";
+import { runGateway, type GatewaySocket } from "../../kons/kon-dc/dc.gateway";
 import { defineDcModule, registeredModule } from "../../kons/kon-dc/dc.modules";
 import { registerDcPolicy } from "../../kons/kon-dc/dc.policy";
 import type { DiscordRest, DiscordSettings } from "../../kons/kon-dc/dc.rest";
@@ -382,5 +383,79 @@ describe("kon-dc extensions", () => {
     expect(await host!.syncCommands(NEW)).toBeGreaterThan(0);
     expect(calls.map((c) => c.fn)).toEqual(["syncGuildCommands"]);
     expect((await host!.moduleIds()).includes("leveling")).toBe(true);
+  });
+
+  it("the API's own gateway worker opens the branded bot's session from the hook; its events run the modules with its token", async () => {
+    expect(await brandedBotsOf()).toBeNull();
+    expect((await request("staff", "PUT", `/guilds/${GUILD}/modules/welcome`, { enabled: true, config: { channelId: CHANNEL } })).status).toBe(200);
+    use({
+      name: "branded",
+      botFor: (guildId) => (guildId === GUILD ? { botToken: "branded-token", applicationId: BRAND_APP, publicKey: hexKey(brandedKeys.publicKey) } : null),
+      brandedBots: () => [{ guildId: GUILD, applicationId: BRAND_APP, token: "branded-token" }],
+    });
+    use({ name: "late", brandedBots: async () => [{ guildId: GUILD, applicationId: "999999999999999998", token: "another-token" }] });
+    // The first extension's bot for a server wins.
+    expect(await brandedBotsOf()).toEqual([{ guildId: GUILD, applicationId: BRAND_APP, token: "branded-token" }]);
+    engine.forget(GUILD);
+
+    // A fake Discord: HELLO, then READY; the branded bot's socket then sees a member join its server.
+    const sockets: Array<{ token?: string; intents?: number; closed: number | null }> = [];
+    const socket = (): GatewaySocket => {
+      const on: Record<string, Array<(e: any) => void>> = {};
+      const me: { token?: string; intents?: number; closed: number | null } = { closed: null };
+      sockets.push(me);
+      const fire = (t: string, e: unknown) => (on[t] ?? []).forEach((fn) => fn(e));
+      const frame = (f: object) => fire("message", { data: JSON.stringify(f) });
+      setTimeout(() => frame({ op: 10, d: { heartbeat_interval: 60_000 }, s: null, t: null }), 0);
+      return {
+        readyState: 1,
+        addEventListener: ((t: string, fn: (e: any) => void) => void (on[t] ??= []).push(fn)) as GatewaySocket["addEventListener"],
+        send(data: string) {
+          const m = JSON.parse(data);
+          if (m.op !== 2) return;
+          me.token = m.d.token;
+          me.intents = m.d.intents;
+          frame({ op: 0, t: "READY", s: 1, d: { session_id: "s", resume_gateway_url: "wss://r", application: { id: settings.applicationId }, guilds: [] } });
+          if (m.d.token === "branded-token") frame({ op: 0, t: "GUILD_MEMBER_ADD", s: 2, d: { guild_id: GUILD, user: { id: "600000000000000009", username: "new" }, roles: [] } });
+        },
+        close(code = 1000) {
+          if (me.closed !== null) return;
+          me.closed = code;
+          setTimeout(() => fire("close", { code, reason: "" }), 0);
+        },
+      };
+    };
+    calls.length = 0;
+    const stop = new AbortController();
+    // As the Go worker: config and events over the kon's routes with the worker's key.
+    const running = runGateway(
+      {
+        token: "installation-token",
+        apiBase: "https://discord.fake/api/v10",
+        config: async (guildId) => (await request(WORKER, "GET", `/gateway/config${guildId ? `?guild=${guildId}` : ""}`)).json(),
+        ingest: async (batch) => (await request(WORKER, "POST", "/gateway/events", batch)).json(),
+        logger: { info() {}, warn() {}, error() {} },
+        fetch: (async () => Response.json({ url: "wss://gateway.fake", shards: 1, session_start_limit: { remaining: 10, reset_after: 0, max_concurrency: 1 } })) as unknown as typeof fetch,
+        socket,
+        random: () => 0,
+        batchIntervalMs: 50,
+        identifyIntervalMs: 0,
+        reconnectMs: 10,
+      },
+      stop.signal
+    );
+    for (let i = 0; i < 300 && !calls.some((c) => c.fn === "sendMessage"); i++) {
+      await new Promise((r) => setTimeout(r, 20));
+      await engine.idle();
+    }
+    const mine = await (await request(WORKER, "GET", `/gateway/config?guild=${GUILD}`)).json();
+    stop.abort();
+    await running;
+    expect(sockets.map((s) => s.token).sort()).toEqual(["branded-token", "installation-token"]);
+    expect(sockets.find((s) => s.token === "branded-token")!.intents).toBe(mine.intents);
+    // The welcome ran once, through the server's own bot.
+    expect(calls.filter((c) => c.fn === "sendMessage").map((c) => c.token)).toEqual(["branded-token"]);
+    expect(sockets.every((s) => s.closed === 1000)).toBe(true);
+    await request("staff", "PUT", `/guilds/${GUILD}/modules/welcome`, { enabled: false, config: { channelId: CHANNEL } });
   });
 });

@@ -117,4 +117,35 @@ export const TEXTS_EVENTS: ReadonlyArray<readonly [string, string, string]> = [
   ],
   ["⏰ **{title}** starts <t:{at}:R> (<t:{at}:F>).", "⏰ **{title}** empieza <t:{at}:R> (<t:{at}:F>).", "⏰ **{title}** começa <t:{at}:R> (<t:{at}:F>)."],
   ["**{title}** (<t:{at}:F>) was cancelled.", "**{title}** (<t:{at}:F>) se canceló.", "**{title}** (<t:{at}:F>) foi cancelado."],
+
+  // The calendar feed (/events-feed)
+  [
+    "Staff: the address of this server's calendar feed (Google Calendar: From URL)",
+    "Staff: la dirección del calendario de este servidor para suscribirse (Google Calendar: Desde URL)",
+    "Equipe: o endereço do calendário deste servidor para assinar (Google Agenda: Do URL)",
+  ],
+  ["Replace the address: the old one stops working", "Cambia la dirección: la anterior deja de funcionar", "Troque o endereço: o antigo deixa de funcionar"],
+  ["This server's calendar feed:", "El calendario de este servidor para suscribirse:", "O calendário deste servidor para assinar:"],
+  [
+    "New calendar feed address. The old one no longer works: calendars that used it must subscribe again.",
+    "Nueva dirección del calendario. La anterior ya no funciona: los calendarios que la usaban deben suscribirse de nuevo.",
+    "Novo endereço do calendário. O antigo não funciona mais: as agendas que o usavam precisam assinar de novo.",
+  ],
+  [
+    "Put this installation's public address (the one that serves /api/dc) in front of it.",
+    "Pon delante la dirección pública de esta instalación (la que sirve /api/dc).",
+    "Coloque na frente o endereço público desta instalação (o que serve /api/dc).",
+  ],
+  [
+    "In Google Calendar: Other calendars → + → From URL, and paste it. Calendar apps refresh it every few hours.",
+    "En Google Calendar: Otros calendarios → + → Desde URL, y pégala. Las apps de calendario la actualizan cada pocas horas.",
+    "No Google Agenda: Outras agendas → + → Do URL, e cole. Os apps de agenda o atualizam a cada poucas horas.",
+  ],
+  [
+    "Anyone with this address can read the server's events: share it only with members, and run /events-feed regenerate:True if it leaks.",
+    "Cualquiera con esta dirección puede leer los eventos del servidor: compártela solo con miembros, y usa /events-feed regenerate:True si se filtra.",
+    "Qualquer pessoa com este endereço pode ler os eventos do servidor: compartilhe só com membros, e use /events-feed regenerate:True se vazar.",
+  ],
+  ["Events of {server}", "Eventos de {server}", "Eventos de {server}"],
+  ["Discord events", "Eventos de Discord", "Eventos do Discord"],
 ];

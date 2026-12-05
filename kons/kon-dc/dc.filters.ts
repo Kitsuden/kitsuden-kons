@@ -6,15 +6,21 @@
  *                  spam, the same text repeated, zalgo, too many lines, scam links (look-alikes of
  *                  Discord, Steam and Nitro), and sites the staff block. A hit deletes the message,
  *                  can DM the member, counts a strike (N strikes in a window: a timeout), is logged,
- *                  and can go to a "drama channel" with Timeout / Kick / Ban / Dismiss buttons
- *   channel-rules  media-only channels, messages deleted N seconds after they are sent, and a
- *                  honeypot channel: whoever (not staff, not a bot) writes there is acted on
+ *                  and can go to a "drama channel" with Timeout / Kick / Ban / Dismiss buttons. Each
+ *                  filter may have its own exempt roles and channels, channels it only runs in, action
+ *                  and strike count (`filterRules`); what it leaves unset is the global setting
+ *   channel-rules  media-only channels, messages deleted N seconds after they are sent (all of them,
+ *                  or only those with links, invites, files, images, text only, some words or a
+ *                  pattern, from bots or from humans), and a honeypot channel: whoever (not staff,
+ *                  not a bot) writes there is acted on
  *   nicknames      dehoisting (names that start with ! or digits to sit atop the member list) and
  *                  sanitizing (zalgo, invisible characters, "fancy" letters), on join and on change;
  *                  /dehoist sweeps the whole member list in chunks
  *
- * Nothing here builds a regular expression from what the staff or a member wrote: domains are matched
- * by host suffix with plain string operations, and the few patterns below are fixed and bounded.
+ * Nothing here builds a JavaScript regular expression from what the staff or a member wrote: domains
+ * are matched by host suffix with plain string operations, words with `matchesTrigger` (indexOf), an
+ * auto-delete `pattern` through dc.regex.ts (RE2: linear time, checked when the settings are saved),
+ * and the few fixed patterns below are bounded.
  * Message text is never stored: the duplicate filter keeps a short hash of it.
  */
 
@@ -24,7 +30,9 @@ import { z } from "@kitsuden/engine/zod";
 
 import { INTENTS, Snowflake } from "./dc.contract";
 import { clip, customId, defineDcModule, duration, hasPermissions, messageOf, permissionBits, registerDcModule, type DcModule, type ModuleRuntime, type Reply } from "./dc.modules";
+import { SafePattern, safeTest } from "./dc.regex";
 import { DiscordApiError } from "./dc.rest";
+import { matchesTrigger } from "./dc.utilities";
 
 const ME = (text: string): Reply => ({ content: clip(text), ephemeral: true });
 const isId = (v: unknown): v is string => typeof v === "string" && /^\d{15,20}$/.test(v);
@@ -244,6 +252,37 @@ export function textHash(text: string): string {
 
 const Percent = z.number().int().min(1).max(100);
 
+/** What a filter does on a hit when it has its own action. */
+export const FILTER_ACTIONS = ["delete", "delete_warn", "delete_timeout", "strike"] as const;
+
+/** One filter's own conditions: anything left unset is the global setting. */
+const FilterRule = z
+  .object({
+    exemptRoleIds: z
+      .array(Snowflake)
+      .max(25)
+      .optional()
+      .meta({ title: "Exempt role ids", description: "For this filter only, instead of the global list; unset = the global list" }),
+    exemptChannelIds: z
+      .array(Snowflake)
+      .max(50)
+      .optional()
+      .meta({ title: "Exempt channel ids", description: "For this filter only, instead of the global list; unset = the global list" }),
+    onlyChannelIds: z.array(Snowflake).max(50).optional().meta({ title: "Only in these channels", description: "Empty or unset = every channel" }),
+    action: z.enum(FILTER_ACTIONS).optional().meta({
+      title: "Action",
+      description:
+        "delete; delete_warn: delete and tell the member by DM; delete_timeout: delete and time out at once; strike: only count a strike, the message stays. Unset = the global settings",
+    }),
+    timeoutMinutes: z.number().int().min(1).max(40_320).optional().meta({ title: "Timeout (minutes)", description: "For delete_timeout; unset = the global timeout" }),
+    strikes: z.number().int().min(0).max(20).optional().meta({
+      title: "Strikes before a timeout",
+      description: "This filter's own count (0 = never time out); unset = the global count, shared with the other filters",
+    }),
+  })
+  .strict();
+type FilterRule = z.output<typeof FilterRule>;
+
 const TextFiltersConfig = z
   .object({
     logChannelId: Snowflake.optional().meta({ title: "Log channel id", description: "Every hit is posted there" }),
@@ -291,6 +330,23 @@ const TextFiltersConfig = z
       .max(200)
       .default([])
       .meta({ title: "Sites never flagged", description: "For a real site the scam filter mistakes (discord.me)" }),
+
+    filterRules: z
+      .object({
+        phishing: FilterRule.optional().meta({ title: "Scam links" }),
+        "blocked-link": FilterRule.optional().meta({ title: "Blocked sites" }),
+        zalgo: FilterRule.optional().meta({ title: "Zalgo" }),
+        duplicate: FilterRule.optional().meta({ title: "Repeated text" }),
+        caps: FilterRule.optional().meta({ title: "Capital letters" }),
+        emoji: FilterRule.optional().meta({ title: "Emoji spam" }),
+        newlines: FilterRule.optional().meta({ title: "Line spam" }),
+      })
+      .strict()
+      .default({})
+      .meta({
+        title: "Per-filter settings",
+        description: "A filter's own exempt roles and channels, channels it only runs in, action and strikes; what is left unset uses the global setting",
+      }),
   })
   .strict();
 type TextFiltersConfig = z.output<typeof TextFiltersConfig>;
@@ -307,26 +363,60 @@ const REASON: Record<FilterId, string> = {
   newlines: "too many lines",
 };
 
-/** The first stateless filter a message breaks, in order of harm (duplicates are checked apart). */
-export function textHit(text: string, config: TextFiltersConfig): FilterId | null {
-  if (config.phishing || config.blockedDomains.length) {
+/**
+ * Whether a filter judges a message in this channel from a member with these roles: its own channel
+ * list and exemptions when it has them, the global exemptions otherwise.
+ */
+export function filterApplies(config: Pick<TextFiltersConfig, "exemptRoleIds" | "exemptChannelIds" | "filterRules">, id: FilterId, channelId: string, roles: string[]): boolean {
+  const rule: FilterRule | undefined = config.filterRules?.[id];
+  if (rule?.onlyChannelIds?.length && !rule.onlyChannelIds.includes(channelId)) return false;
+  if ((rule?.exemptChannelIds ?? config.exemptChannelIds).includes(channelId)) return false;
+  const exempt = rule?.exemptRoleIds ?? config.exemptRoleIds;
+  return !roles.some((r) => exempt.includes(r));
+}
+
+/**
+ * The first stateless filter a message breaks, in order of harm (duplicates are checked apart).
+ * `applies` leaves out the filters that do not run here (see `filterApplies`).
+ */
+export function textHit(text: string, config: TextFiltersConfig, applies: (id: FilterId) => boolean = () => true): FilterId | null {
+  const phishing = config.phishing && applies("phishing");
+  const blocked = config.blockedDomains.length > 0 && applies("blocked-link") ? config.blockedDomains : [];
+  if (phishing || blocked.length) {
     for (const host of linkHosts(text)) {
-      const v = judgeHost(host, { phishing: config.phishing, blocked: config.blockedDomains, allowed: config.allowedDomains });
+      const v = judgeHost(host, { phishing, blocked, allowed: config.allowedDomains });
       if (v === "phishing") return "phishing";
       if (v === "blocked") return "blocked-link";
     }
   }
-  if (config.zalgo) {
+  if (config.zalgo && applies("zalgo")) {
     const zs = zalgoShare(text);
     if (zs.marks >= 6 && zs.marks * 100 >= config.zalgoPercent * Math.max(1, zs.letters)) return "zalgo";
   }
-  if (config.caps) {
+  if (config.caps && applies("caps")) {
     const c = capsShare(text);
     if (c.letters >= config.capsMinLength && c.upper * 100 >= config.capsPercent * c.letters) return "caps";
   }
-  if (config.emoji && countEmoji(text) > config.emojiMax) return "emoji";
-  if (config.newlines && text.split("\n").length > config.maxLines) return "newlines";
+  if (config.emoji && applies("emoji") && countEmoji(text) > config.emojiMax) return "emoji";
+  if (config.newlines && applies("newlines") && text.split("\n").length > config.maxLines) return "newlines";
   return null;
+}
+
+/** What a hit does: the filter's own action when it has one, the global settings otherwise. */
+export function hitPlan(config: TextFiltersConfig, hit: FilterId, userId: string) {
+  const rule: FilterRule | undefined = config.filterRules?.[hit];
+  const action = rule?.action;
+  const own = rule?.strikes !== undefined;
+  return {
+    remove: action ? action !== "strike" : config.deleteMessage,
+    dm: action ? action === "delete_warn" : config.dmMember,
+    /** delete_timeout: seconds of the timeout given at once (then no strike is counted). */
+    timeoutNow: action === "delete_timeout" ? (rule?.timeoutMinutes ? rule.timeoutMinutes * 60 : config.timeoutSeconds) : 0,
+    strikes: rule?.strikes ?? config.strikes,
+    /** A filter with its own count keeps its own strikes; the others share one. */
+    strikeKey: own ? `strike:${hit}:${userId}` : `strike:${userId}`,
+    strikeOnly: action === "strike",
+  };
 }
 
 /** Counts in a window (this bucket and the previous one): the total. */
@@ -397,12 +487,25 @@ const DRAMA_NEEDS = {
 } as const;
 type DramaAction = keyof typeof DRAMA_NEEDS;
 
+async function timeOut(rt: ModuleRuntime, userId: string, seconds: number, why: string): Promise<boolean> {
+  try {
+    const until = new Date(rt.now().getTime() + seconds * 1000).toISOString();
+    await rt.rest.editMember(rt.guildId, userId, { communicationDisabledUntil: until }, why);
+    rt.problems.clear("permissions", "text-filters:timeout");
+    return true;
+  } catch (err) {
+    rt.problems.report({ area: "permissions", source: "text-filters:timeout", error: err, hint: "Text filters need Moderate Members, and a role above the member's." });
+    return false;
+  }
+}
+
 async function handleHit(rt: ModuleRuntime, config: TextFiltersConfig, hit: FilterId, where: { userId: string; channelId: string; messageId: string; text: string }) {
   const reason = rt.t(REASON[hit]);
   rt.emit("dc:text-filters:hit", { guildId: rt.guildId, userId: where.userId, channelId: where.channelId, filter: hit });
   const done: string[] = [];
+  const plan = hitPlan(config, hit, where.userId);
 
-  if (config.deleteMessage) {
+  if (plan.remove) {
     try {
       await rt.rest.deleteMessage(where.channelId, where.messageId);
       done.push(rt.t("deleted"));
@@ -414,7 +517,7 @@ async function handleHit(rt: ModuleRuntime, config: TextFiltersConfig, hit: Filt
     }
   }
 
-  if (config.dmMember) {
+  if (plan.dm) {
     try {
       await rt.rest.sendMessage(await rt.rest.openDm(where.userId), clip(rt.t("Your message in <#{channel}> was removed: {reason}.", { channel: where.channelId, reason })));
     } catch {
@@ -422,18 +525,17 @@ async function handleHit(rt: ModuleRuntime, config: TextFiltersConfig, hit: Filt
     }
   }
 
-  if (config.strikes > 0) {
-    const n = await windowCount(rt, `strike:${where.userId}`, config.strikeWindowSeconds);
-    if (n >= config.strikes) {
-      try {
-        const until = new Date(rt.now().getTime() + config.timeoutSeconds * 1000).toISOString();
-        await rt.rest.editMember(rt.guildId, where.userId, { communicationDisabledUntil: until }, `Text filters: ${n} hits`);
-        await resetWindow(rt, `strike:${where.userId}`, config.strikeWindowSeconds);
+  if (plan.timeoutNow > 0) {
+    if (await timeOut(rt, where.userId, plan.timeoutNow, `Text filters: ${hit}`)) done.push(rt.t("timed out for {time}", { time: duration(plan.timeoutNow) }));
+  } else if (plan.strikes > 0) {
+    const n = await windowCount(rt, plan.strikeKey, config.strikeWindowSeconds);
+    if (n >= plan.strikes) {
+      if (await timeOut(rt, where.userId, config.timeoutSeconds, `Text filters: ${n} hits`)) {
+        await resetWindow(rt, plan.strikeKey, config.strikeWindowSeconds);
         done.push(rt.t("timed out for {time}", { time: duration(config.timeoutSeconds) }));
-        rt.problems.clear("permissions", "text-filters:timeout");
-      } catch (err) {
-        rt.problems.report({ area: "permissions", source: "text-filters:timeout", error: err, hint: "Text filters need Moderate Members, and a role above the member's." });
       }
+    } else if (plan.strikeOnly) {
+      done.push(rt.t("strike {n} of {max}", { n, max: plan.strikes }));
     }
   }
 
@@ -480,12 +582,14 @@ export const textFiltersModule = defineDcModule({
   async onEvent(event, config, rt) {
     if (event.type !== "MESSAGE_CREATE" || event.isBot || !event.user || !event.channelId || !event.messageId) return;
     if (event.user.id === rt.botUserId) return;
-    if (config.exemptChannelIds.includes(event.channelId)) return;
-    if ((event.memberRoles ?? []).some((r) => config.exemptRoleIds.includes(r))) return;
+    const channelId = event.channelId;
+    const roles = event.memberRoles ?? [];
+    // Each filter's own exemptions and channels, or the global ones.
+    const applies = (id: FilterId) => filterApplies(config, id, channelId, roles);
     const text = (event.content ?? "").slice(0, MAX_TEXT);
     if (!text.trim()) return;
-    let hit = textHit(text, config);
-    if (!hit && config.duplicates && (await repeated(rt, event.user.id, text, config))) hit = "duplicate";
+    let hit = textHit(text, config, applies);
+    if (!hit && config.duplicates && applies("duplicate") && (await repeated(rt, event.user.id, text, config))) hit = "duplicate";
     if (!hit) return;
     await handleHit(rt, config, hit, { userId: event.user.id, channelId: event.channelId, messageId: event.messageId, text });
   },
@@ -524,14 +628,77 @@ export const textFiltersModule = defineDcModule({
 
 // ── Channel rules ───────────────────────────────────────────────────────────────────────────────
 
+/** What an auto-delete rule looks for in a message (`any`: every message). */
+export const AUTO_DELETE_CONTENT = ["any", "links", "invites", "attachments", "images", "text_only"] as const;
+
 const AutoDelete = z
   .object({
     channelId: Snowflake.meta({ title: "Channel id" }),
     seconds: z.number().int().min(5).max(86_400).meta({ title: "Delete after (seconds)" }),
     keepPinned: z.boolean().default(true).meta({ title: "Keep pinned messages", description: "Checked among the channel's latest 100 messages" }),
     onlyBots: z.boolean().default(false).meta({ title: "Only bots' messages" }),
+    from: z.enum(["anyone", "bots", "humans"]).default("anyone").meta({ title: "From", description: "Whose messages: anyone, bots or humans" }),
+    content: z.enum(AUTO_DELETE_CONTENT).default("any").meta({
+      title: "Only messages with",
+      description: "any; links; invites (Discord invite links); attachments (any file); images; text_only (no file or sticker). Needs Message Content",
+    }),
+    words: z
+      .array(z.string().min(1).max(100))
+      .max(50)
+      .default([])
+      .meta({ title: "Only messages with these words", description: "Whole words, any case; * stands for anything. Empty = any message" }),
+    pattern: SafePattern.optional().meta({
+      title: "Only messages matching this pattern",
+      description: "An RE2 regular expression, case-insensitive, at most 200 characters (no lookarounds or backreferences)",
+    }),
   })
-  .strict();
+  .strict()
+  .refine((r) => !(r.onlyBots && r.from === "humans"), { message: "Only bots' messages cannot go with messages from humans", path: ["from"] });
+type AutoDeleteRule = z.output<typeof AutoDelete>;
+
+/** Discord invite links, with or without https://. */
+const INVITE_MARKS = ["discord.gg/", "discord.com/invite/", "discordapp.com/invite/"];
+export const hasInvite = (text: string) => {
+  const t = text.slice(0, MAX_TEXT).toLowerCase();
+  return INVITE_MARKS.some((m) => t.includes(m));
+};
+const IMAGE_EXT = [".png", ".jpg", ".jpeg", ".gif", ".webp", ".avif", ".bmp"];
+const isImage = (a: { name: string; contentType: string | null }) => !!a.contentType?.startsWith("image/") || IMAGE_EXT.some((e) => a.name.toLowerCase().endsWith(e));
+
+/** An auto-delete rule reads what a message holds (needs the Message Content intent). */
+const readsContent = (r: AutoDeleteRule) => r.content !== "any" || r.words.length > 0 || !!r.pattern;
+
+/** Whether an auto-delete rule takes this message: who sent it, then each content condition. */
+export function autoDeleteTakes(
+  rule: AutoDeleteRule,
+  m: { isBot: boolean; text: string; attachments?: Array<{ name: string; contentType: string | null }>; stickers?: number }
+): boolean {
+  const from = rule.onlyBots ? "bots" : rule.from;
+  if ((from === "bots" && !m.isBot) || (from === "humans" && m.isBot)) return false;
+  const files = m.attachments ?? [];
+  const text = m.text;
+  switch (rule.content) {
+    case "links":
+      if (!hasLink(text)) return false;
+      break;
+    case "invites":
+      if (!hasInvite(text)) return false;
+      break;
+    case "attachments":
+      if (!files.length) return false;
+      break;
+    case "images":
+      if (!files.some(isImage)) return false;
+      break;
+    case "text_only":
+      // An empty message is what Discord sends without the Message Content intent: never "text".
+      if (files.length || (m.stickers ?? 0) > 0 || !text.trim()) return false;
+      break;
+  }
+  if (rule.words.length && !rule.words.some((w) => matchesTrigger(text, w, "word"))) return false;
+  if (rule.pattern && !safeTest(rule.pattern, text)) return false;
+  return true;
+}
 
 const ChannelRulesConfig = z
   .object({
@@ -548,7 +715,7 @@ const ChannelRulesConfig = z
       .max(25)
       .default([])
       .refine((r) => new Set(r.map((x) => x.channelId)).size === r.length, { message: "Two rules for the same channel" })
-      .meta({ title: "Auto-delete", description: "Every new message in the channel is deleted after N seconds" }),
+      .meta({ title: "Auto-delete", description: "New messages in the channel are deleted after N seconds: all of them, or only those that fit the rule's conditions" }),
     honeypotChannelId: Snowflake.optional().meta({
       title: "Honeypot channel id",
       description: "A channel nobody should write in: whoever does (not staff, not a bot) is acted on",
@@ -562,15 +729,16 @@ const ChannelRulesConfig = z
   .strict();
 type ChannelRulesConfig = z.output<typeof ChannelRulesConfig>;
 
+const hasLink = (text: string) => {
+  const t = text.toLowerCase();
+  return t.includes("http://") || t.includes("https://");
+};
+
 /** Auto-deletes are grouped in slots of this many ms: one schedule per channel and slot. */
 const SLOT_MS = 5000;
 const NOTICE_SECONDS = 10;
 const STAFF_BITS = BigInt(permissionBits(["manage_messages", "kick_members", "ban_members", "moderate_members", "manage_guild"]));
 
-const hasLink = (text: string) => {
-  const t = text.toLowerCase();
-  return t.includes("http://") || t.includes("https://");
-};
 
 /** Staff: the owner, an exempt role, or a role (or @everyone) with a moderation permission. */
 async function isStaff(rt: ModuleRuntime, userId: string, roles: string[], exempt: string[]): Promise<boolean> {
@@ -675,18 +843,22 @@ async function honeypot(rt: ModuleRuntime, config: ChannelRulesConfig, userId: s
 export const channelRulesModule = defineDcModule({
   id: "channel-rules",
   name: "Channel rules",
-  description: "Media-only channels, messages deleted after N seconds, and a honeypot channel that catches spam bots.",
+  description: "Media-only channels, messages deleted after N seconds (all, or by content), and a honeypot channel that catches spam bots.",
   config: ChannelRulesConfig,
   intents: INTENTS.GUILD_MESSAGES,
-  // Only media-only channels read what a message holds (text, files and links need Message Content).
-  intentsFor: (config) => INTENTS.GUILD_MESSAGES | (config.mediaOnlyChannelIds.length ? INTENTS.MESSAGE_CONTENT : 0),
+  // Only media-only channels and auto-delete rules by content read what a message holds (text,
+  // files and links need Message Content).
+  intentsFor: (config) =>
+    INTENTS.GUILD_MESSAGES | (config.mediaOnlyChannelIds.length || config.autoDelete.some(readsContent) ? INTENTS.MESSAGE_CONTENT : 0),
   events: ["MESSAGE_CREATE"],
 
   async onEvent(event, config, rt) {
     if (event.type !== "MESSAGE_CREATE" || !event.channelId || !event.messageId) return;
     const channelId = event.channelId;
     const rule = config.autoDelete.find((r) => r.channelId === channelId);
-    if (rule && (!rule.onlyBots || event.isBot)) await queueDelete(rt, channelId, event.messageId, rule.seconds);
+    if (rule && autoDeleteTakes(rule, { isBot: event.isBot, text: event.content ?? "", attachments: event.attachments, stickers: event.stickers })) {
+      await queueDelete(rt, channelId, event.messageId, rule.seconds);
+    }
     if (event.isBot || !event.user || event.user.id === rt.botUserId) return;
     const roles = event.memberRoles ?? [];
 

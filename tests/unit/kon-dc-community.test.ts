@@ -13,6 +13,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 
 import { createTestKonContext } from "../../.kitsuden/apps/api/src/lib/test-kon-context";
 import { rlsHost } from "../../.kitsuden/tests/unit/helpers/rls-host";
+import { statSvg } from "../../kons/kon-dc/dc.cards";
 import type { DcEngine } from "../../kons/kon-dc/dc.engine";
 import { reactionMode } from "../../kons/kon-dc/dc.extras";
 import { registerDcPolicy } from "../../kons/kon-dc/dc.policy";
@@ -326,6 +327,47 @@ describe("kon-dc community: reaction-role modes", () => {
     expect(calls.find((c) => c.fn === "removeRole")?.args).toEqual([GUILD, MEMBER, RED]);
     await disable("reaction-roles");
   });
+
+  it("binding: the first choice on a message gives its role and is final", async () => {
+    const reactAs = (who: string, t: "MESSAGE_REACTION_ADD" | "MESSAGE_REACTION_REMOVE", emoji: string) =>
+      gatewayEvent(t, {
+        user_id: who,
+        channel_id: CHANNEL,
+        message_id: MSG,
+        emoji: { name: emoji },
+        ...(t === "MESSAGE_REACTION_ADD" ? { member: { user: { id: who, username: "x" }, roles: [] } } : {}),
+      });
+    const config = { rules: [rule("🔴", RED, { mode: "binding" }), rule("🔵", BLUE, { mode: "binding" }), rule("🟢", GREEN, { mode: "binding" })], keepOnRemove: false };
+    await enable("reaction-roles", config);
+
+    await reactAs(MEMBER, "MESSAGE_REACTION_ADD", "🔵");
+    expect(roleCalls("addRole")).toEqual([BLUE]);
+    expect(calls.some((c) => c.fn === "removeReaction")).toBe(false);
+
+    // Taking the reaction away keeps the role.
+    calls.length = 0;
+    await reactAs(MEMBER, "MESSAGE_REACTION_REMOVE", "🔵");
+    expect(roleCalls("removeRole")).toEqual([]);
+
+    // Saved settings again (as after a restart): the choice is still remembered, from kv.
+    await enable("reaction-roles", config);
+    calls.length = 0;
+    await reactAs(MEMBER, "MESSAGE_REACTION_ADD", "🔴");
+    expect(roleCalls("addRole")).toEqual([]);
+    expect(roleCalls("removeRole")).toEqual([]);
+    expect(calls.filter((c) => c.fn === "removeReaction").map((c) => [c.args[2], c.args[3]])).toEqual([["🔴", MEMBER]]);
+
+    // The chosen emoji again changes nothing and stays on.
+    calls.length = 0;
+    await reactAs(MEMBER, "MESSAGE_REACTION_ADD", "🔵");
+    expect(calls.filter((c) => c.fn === "addRole" || c.fn === "removeRole" || c.fn === "removeReaction")).toEqual([]);
+
+    // Each member chooses once for themselves.
+    calls.length = 0;
+    await reactAs(OTHER, "MESSAGE_REACTION_ADD", "🟢");
+    expect(calls.filter((c) => c.fn === "addRole").map((c) => [c.args[1], c.args[2]])).toEqual([[OTHER, GREEN]]);
+    await disable("reaction-roles");
+  });
 });
 
 // ── Auto role ───────────────────────────────────────────────────────────────────────────────────
@@ -445,6 +487,80 @@ describe("kon-dc community: the welcome image card", () => {
     await enable("welcome", { channelId: CHANNEL });
     await join();
     expect(calls.find((c) => c.fn === "sendMessage")!.args).toEqual([CHANNEL, `Welcome to the server, <@${OTHER}>!`]);
+    cardsOn = false;
+    await disable("welcome");
+  });
+
+  it("with no look set, the card is the one it always was", async () => {
+    cardsOn = true;
+    drawn.length = 0;
+    await enable("welcome", { channelId: CHANNEL, card: true });
+    await join();
+    expect(drawn.at(-1)).toBe(statSvg({ title: "Welcome to the server!", value: "Beto", subtitle: "Member #1,204", user: { id: OTHER, name: "Beto", avatar: null } }, null));
+    cardsOn = false;
+    await disable("welcome");
+  });
+
+  it("the server's title, subtitle, colours, gallery background and avatar shape; text escaped", async () => {
+    cardsOn = true;
+    drawn.length = 0;
+    await enable("welcome", {
+      channelId: CHANNEL,
+      card: true,
+      cardTitle: "<b>{user}</b> joined{server}",
+      cardSubtitle: "You are number {count}",
+      cardAccent: "#ff8800",
+      cardText: "#fafafa",
+      cardBackdrop: "aurora",
+      cardOverlay: 55,
+      cardAvatar: "rounded",
+    });
+    await join();
+    const svg = drawn.at(-1)!;
+    expect(svg).toContain("&lt;b&gt;Beto&lt;/b&gt; joined");
+    expect(svg).not.toContain("<b>");
+    expect(svg).toContain("You are number 1,204");
+    expect(svg).toContain('fill="#ff8800"');
+    expect(svg).toContain('fill="#fafafa"');
+    expect(svg).toContain('url(#bd-clip)');
+    expect(svg).toContain('fill-opacity="0.55"/>');
+    expect(svg).toMatch(/<clipPath id="av"><rect /);
+    // Settings that are not a colour, a gallery entry or a shape are refused.
+    for (const bad of [{ cardAccent: "orange" }, { cardBackdrop: "lava" }, { cardAvatar: "star" }, { cardOverlay: 101 }, { cardTitle: "x".repeat(61) }]) {
+      const r = await request("staff", "PUT", `/guilds/${GUILD}/modules/welcome`, { enabled: true, config: { channelId: CHANNEL, card: true, ...bad } });
+      expect(r.status, JSON.stringify(bad)).toBe(422);
+    }
+    cardsOn = false;
+    await disable("welcome");
+  });
+
+  it("/welcome-image appears only with the card picture on; a free server is told why, the card stays as it was", async () => {
+    const commands = async () => ((await (await request("staff", "GET", `/guilds/${GUILD}/commands`)).json()).docs as Array<{ name: string; options?: Array<{ name: string; type: number }> }>).map((c) => c.name);
+    await enable("welcome", { channelId: CHANNEL, card: true });
+    expect(await commands()).not.toContain("welcome-image");
+    await enable("welcome", { channelId: CHANNEL, card: true, cardImage: true });
+    expect(await commands()).toContain("welcome-image");
+    const attach = (who: Member) => ({
+      type: 2,
+      id: "1",
+      token: "interaction-token",
+      guild_id: GUILD,
+      channel_id: CHANNEL,
+      member: memberOf(who),
+      data: {
+        name: "welcome-image",
+        options: [{ name: "image", type: 11, value: "930000000000000001" }],
+        resolved: { attachments: { "930000000000000001": { url: "https://cdn.discordapp.com/attachments/1/2/bg.png" } } },
+      },
+    });
+    expect((await said(attach({}))).text).toBe("Only the staff (Manage Server) can do that.");
+    const staff = { permissions: String(1 << 5) };
+    expect((await said(attach(staff))).text).toBe("Custom background pictures need the Plus or Pro plan on this server.");
+    expect((await said({ ...attach(staff), data: { name: "welcome-image", options: [] } })).text).toBe("Attach a picture, or remove the current one.");
+    cardsOn = true;
+    drawn.length = 0;
+    await join();
+    expect(drawn.at(-1)).toBe(statSvg({ title: "Welcome to the server!", value: "Beto", subtitle: "Member #1,204", user: { id: OTHER, name: "Beto", avatar: null } }, null));
     cardsOn = false;
     await disable("welcome");
   });

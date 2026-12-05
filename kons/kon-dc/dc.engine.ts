@@ -44,12 +44,13 @@ import {
   type GatewayIngestResult,
   type Schedule,
 } from "./dc.contract";
-import { createCardKit, sharpRenderer, type ImageFetcher, type PngRenderer } from "./dc.cards";
+import { createCardKit, sharpRenderer, type AttachmentFetcher, type CardStore, type ImageFetcher, type ImageProcessor, type PngRenderer } from "./dc.cards";
 import { twitchClient, type TwitchClient } from "./dc.feeds";
 import { webServices, type WebServices } from "./dc.web";
 import { safeFetchText, type TextFetcher } from "./dc.http";
 import { langOf, localizeCommand, translate, type Lang } from "./dc.i18n";
 import { createKitsudenClient, type KitsudenClient } from "./dc.kitsuden";
+import { COMMAND_PERMISSIONS_ID, isGuildOwner, overrideRefusal, refusalText, type CommandPermissionsConfig } from "./dc.permissions";
 import {
   blueprintModule,
   messageOf,
@@ -141,6 +142,12 @@ export interface DcEngineOptions {
   renderPng?: (() => Promise<PngRenderer | null>) | null;
   /** Fetches avatars for cards. Default: Discord's CDN only. */
   fetchImage?: ImageFetcher;
+  /** Downloads the pictures members and staff attach for card backgrounds. Default: Discord's CDN only, 1 MB. */
+  fetchAttachment?: AttachmentFetcher;
+  /** Cuts card background pictures to size. Default: sharp; null refuses pictures. */
+  processImage?: (() => Promise<ImageProcessor | null>) | null;
+  /** Where card background pictures are kept. Default: the kon's `ctx.storage`. */
+  cardStore?: CardStore | null;
   /** Fetches feeds. Default: dc.http's checked fetch. */
   fetchText?: TextFetcher;
   /** Twitch's live check. Default: Helix with TWITCH_CLIENT_ID/SECRET, or none. */
@@ -634,6 +641,17 @@ export function createDcEngine(ctx: KonContext, options: DcEngineOptions = {}) {
   const clock = options.now ?? (() => new Date());
   const renderPng: () => Promise<PngRenderer | null> =
     options.renderPng === null ? async () => null : (options.renderPng ?? sharpRenderer);
+  const processImage: (() => Promise<ImageProcessor | null>) | undefined = options.processImage === null ? async () => null : (options.processImage ?? undefined);
+  // Card pictures go through the core's storage, which picks the bucket (`private/` keys stay private).
+  // Read on each call: a context without storage refuses pictures instead of failing at start.
+  const cardStore: CardStore | null =
+    options.cardStore !== undefined
+      ? options.cardStore
+      : {
+          put: async (key, content, type) => ctx.storage.put(key, content, type),
+          get: async (key) => ctx.storage.get(key),
+          delete: async (key) => ctx.storage.delete(key),
+        };
 
   const asSystem = <T>(fn: () => Promise<T>): Promise<T> => (ctx.db.asSystem ? ctx.db.asSystem(fn) : fn());
   const background = <T>(fn: () => Promise<T>): Promise<T> => (ctx.db.background ? ctx.db.background(fn) : fn());
@@ -1583,6 +1601,9 @@ export function createDcEngine(ctx: KonContext, options: DcEngineOptions = {}) {
         rest: rest ?? restOf(where.guildId),
         render: renderPng,
         fetchImage: options.fetchImage,
+        fetchAttachment: options.fetchAttachment,
+        processImage,
+        store: cardStore,
         known: where.user ? { id: where.user.id, name: where.user.name, avatar: where.user.avatar ?? null } : null,
       }),
       emit,
@@ -2065,17 +2086,54 @@ export function createDcEngine(ctx: KonContext, options: DcEngineOptions = {}) {
     return { id, name: user ? userRef(user)?.name : undefined };
   }
 
+  /** The owner lookup a refusal waits for, at most (Discord waits 3 s for the whole answer). */
+  const OWNER_CHECK_MS = 800;
+
+  /**
+   * What a command-permissions override says to this use (dc.permissions.ts), or null to go on. It
+   * only restricts: the module's own checks still run after it.
+   */
+  async function permissionRefusal(actives: ActiveModule[], i: Interaction, where: Where, rest: DiscordRest, name: string, type: number): Promise<string | null> {
+    const gate = actives.find((a) => a.module.id === COMMAND_PERMISSIONS_ID);
+    if (!gate) return null;
+    const channel = (i as { channel?: { parent_id?: unknown } }).channel;
+    const use = {
+      name,
+      type,
+      roles: where.memberRoles,
+      permissions: where.memberPermissions,
+      channelId: where.channelId,
+      parentId: typeof channel?.parent_id === "string" ? channel.parent_id : null,
+    };
+    const refusal = overrideRefusal(gate.config as CommandPermissionsConfig, use);
+    if (!refusal) return null;
+    // The server's owner is never refused: asked of Discord only now (then cached), and briefly. In
+    // the request, like a modal's read: one cached GET, and Discord is waiting for this answer.
+    const userId = where.user?.id;
+    if (userId) {
+      const rt = runtimeFor(gate, where, rest);
+      const owner = await Promise.race([
+        asSystem(() => isGuildOwner(rt, userId)).catch(() => false),
+        new Promise<boolean>((r) => setTimeout(() => r(false), OWNER_CHECK_MS)),
+      ]);
+      if (owner) return null;
+    }
+    return refusalText(refusal, use, langOf(where.locale));
+  }
+
   async function command(i: Interaction, where: Where, rest: DiscordRest) {
     const started = Date.now();
     const name = i.data?.name ?? "";
     const type = i.data?.type ?? 1;
-    const { table } = commandTable(await asSystem(() => activeModules(where.guildId)));
+    const actives = await asSystem(() => activeModules(where.guildId));
+    const { table } = commandTable(actives);
     const entry = table.get(`${type}:${name}`);
     const { subcommand, options, focused } = readOptions(i.data?.options, i.data?.resolved?.attachments);
     const target = targetOf(i);
+    const refused = entry ? await permissionRefusal(actives, i, where, rest, name, type) : null;
 
     if (i.type === I_AUTOCOMPLETE) {
-      if (!entry?.active.module.onAutocomplete || !focused) return { type: AUTOCOMPLETE_RESULT, data: { choices: [] } };
+      if (refused || !entry?.active.module.onAutocomplete || !focused) return { type: AUTOCOMPLETE_RESULT, data: { choices: [] } };
       const module = entry.active.module;
       const rt = runtimeFor(entry.active, where, rest);
       const choices = await Promise.race([
@@ -2091,6 +2149,7 @@ export function createDcEngine(ctx: KonContext, options: DcEngineOptions = {}) {
     }
 
     if (!entry?.active.module.onCommand) return say(translate(langOf(where.locale), "This command is not active on this server."));
+    if (refused) return say(refused);
     const { module, config } = entry.active;
     const rt = runtimeFor(entry.active, where, rest);
     const planTarget: InteractionTarget = { kind: "command", name, subcommand, options, type, target };

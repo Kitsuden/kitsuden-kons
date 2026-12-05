@@ -31,6 +31,7 @@ import { z } from "@kitsuden/engine/zod";
 import { INTENTS, LocalId, Snowflake, WEEKDAYS, type Choice, type Schedule } from "./dc.contract";
 import {
   baseVars,
+  cardImageRefusal,
   clip,
   customId,
   defineDcModule,
@@ -47,6 +48,7 @@ import {
   type Reply,
 } from "./dc.modules";
 import { fetchJson, type TextFetcher } from "./dc.http";
+import { CARD_BACKDROP_NAMES, CARD_BACKDROPS, cardStyleOf, cardStyleSettings, cardThemeOf, isAvatarShape, isBackdrop, type CardStyleInput } from "./dc.cards";
 import type { MessagePayload } from "./dc.rest";
 
 // ── Shared helpers ──────────────────────────────────────────────────────────────────────────────
@@ -414,6 +416,8 @@ const LevelingConfig = z
     }),
     memberStyles: z.boolean().default(true).meta({ title: "Members choose their rank card colours", description: "/rank-style; off: the server's card colours for everyone" }),
     ...cardSettings,
+    // The server's default rank card look (members may change theirs with /rank-theme).
+    ...cardStyleSettings,
   })
   .strict();
 type LevelingConfig = z.output<typeof LevelingConfig>;
@@ -461,6 +465,44 @@ export const hexColour = (v: unknown) => {
 interface MemberStyle {
   accent?: string;
   background?: string;
+}
+
+/** A member's rank card look from `/rank-theme` (colours stay `/rank-style`'s). */
+interface MemberTheme {
+  /** A gallery background, or null for the plain colour. */
+  backdrop?: string | null;
+  overlay?: number;
+  avatar?: string;
+  /** Whether their own picture is in storage (drawn only while the server's plan allows pictures). */
+  image?: boolean;
+}
+
+async function memberTheme(rt: ModuleRuntime, userId: string): Promise<MemberTheme> {
+  const raw = await rt.kv.get(`theme:${userId}`);
+  if (typeof raw !== "string") return {};
+  try {
+    const t = JSON.parse(raw) as MemberTheme;
+    return {
+      ...(t.backdrop === null || isBackdrop(t.backdrop) ? { backdrop: t.backdrop } : {}),
+      ...(Number.isInteger(t.overlay) && t.overlay! >= 0 && t.overlay! <= 100 ? { overlay: t.overlay } : {}),
+      ...(isAvatarShape(t.avatar) ? { avatar: t.avatar } : {}),
+      ...(t.image === true ? { image: true } : {}),
+    };
+  } catch {
+    return {};
+  }
+}
+
+/** The rank card's style: the server's default, then the member's own choices over it. */
+function rankStyle(config: LevelingConfig, theme: MemberTheme, userId: string): CardStyleInput | undefined {
+  const style: CardStyleInput = {
+    ...cardStyleOf(config),
+    ...(theme.backdrop !== undefined ? { backdrop: isBackdrop(theme.backdrop) ? theme.backdrop : null } : {}),
+    ...(theme.overlay !== undefined ? { overlay: theme.overlay } : {}),
+    ...(isAvatarShape(theme.avatar) ? { avatar: theme.avatar } : {}),
+    ...(theme.image ? { imageSlot: { card: "rank" as const, userId } } : {}),
+  };
+  return Object.keys(style).length ? style : undefined;
 }
 
 async function memberStyle(rt: ModuleRuntime, userId: string): Promise<MemberStyle> {
@@ -648,6 +690,32 @@ export const levelingModule = defineDcModule({
               { name: "reset", description: "Back to the server's colours", type: 5 },
             ],
           },
+          // The look beyond colours is its own command: `/rank-style` keeps its shape.
+          {
+            name: "rank-theme",
+            description: "Your rank card's background and avatar shape",
+            type: 1 as const,
+            options: [
+              {
+                name: "background",
+                description: "A background from the gallery",
+                type: 3,
+                choices: [...CARD_BACKDROPS.map((id) => ({ name: CARD_BACKDROP_NAMES[id], value: id })), { name: "Plain colour", value: "plain" }],
+              },
+              { name: "opacity", description: "How solid the panel over the background is, 0-100", type: 4, min_value: 0, max_value: 100 },
+              {
+                name: "avatar",
+                description: "Your avatar's shape",
+                type: 3,
+                choices: [
+                  { name: "Circle", value: "circle" },
+                  { name: "Rounded square", value: "rounded" },
+                ],
+              },
+              { name: "image", description: "Your own background picture: PNG, JPEG or WebP, 1 MB at most (Plus and Pro)", type: 11 },
+              { name: "reset", description: "Back to the server's rank card", type: 5 },
+            ],
+          },
         ]
       : []),
     {
@@ -767,6 +835,44 @@ export const levelingModule = defineDcModule({
       await rt.kv.set(key, JSON.stringify(next));
       return ME(rt.t("Your rank card now uses {colours}.", { colours: [next.accent, next.background].filter(Boolean).join(" · ") }));
     }
+    if (invocation.name === "rank-theme") {
+      if (!config.memberStyles) return ME(rt.t("Rank card colours are set by the server here."));
+      const key = `theme:${rt.user.id}`;
+      const slot = { card: "rank" as const, userId: rt.user.id };
+      const o = invocation.options;
+      if (o.reset === true) {
+        await rt.kv.set(key, "{}");
+        await rt.cards.removeImage(slot);
+        return ME(rt.t("Your rank card is back to the server's look."));
+      }
+      const backdrop = o.background === undefined ? undefined : o.background === "plain" ? null : isBackdrop(o.background) ? o.background : false;
+      if (backdrop === false) return ME(rt.t("Choose a background from the list."));
+      const overlay = o.opacity === undefined ? undefined : Number(o.opacity);
+      if (overlay !== undefined && !(Number.isInteger(overlay) && overlay >= 0 && overlay <= 100)) return ME(rt.t("The opacity is a whole number from 0 to 100."));
+      const avatar = o.avatar === undefined ? undefined : isAvatarShape(o.avatar) ? o.avatar : false;
+      if (avatar === false) return ME(rt.t("Choose circle or rounded for the avatar."));
+      const image = typeof o.image === "string" && o.image ? o.image : undefined;
+      if (backdrop === undefined && overlay === undefined && avatar === undefined && !image) {
+        return ME(rt.t("Choose a background, an opacity, an avatar shape or a picture, or reset."));
+      }
+      // A picture is checked (plan, download, type, size) before anything is saved: a refusal changes nothing.
+      if (image) {
+        const saved = await rt.cards.saveImage(slot, image);
+        if ("refused" in saved) return ME(cardImageRefusal(rt, saved.refused));
+      }
+      const next: MemberTheme = { ...(await memberTheme(rt, rt.user.id)) };
+      if (backdrop !== undefined) next.backdrop = backdrop;
+      if (overlay !== undefined) next.overlay = overlay;
+      if (avatar !== undefined) next.avatar = avatar;
+      if (image) next.image = true;
+      else if (backdrop !== undefined && next.image) {
+        // Choosing a gallery background (or the plain colour) replaces their picture.
+        delete next.image;
+        await rt.cards.removeImage(slot);
+      }
+      await rt.kv.set(key, JSON.stringify(next));
+      return ME(rt.t("Your rank card's look is saved: see it with /rank."));
+    }
     if (invocation.name === "rank") {
       const who = idOf(invocation.options.member) ?? rt.user.id;
       const { balance: xp, rank } = await rt.economy.get(who, XP);
@@ -776,8 +882,10 @@ export const levelingModule = defineDcModule({
       const bar = "▰".repeat(Math.round(((xp - from) / (to - from)) * 10)).padEnd(10, "▱");
       // The member's own colours, where the server lets members choose, over the server's.
       const style = config.memberStyles ? await memberStyle(rt, who) : {};
-      const theme = { ...themeOf(config), ...style };
-      const card = await rt.cards.rank({ user: who, level, current: xp - from, needed: to - from, totalXp: xp, rank, theme });
+      const theme = { ...cardThemeOf(config), ...style };
+      // The server's look, and the member's own over it where members may choose (none set: the card as always).
+      const look = rankStyle(config, config.memberStyles ? await memberTheme(rt, who) : {}, who);
+      const card = await rt.cards.rank({ user: who, level, current: xp - from, needed: to - from, totalXp: xp, rank, theme, ...(look ? { style: look } : {}) });
       if (card) return { content: rt.t("Level {level} · {xp} XP", { level, xp: number(xp) }), files: [card], ephemeral: true };
       return {
         content: rt.t("Level {level} · {xp} XP", { level, xp: number(xp) }),

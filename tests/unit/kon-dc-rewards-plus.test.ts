@@ -415,6 +415,48 @@ describe("kon-dc rewards: levels", () => {
     expect((await answer(command("rank"))).embeds![0].color).toBe(0x5865f2);
   });
 
+  it("/rank-style keeps its shape; /rank-theme sets the look and refuses a picture without the plan", async () => {
+    await enable("leveling", { cooldownSeconds: 0 });
+    const cmds = async () => (await (await request("staff", "GET", `/guilds/${GUILD}/commands`)).json()).docs as Array<{ name: string; options?: Array<{ name: string; type: number; choices?: unknown[] }> }>;
+    const shape = (c: { options?: Array<{ name: string; type: number }> } | undefined) => c?.options?.map((o) => [o.name, o.type]);
+    // An owner rule: `/rank-style`'s options never change.
+    expect(shape((await cmds()).find((c) => c.name === "rank-style"))).toEqual([["color", 3], ["background", 3], ["reset", 5]]);
+    const theme = (await cmds()).find((c) => c.name === "rank-theme");
+    expect(shape(theme)).toEqual([["background", 3], ["opacity", 4], ["avatar", 3], ["image", 11], ["reset", 5]]);
+    expect(theme!.options![0].choices).toHaveLength(13);
+
+    expect(await said(command("rank-theme", {}))).toBe("Choose a background, an opacity, an avatar shape or a picture, or reset.");
+    expect(await said(command("rank-theme", { background: "lava" }))).toBe("Choose a background from the list.");
+    expect(await said(command("rank-theme", { opacity: 101 }))).toBe("The opacity is a whole number from 0 to 100.");
+    expect(await said(command("rank-theme", { avatar: "star" }))).toBe("Choose circle or rounded for the avatar.");
+    expect(await said(command("rank-theme", { background: "aurora", opacity: 40, avatar: "rounded" }))).toBe("Your rank card's look is saved: see it with /rank.");
+    const stored = await sqlAs<{ value: unknown }>(client, "staff", `SELECT value FROM dc_kv WHERE guild_id = $1 AND key LIKE $2`, [GUILD, `%theme:${MEMBER}`]);
+    expect(JSON.stringify(stored.map((r) => r.value))).toContain("aurora");
+
+    // A picture is a paid feature: on a free server it is refused and nothing changes.
+    const withImage = {
+      ...command("rank-theme", {}),
+      data: {
+        name: "rank-theme",
+        options: [{ name: "image", type: 11, value: "930000000000000002" }],
+        resolved: { attachments: { "930000000000000002": { url: "https://cdn.discordapp.com/attachments/1/2/me.png" } } },
+      },
+    };
+    expect(await said(withImage)).toBe("Custom background pictures need the Plus or Pro plan on this server.");
+    // /rank still answers (an embed without a renderer).
+    expect((await answer(command("rank"))).content).toMatch(/^Level \d+ · [\d,]+ XP$/);
+    expect(await said(command("rank-theme", { reset: true }))).toBe("Your rank card is back to the server's look.");
+
+    // The server's default rank look is a setting; nonsense is refused.
+    await enable("leveling", { cooldownSeconds: 0, cardBackdrop: "grid", cardOverlay: 60, cardAvatar: "rounded", cardText: "#ffffff" });
+    const bad = await request("staff", "PUT", `/guilds/${GUILD}/modules/leveling`, { enabled: true, config: { cardBackdrop: "lava" } });
+    expect(bad.status).toBe(422);
+    // Members who may not choose do not get /rank-theme.
+    await enable("leveling", { cooldownSeconds: 0, memberStyles: false });
+    expect((await cmds()).some((c) => c.name === "rank-theme")).toBe(false);
+    await enable("leveling", { cooldownSeconds: 0 });
+  });
+
   it("/xp-reset asks to confirm, checks the clicker, and takes everyone back to 0 in batches", async () => {
     await enable("leveling", { cooldownSeconds: 0 });
     // 650 members with XP: more than one batch (5 pages of 100).

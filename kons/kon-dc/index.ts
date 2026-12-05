@@ -127,7 +127,8 @@ const gatewayWorker: KonWorker = {
       {
         token: s.botToken,
         apiBase: s.apiBase,
-        config: () => engine.gatewayConfig(),
+        // With a server id: that server's own config, for its branded bot's session.
+        config: (guildId) => engine.gatewayConfig(guildId),
         ingest: (batch) => engine.ingest(batch),
         // Watchtower's "connection" tile: shards, latency, reconnects, every 30 s.
         report: (state) => engine.health.reportGateway(state),

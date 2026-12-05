@@ -13,6 +13,7 @@ import { describe, expect, it } from "vitest";
 import {
   Forwarder,
   gatewayWorkerEnabled,
+  guildOf,
   runGateway,
   shardSettings,
   trimPayload,
@@ -306,6 +307,181 @@ describe("dc gateway worker: state for Watchtower", () => {
     expect(reports[0]!.shards).toEqual([{ id: 0, status: "stopped", latencyMs: null, reconnects: 0, guilds: null, problem: "Discord rejected DISCORD_BOT_TOKEN" }]);
     stop.abort();
     await running;
+  });
+});
+
+describe("dc gateway worker: branded bots (kon-dc-ee)", () => {
+  const G = "123456789012345678";
+  const OTHER = "223456789012345678";
+  const BRAND = "900000000000000002";
+  const GLOBAL = config(1 | 512, ["GUILD_CREATE", "MESSAGE_CREATE"]);
+  const MINE = config(1 | 2 | 512, ["GUILD_CREATE", "MESSAGE_CREATE"]);
+
+  /**
+   * Discord for both bots: READY (always naming the installation's application), then, on the branded
+   * token's socket, its server, a message there and one in another server it was invited to.
+   */
+  const both = (ws: FakeSocket, msg: { op: number; d: any }, n: number) => {
+    if (msg.op !== 2) return;
+    ws.emit({ op: 0, t: "READY", s: 1, d: { session_id: `sess-${n}`, resume_gateway_url: "wss://resume.fake", user: { username: "bot" }, application: { id: APP_ID }, guilds: [{}] } });
+    if (msg.d.token === "bot-token") return;
+    ws.emit({ op: 0, t: "GUILD_CREATE", s: 2, d: { id: G, name: "Mine", members: [] } });
+    ws.emit({ op: 0, t: "MESSAGE_CREATE", s: 3, d: { id: "m1", guild_id: G } });
+    ws.emit({ op: 0, t: "MESSAGE_CREATE", s: 4, d: { id: "m2", guild_id: OTHER } });
+  };
+  const identifyOf = (ws: FakeSocket | undefined) => ws?.sent.find((m) => m.op === 2)?.d as { token: string; intents: number; shard: [number, number] } | undefined;
+  const socketFor = (sockets: FakeSocket[], token: string) => sockets.filter((ws) => identifyOf(ws)?.token === token);
+
+  it("opens one session per bot with its token and its server's intents; forwards only its server's events, stamped with its application", async () => {
+    const reports: GatewayStateReport[] = [];
+    const asked: Array<string | undefined> = [];
+    const h = harness(both, {
+      config: async (guildId) => {
+        asked.push(guildId);
+        return guildId ? MINE : GLOBAL;
+      },
+      brandedBots: async () => [
+        { guildId: G, applicationId: BRAND, token: "brand-token" },
+        // Not a server id, or no token: skipped.
+        { guildId: "bad", applicationId: BRAND, token: "x" },
+        { guildId: OTHER, applicationId: BRAND, token: "" },
+      ],
+      report: async (r) => void reports.push(r),
+      reportEveryMs: 30,
+    });
+    const stop = new AbortController();
+    const running = runGateway(h.opts, stop.signal);
+    await until(() => h.batches.flatMap((b) => b.events).filter((e) => e.bot === BRAND).length >= 2);
+    await until(() => reports.some((r) => r.branded?.[0]?.shard.status === "ready" && r.branded[0].forwarded === 2));
+
+    expect(h.sockets).toHaveLength(2);
+    expect(identifyOf(socketFor(h.sockets, "bot-token")[0])).toMatchObject({ intents: 513, shard: [0, 1] });
+    // A shard of one, with its server's own intents, on the installation's gateway URL.
+    const mine = socketFor(h.sockets, "brand-token")[0]!;
+    expect(identifyOf(mine)).toMatchObject({ intents: 515, shard: [0, 1] });
+    expect(mine.url).toBe("wss://gateway.fake/?v=10&encoding=json");
+    expect(asked).toContain(G);
+    expect(asked).not.toContain(OTHER);
+
+    const branded = h.batches.flatMap((b) => b.events).filter((e) => e.bot === BRAND);
+    expect(branded.map((e) => [e.t, e.d.id])).toEqual([
+      ["GUILD_CREATE", G],
+      ["MESSAGE_CREATE", "m1"],
+    ]);
+    // The installation's events still carry its own application.
+    expect(h.batches.flatMap((b) => b.events).every((e) => e.bot === BRAND || e.bot === APP_ID)).toBe(true);
+
+    const last = reports.at(-1)!;
+    expect(last.branded).toEqual([{ guildId: G, applicationId: BRAND, shard: expect.objectContaining({ id: 0, status: "ready", guilds: 1 }), forwarded: 2 }]);
+    expect(JSON.stringify(reports)).not.toContain("brand-token");
+    stop.abort();
+    await running;
+    expect(mine.closed?.code).toBe(1000);
+  });
+
+  it("closes a session whose bot left the list, and reopens one whose token changed", async () => {
+    let bots = [{ guildId: G, applicationId: BRAND, token: "brand-token" }];
+    const h = harness(both, { config: async (g) => (g ? MINE : GLOBAL), brandedBots: async () => bots, brandedEveryMs: 50 });
+    const stop = new AbortController();
+    const running = runGateway(h.opts, stop.signal);
+    await until(() => socketFor(h.sockets, "brand-token").length === 1);
+    const first = socketFor(h.sockets, "brand-token")[0]!;
+
+    bots = [{ guildId: G, applicationId: BRAND, token: "brand-token-2" }];
+    await until(() => socketFor(h.sockets, "brand-token-2").length === 1);
+    expect(first.closed?.code).toBe(1000);
+    const second = socketFor(h.sockets, "brand-token-2")[0]!;
+
+    bots = [];
+    await until(() => second.closed !== null);
+    expect(second.closed?.code).toBe(1000);
+    const count = h.sockets.length;
+    await new Promise((r) => setTimeout(r, 200));
+    expect(h.sockets).toHaveLength(count);
+    // The installation's shard was never touched.
+    expect(socketFor(h.sockets, "bot-token")[0]!.closed).toBeNull();
+    stop.abort();
+    await running;
+  });
+
+  it("a token Discord refuses (4004) stops that bot for good, saying the owner must give it again, until a new one comes", async () => {
+    const reports: GatewayStateReport[] = [];
+    const errors: Array<{ message: string; meta?: Record<string, unknown> }> = [];
+    let token = "refused-token";
+    const h = harness(
+      (ws, msg, n) => {
+        if (msg.op === 2 && msg.d.token === "refused-token") return void setTimeout(() => ws.serverClose(4004), 0);
+        both(ws, msg, n);
+      },
+      {
+        config: async (g) => (g ? MINE : GLOBAL),
+        brandedBots: async () => [{ guildId: G, applicationId: BRAND, token }],
+        brandedEveryMs: 50,
+        report: async (r) => void reports.push(r),
+        reportEveryMs: 30,
+        logger: { ...quiet, error: (message, meta) => void errors.push({ message, meta }) },
+      }
+    );
+    const stop = new AbortController();
+    const running = runGateway(h.opts, stop.signal);
+    await until(() => reports.some((r) => r.branded?.[0]?.shard.status === "stopped"));
+    const stopped = reports.find((r) => r.branded?.[0]?.shard.status === "stopped")!.branded![0]!;
+    expect(stopped.shard.problem).toMatch(/^4004 .*give it again on the owner page/);
+    expect(errors.some((e) => e.meta?.guild === G && /give it again/.test(String(e.meta?.reason)))).toBe(true);
+    // Several passes later: still one socket for that token, and the installation's shard is fine.
+    await new Promise((r) => setTimeout(r, 300));
+    expect(socketFor(h.sockets, "refused-token")).toHaveLength(1);
+    expect(reports.at(-1)!.shards[0]!.status).toBe("ready");
+
+    token = "brand-token";
+    await until(() => reports.some((r) => r.branded?.[0]?.shard.status === "ready"));
+    expect(socketFor(h.sockets, "brand-token")).toHaveLength(1);
+    stop.abort();
+    await running;
+  });
+
+  it("identifies again when its server's modules change its intents", async () => {
+    let mine = MINE;
+    const h = harness(both, { config: async (g) => (g ? mine : GLOBAL), brandedBots: async () => [{ guildId: G, applicationId: BRAND, token: "brand-token" }], brandedEveryMs: 50, brandedConfigEveryMs: 0 });
+    const stop = new AbortController();
+    const running = runGateway(h.opts, stop.signal);
+    await until(() => socketFor(h.sockets, "brand-token").length === 1);
+    mine = config(1 | 2 | 512 | 1024, ["GUILD_CREATE", "MESSAGE_CREATE"]);
+    await until(() => socketFor(h.sockets, "brand-token").length === 2, 5000);
+    expect(socketFor(h.sockets, "brand-token")[0]!.closed?.code).toBe(1000);
+    expect(identifyOf(socketFor(h.sockets, "brand-token")[1])!.intents).toBe(1539);
+    stop.abort();
+    await running;
+  });
+
+  it("without kon-dc-ee (no hook) nothing opens and the report has no branded sessions", async () => {
+    const reports: GatewayStateReport[] = [];
+    let asked = 0;
+    // The default reads the extensions' hook: none is registered in this file.
+    const h = harness(both, { brandedEveryMs: 50, report: async (r) => void reports.push(r), reportEveryMs: 30 });
+    const withNull = harness(both, {
+      brandedBots: async () => {
+        asked++;
+        return null;
+      },
+      brandedEveryMs: 50,
+    });
+    const stop = new AbortController();
+    const running = Promise.all([runGateway(h.opts, stop.signal), runGateway(withNull.opts, stop.signal)]);
+    await until(() => reports.some((r) => r.shards[0]?.status === "ready") && asked >= 2);
+    await new Promise((r) => setTimeout(r, 120));
+    expect(h.sockets).toHaveLength(1);
+    expect(withNull.sockets).toHaveLength(1);
+    expect(reports.every((r) => !("branded" in r))).toBe(true);
+    stop.abort();
+    await running;
+  });
+
+  it("guildOf reads the server a dispatch belongs to, as the Go worker does", () => {
+    expect(guildOf("GUILD_CREATE", { id: G })).toBe(G);
+    expect(guildOf("GUILD_DELETE", { id: G, guild_id: OTHER })).toBe(G);
+    expect(guildOf("MESSAGE_CREATE", { id: "m", guild_id: G })).toBe(G);
+    expect(guildOf("MESSAGE_CREATE", { id: "m" })).toBe("");
   });
 });
 

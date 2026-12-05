@@ -12,6 +12,20 @@ export const TEXTS_REWARDS: ReadonlyArray<readonly [string, string, string]> = [
   ["Background colour, #rrggbb", "Color de fondo, #rrggbb", "Cor de fundo, #rrggbb"],
   ["Back to the server's colours", "Volver a los colores del servidor", "Voltar às cores do servidor"],
 
+  // ── Levels: rank card look (/rank-theme) ──
+  ["Your rank card's background and avatar shape", "El fondo y la forma del avatar de tu tarjeta de rango", "O fundo e o formato do avatar do seu cartão de rank"],
+  ["A background from the gallery", "Un fondo de la galería", "Um fundo da galeria"],
+  ["How solid the panel over the background is, 0-100", "Qué tan opaco es el panel sobre el fondo, 0-100", "O quanto o painel sobre o fundo é opaco, 0-100"],
+  ["Your avatar's shape", "La forma de tu avatar", "O formato do seu avatar"],
+  ["Your own background picture: PNG, JPEG or WebP, 1 MB at most (Plus and Pro)", "Tu propia imagen de fondo: PNG, JPEG o WebP, 1 MB como máximo (Plus y Pro)", "Sua própria imagem de fundo: PNG, JPEG ou WebP, 1 MB no máximo (Plus e Pro)"],
+  ["Back to the server's rank card", "Volver a la tarjeta de rango del servidor", "Voltar ao cartão de rank do servidor"],
+  ["Your rank card is back to the server's look.", "Tu tarjeta de rango vuelve al aspecto del servidor.", "Seu cartão de rank voltou ao visual do servidor."],
+  ["Choose a background from the list.", "Elige un fondo de la lista.", "Escolha um fundo da lista."],
+  ["The opacity is a whole number from 0 to 100.", "La opacidad es un número entero de 0 a 100.", "A opacidade é um número inteiro de 0 a 100."],
+  ["Choose circle or rounded for the avatar.", "Elige circle o rounded para el avatar.", "Escolha circle ou rounded para o avatar."],
+  ["Choose a background, an opacity, an avatar shape or a picture, or reset.", "Elige un fondo, una opacidad, una forma de avatar o una imagen, o reset.", "Escolha um fundo, uma opacidade, um formato de avatar ou uma imagem, ou reset."],
+  ["Your rank card's look is saved: see it with /rank.", "Se guardó el aspecto de tu tarjeta de rango: míralo con /rank.", "O visual do seu cartão de rank foi salvo: veja com /rank."],
+
   // ── Levels: weekly and monthly ──
   ["Levels this week", "Niveles de esta semana", "Níveis desta semana"],
   ["Levels this month", "Niveles de este mes", "Níveis deste mês"],

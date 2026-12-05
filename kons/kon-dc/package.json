@@ -34,6 +34,7 @@
     "dc.i18n.filters.ts",
     "dc.i18n.info.ts",
     "dc.i18n.moderation.ts",
+    "dc.i18n.permissions.ts",
     "dc.i18n.quests.ts",
     "dc.i18n.rewards.ts",
     "dc.i18n.texts.ts",
@@ -45,10 +46,12 @@
     "dc.member.ts",
     "dc.moderation.ts",
     "dc.modules.ts",
+    "dc.permissions.ts",
     "dc.pets.ts",
     "dc.policy.ts",
     "dc.profile.ts",
     "dc.quests.ts",
+    "dc.regex.ts",
     "dc.rest.ts",
     "dc.rewards.ts",
     "dc.routes.ts",
@@ -93,5 +96,8 @@
     "id": "kon-dc",
     "core": false,
     "defaultEnabled": false
+  },
+  "dependencies": {
+    "re2js": "2.10.0"
   }
 }

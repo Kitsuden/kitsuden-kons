@@ -8,7 +8,9 @@
  *                  few minutes. Opt-in: it reads message text (the privileged Message Content intent)
  *   reports        /report and a "Report message" context menu: reports go to a staff channel with
  *                  Resolve, Dismiss, Timeout 1h and Delete message buttons
- *   channel-tools  /clone (a channel with its type, category and permissions) and /stealemoji
+ *   channel-tools  /clone (a channel with its type, category and permissions), /stealemoji, and
+ *                  /timer: a countdown message (a Discord relative timestamp) that says "Time's up"
+ *                  through a one-off schedule (at most 10 per server; /timer-cancel stops one)
  *
  * Every Discord id a member types is checked as digits; emoji references are read with plain string
  * operations. Nothing here builds a regular expression from what someone typed.
@@ -18,6 +20,7 @@ import { z } from "@kitsuden/engine/zod";
 
 import { INTENTS, Snowflake } from "./dc.contract";
 import { discordEmojiImage } from "./dc.engine";
+import { parseDuration } from "./dc.community";
 import { claimCooldown, idOf, nowSec, readJson } from "./dc.fun";
 import { langOf, translate } from "./dc.i18n";
 import {
@@ -762,7 +765,181 @@ export const reportsModule = defineDcModule({
 
 // ── Channel tools ───────────────────────────────────────────────────────────────────────────────
 
-const ChannelToolsConfig = z.object({}).strict();
+const ChannelToolsConfig = z
+  .object({
+    timerStaffOnly: z
+      .boolean()
+      .default(false)
+      .meta({ title: "Timers: only the staff (Manage Messages) can start one", description: "Off = every member can start a /timer" }),
+    timerCooldownSeconds: z
+      .number()
+      .int()
+      .min(0)
+      .max(3600)
+      .default(60)
+      .meta({ title: "Timers: seconds between two timers of a member", description: "0 = no wait" }),
+  })
+  .strict();
+type ChannelToolsConfig = z.output<typeof ChannelToolsConfig>;
+
+// ── Timers (/timer, /timer-cancel) ──
+
+/** Timers running at once in a server. */
+export const MAX_TIMERS = 10;
+const TIMER_MIN_MS = 10_000;
+const TIMER_MAX_MS = 7 * 86_400_000;
+/** A slot whose timer should have fired this long ago is free again (a lost schedule never holds it). */
+const TIMER_STALE_MS = 10 * 60_000;
+
+interface TimerRec {
+  n: number;
+  slot: number;
+  channelId: string;
+  messageId: string | null;
+  authorId: string;
+  label: string;
+  endsAt: number;
+}
+
+const timerKey = (n: number) => `timer:${n}`;
+const slotKey = (i: number) => `timer-slot:${i}`;
+const timerSchedule = (n: number) => `timer-${n}`;
+
+/** A slot's timer, or null when the slot is free (empty, or its timer is long past). */
+function slotHolder(raw: unknown, now: number): { n: number; endsAt: number } | null {
+  if (typeof raw !== "string" || !raw) return null;
+  try {
+    const s = JSON.parse(raw) as { n?: unknown; endsAt?: unknown };
+    if (typeof s.n !== "number" || typeof s.endsAt !== "number") return null;
+    return s.endsAt + TIMER_STALE_MS < now ? null : { n: s.n, endsAt: s.endsAt };
+  } catch {
+    return null;
+  }
+}
+
+/** Claims one of the server's MAX_TIMERS slots for timer `n` with a compare-and-set: the slot, or null when all are taken. */
+async function claimTimerSlot(rt: ModuleRuntime, n: number, endsAt: number): Promise<number | null> {
+  const now = rt.now().getTime();
+  const value = JSON.stringify({ n, endsAt });
+  for (let i = 0; i < MAX_TIMERS; i++) {
+    const raw = await rt.kv.get(slotKey(i));
+    if (slotHolder(raw, now)) continue;
+    if (!rt.kv.swap) {
+      await rt.kv.set(slotKey(i), value);
+      return i;
+    }
+    if (await rt.kv.swap(slotKey(i), raw, value)) return i;
+  }
+  return null;
+}
+
+/** Frees timer `n`'s slot, if it still holds it. */
+async function freeTimerSlot(rt: ModuleRuntime, rec: Pick<TimerRec, "n" | "slot">) {
+  const raw = await rt.kv.get(slotKey(rec.slot));
+  if (slotHolder(raw, 0)?.n !== rec.n) return;
+  if (rt.kv.swap) await rt.kv.swap(slotKey(rec.slot), raw, "");
+  else await rt.kv.set(slotKey(rec.slot), "");
+}
+
+/**
+ * Takes timer `n`'s record for whoever finishes it (the schedule firing, or a cancel): one wins the
+ * compare-and-set, so a timer never ends twice.
+ */
+async function takeTimer(rt: ModuleRuntime, n: number): Promise<TimerRec | null> {
+  const raw = await rt.kv.get(timerKey(n));
+  if (typeof raw !== "string" || !raw) return null;
+  let rec: TimerRec;
+  try {
+    rec = JSON.parse(raw) as TimerRec;
+  } catch {
+    return null;
+  }
+  if (rt.kv.swap) {
+    if (!(await rt.kv.swap(timerKey(n), raw, ""))) return null;
+  } else await rt.kv.set(timerKey(n), "");
+  await freeTimerSlot(rt, rec);
+  return rec;
+}
+
+const timerLine = (rt: ModuleRuntime, rec: Pick<TimerRec, "n" | "label" | "endsAt">) => {
+  const at = Math.floor(rec.endsAt / 1000);
+  return rec.label
+    ? rt.t("⏳ Timer #{n} · **{label}** · ends <t:{at}:R> (<t:{at}:T>)", { n: rec.n, label: rec.label, at })
+    : rt.t("⏳ Timer #{n} · ends <t:{at}:R> (<t:{at}:T>)", { n: rec.n, at });
+};
+
+async function startTimer(options: Record<string, unknown>, config: ChannelToolsConfig, rt: ModuleRuntime): Promise<Reply> {
+  const user = rt.user!;
+  if (config.timerStaffOnly && !hasPermissions(rt.memberPermissions, ["manage_messages"])) return ME(rt.t("Only the staff (Manage Messages) can start timers here."));
+  const channelId = rt.channelId;
+  if (!channelId) return ME(rt.t("Run it in a channel."));
+  const ms = parseDuration(String(options.duration ?? ""));
+  if (!ms) return ME(rt.t("Write the duration like 30m, 2h, 7d or 1d12h."));
+  if (ms < TIMER_MIN_MS || ms > TIMER_MAX_MS) return ME(rt.t("A timer runs from 10 seconds to 7 days."));
+  const label = clip(String(options.label ?? "").trim(), 100);
+  const cdKey = `timer-cd:${user.id}`;
+  const wait = await claimCooldown(rt.kv, cdKey, config.timerCooldownSeconds, nowSec(rt));
+  if (wait > 0) return ME(rt.t("Wait {time} before starting another timer.", { time: duration(wait) }));
+  const n = await rt.kv.incr("timer-seq", 1);
+  const endsAt = rt.now().getTime() + ms;
+  const slot = await claimTimerSlot(rt, n, endsAt);
+  if (slot === null) {
+    // Refused: the member's wait is given back.
+    await rt.kv.set(cdKey, 0);
+    return ME(rt.t("This server already has {max} timers running. Wait for one to end, or cancel one with /timer-cancel.", { max: MAX_TIMERS }));
+  }
+  const rec: TimerRec = { n, slot, channelId, messageId: null, authorId: user.id, label, endsAt };
+  try {
+    const sent = await rt.rest.sendMessage(channelId, clip(`${timerLine(rt, rec)}\n-# ${rt.t("Started by <@{who}>", { who: user.id })}`));
+    rec.messageId = sent.id;
+  } catch (err) {
+    rt.logger.warn("Channel tools: the timer could not be posted", { message: messageOf(err) });
+    await freeTimerSlot(rt, rec);
+    await rt.kv.set(cdKey, 0);
+    return ME(refusal(rt, err));
+  }
+  await rt.kv.set(timerKey(n), JSON.stringify(rec));
+  await rt.schedule.at(new Date(endsAt), { n }, timerSchedule(n));
+  rt.emit("dc:timer:started", { guildId: rt.guildId, channelId, n, by: user.id, endsAt: new Date(endsAt).toISOString() });
+  return ME(rt.t("Timer #{n} started: it ends <t:{at}:R>. /timer-cancel id:{n} stops it.", { n, at: Math.floor(endsAt / 1000) }));
+}
+
+async function cancelTimer(options: Record<string, unknown>, rt: ModuleRuntime): Promise<Reply> {
+  const user = rt.user!;
+  const n = Math.trunc(Number(options.id));
+  const rec = Number.isSafeInteger(n) && n > 0 ? await readJson<TimerRec>(rt.kv, timerKey(n)) : null;
+  if (!rec || typeof rec !== "object") return ME(rt.t("No running timer with that number."));
+  if (rec.authorId !== user.id && !hasPermissions(rt.memberPermissions, ["manage_messages"])) {
+    return ME(rt.t("Only who started it and the staff (Manage Messages) can cancel a timer."));
+  }
+  const taken = await takeTimer(rt, n);
+  if (!taken) return ME(rt.t("No running timer with that number."));
+  await rt.schedule.cancel(timerSchedule(n));
+  if (taken.messageId) {
+    const content = taken.label ? rt.t("🛑 Timer #{n} · **{label}** · cancelled", { n, label: taken.label }) : rt.t("🛑 Timer #{n} · cancelled", { n });
+    await rt.rest.editMessage(taken.channelId, taken.messageId, { content: clip(content) }).catch(() => undefined);
+  }
+  rt.emit("dc:timer:cancelled", { guildId: rt.guildId, n, by: user.id });
+  return ME(rt.t("Timer #{n} cancelled.", { n }));
+}
+
+/** The timer's end: its countdown message says so, and a new message tells its author. */
+async function finishTimer(n: number, rt: ModuleRuntime) {
+  const rec = await takeTimer(rt, n);
+  if (!rec) return;
+  const at = Math.floor(rec.endsAt / 1000);
+  if (rec.messageId) {
+    const content = rec.label
+      ? rt.t("⌛ Timer #{n} · **{label}** · ended <t:{at}:R>", { n, label: rec.label, at })
+      : rt.t("⌛ Timer #{n} · ended <t:{at}:R>", { n, at });
+    await rt.rest.editMessage(rec.channelId, rec.messageId, { content: clip(content) }).catch(() => undefined);
+  }
+  const up = rec.label ? rt.t("⏰ Time's up: **{label}** · <@{who}>", { label: rec.label, who: rec.authorId }) : rt.t("⏰ Time's up · <@{who}>", { who: rec.authorId });
+  await rt.rest.sendMessage(rec.channelId, clip(up)).catch((err: unknown) => {
+    rt.logger.warn("Channel tools: the timer's end could not be posted", { channelId: rec.channelId, message: messageOf(err) });
+  });
+  rt.emit("dc:timer:ended", { guildId: rt.guildId, channelId: rec.channelId, n });
+}
 
 /** Discord's Manage Expressions (emojis, stickers, sounds): not among the gate permissions. */
 const MANAGE_EXPRESSIONS = 1n << 30n;
@@ -823,11 +1000,11 @@ function emojiRefusal(rt: ModuleRuntime, err: unknown): string {
 export const channelToolsModule = defineDcModule({
   id: "channel-tools",
   name: "Channel tools",
-  description: "Staff: /clone a channel (type, category, permissions) and /stealemoji another server's emoji.",
+  description: "Staff: /clone a channel (type, category, permissions) and /stealemoji another server's emoji. Everyone: /timer, a countdown that says when time is up.",
   config: ChannelToolsConfig,
   intents: 0,
   events: [],
-  commands: () => [
+  commands: (config) => [
     {
       name: "clone",
       description: "Staff: copy a channel with its category and permissions",
@@ -848,11 +1025,29 @@ export const channelToolsModule = defineDcModule({
         { name: "name", description: "Its name here (2-32 letters, digits or _)", type: 3, max_length: 32 },
       ],
     },
+    {
+      name: "timer",
+      description: "Start a countdown in this channel; it says when time is up",
+      type: 1,
+      ...(config.timerStaffOnly ? { default_member_permissions: permissionBits(["manage_messages"]) } : {}),
+      options: [
+        { name: "duration", description: "How long: 30s, 10m, 1h30m, 2d (10 seconds to 7 days)", type: 3, required: true, max_length: 32 },
+        { name: "label", description: "What it is for", type: 3, max_length: 100 },
+      ],
+    },
+    {
+      name: "timer-cancel",
+      description: "Stop a running timer (yours, or any with Manage Messages)",
+      type: 1,
+      options: [{ name: "id", description: "The timer's number (on its message)", type: 4, required: true, min_value: 1 }],
+    },
   ],
   plan: () => ({ reply: true, ephemeral: true }),
 
-  async onCommand(invocation, _config, rt) {
+  async onCommand(invocation, config, rt) {
     if (!rt.user) return null;
+    if (invocation.name === "timer") return startTimer(invocation.options, config, rt);
+    if (invocation.name === "timer-cancel") return cancelTimer(invocation.options, rt);
     if (invocation.name === "clone") {
       if (!hasPermissions(rt.memberPermissions, ["manage_channels"])) return ME(rt.t("You need Manage Channels for that."));
       const source = idOf(invocation.options.channel) ?? rt.channelId;
@@ -897,6 +1092,11 @@ export const channelToolsModule = defineDcModule({
       }
     }
     return null;
+  },
+
+  async onSchedule(key, payload, _config, rt) {
+    const n = typeof payload.n === "number" ? payload.n : NaN;
+    if (key.startsWith("timer-") && Number.isSafeInteger(n)) await finishTimer(n, rt);
   },
 });
 

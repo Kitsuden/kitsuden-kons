@@ -150,17 +150,17 @@ Built-in modules, each switched on per server with its own settings:
 
 | Module | Does | Needs from Discord |
 | --- | --- | --- |
-| `welcome` | greets who joins (and by DM), with an optional image card (avatar, name, member number); says goodbye to who leaves | Server Members intent |
+| `welcome` | greets who joins (and by DM), with an optional image card (avatar, name, member number; a gallery background, colours, panel opacity, avatar shape, a title and subtitle with `{user}`, `{server}`, `{count}`; on Plus and Pro, the staff's own picture with `/welcome-image`); says goodbye to who leaves | Server Members intent |
 | `autorole` | gives roles to everyone who joins, at once or N minutes later, or once they accept the server's rules screening | Server Members intent |
 | `ai` | `/ask` answered by a core agent (never with tools) | — |
 | `announcements` | "when `<kon>:<event>` happens, post this in that channel" | — |
 | `economy` | coins: `/daily` with streaks, `/work`, `/pay`, `/shop` with a select, `/buy`, `/inventory`, `/leaderboard`, `/economy` for the staff | — |
-| `leveling` | XP for messages, reactions and voice minutes, level-up messages, role rewards, coins per level, multipliers by role and channel, global XP, `/rank` (members pick card colours with `/rank-style`) and `/levels` (all time, this week, this month, with a winners post) as image cards, `/xp` and `/xp-reset` for the staff, `/levels-import` from MEE6, XP reset when a member leaves (optional) | Guild Messages, Voice States; Guild Message Reactions for reaction XP; Server Members for the reset |
+| `leveling` | XP for messages, reactions and voice minutes, level-up messages, role rewards, coins per level, multipliers by role and channel, global XP, `/rank` (members pick card colours with `/rank-style`, and a gallery background, panel opacity and avatar shape with `/rank-theme`; on Plus and Pro their own picture; the server sets the default look) and `/levels` (all time, this week, this month, with a winners post) as image cards, `/xp` and `/xp-reset` for the staff, `/levels-import` from MEE6, XP reset when a member leaves (optional) | Guild Messages, Voice States; Guild Message Reactions for reaction XP; Server Members for the reset |
 | `profile` | `/profile` card across servers, `/rep`, `/credits` (global daily, balance, top) | — |
 | `items` | the catalog's store, `/items buy use equip gift sell trade` (trades with Accept/Decline) | — |
 | `giveaways` | `/giveaway start end reroll`: an Enter button with a live count, fair winners, coins; entry requirements (a role, account age, messages in N days, roles that may not enter) | — |
 | `role-menus` | panels of buttons or a select that give and take roles; `/rolemenu post` | — |
-| `reaction-roles` | a reaction gives a role; modes per binding: normal, verify, drop, reversed, unique (one role of the message; other reactions come off), limit (at most N), temporary (N minutes) | Guild Message Reactions; Manage Messages to take reactions off |
+| `reaction-roles` | a reaction gives a role; modes per binding: normal, verify, drop, reversed, unique (one role of the message; other reactions come off), limit (at most N), temporary (N minutes), binding (the first choice on the message is final: unreact keeps the role, other reactions come off) | Guild Message Reactions; Manage Messages to take reactions off |
 | `reminders` | `/remind` by DM or in the channel | — |
 | `scheduled-messages` | messages every N minutes or at a time of day | — |
 | `birthdays` | `/birthday`: a greeting, a role for the day, coins | — |
@@ -188,7 +188,7 @@ Built-in modules, each switched on per server with its own settings:
 | `starboard` | a message that reaches N reactions of an emoji is reposted to a starboard channel with a live count (self-stars, ignored channels and age-restricted channels as settings) | Guild Message Reactions |
 | `tags` | `/tag <name>` posts a saved text; `/tags create edit delete` for the staff (a form), `/tags list info` for everyone; names autocomplete | — |
 | `embeds` | `/embed post` opens a form and posts an embed; `/embed edit <message link>` changes one the bot posted; staff only | — |
-| `autoresponder` | rules: exact, contains, starts with or a whole word, `*` for anything; a text (with placeholders) or a reaction; channels, roles, a cooldown, delete the trigger | Guild Messages, Message Content (privileged) |
+| `autoresponder` | rules: exact, contains, starts with, a whole word (`*` for anything) or an RE2 regular expression (case-insensitive, no lookarounds or backreferences); a text (with placeholders) or a reaction; channels, roles, a cooldown, delete the trigger | Guild Messages, Message Content (privileged) |
 | `afk` | `/afk [reason]`: who mentions you is told since when; your next message ends it; an optional welcome back and `[AFK]` nickname | Guild Messages |
 | `highlights` | `/highlight add remove list`: a DM when a word is said in a channel you can see (up to 10 words, a cooldown) | Guild Messages, Message Content (privileged) |
 | `games` | `/coinflip /dice /rps /blackjack /slots`, for fun or for coins: min and max bet, a house edge on winnings, cooldowns, crypto randomness; rps against a member with buttons, blackjack with Hit/Stand | — |
@@ -196,14 +196,15 @@ Built-in modules, each switched on per server with its own settings:
 | `housing` | `/house view place remove unlock`: rooms bought with coins, furnished with `furniture` items from the inventory | — |
 | `achievements` | goals on messages, voice minutes, level, coins, daily streak or pet level; unlocked once with coins, a role or an item, announced in a channel or by DM; `/achievements` | Guild Messages, Voice States |
 | `counting` | a counting channel: the next number, never twice in a row, ✅/❌, a wrong number resets (or warns); `/counting stats` with the record | Guild Messages, Message Content (privileged) |
-| `text-filters` | Capitals, emoji spam, repeated text, zalgo, line spam, scam links, blocked sites; strikes → timeout; log and drama channel | Message Content (privileged) |
-| `channel-rules` | Media-only channels, auto-delete after N seconds, honeypot channel | Message Content only with media-only channels |
+| `text-filters` | Capitals, emoji spam, repeated text, zalgo, line spam, scam links, blocked sites; strikes → timeout; log and drama channel. Each filter can set its own exempt roles and channels, only-in channels, action (delete, delete and warn, delete and time out, strike only) and strike count | Message Content (privileged) |
+| `channel-rules` | Media-only channels, auto-delete after N seconds (all messages, or those with links, invites, files, images, text only, some words or an RE2 pattern; from bots or humans), honeypot channel | Message Content only with media-only channels |
 | `nicknames` | Dehoist and sanitize names on join/change; `/dehoist` sweep | Server Members (privileged) |
 | `info` | /whois, /serverinfo, /avatar, /roleinfo, /channelinfo, "User info" menu | none (Server Members only with `trackBoosts`) |
 | `snipe` | /snipe, /editsnipe (opt-in, keeps text `keepMinutes`) | Message Content |
 | `reports` | /report, "Report message" menu, staff buttons | none |
-| `channel-tools` | /clone, /stealemoji (staff) | none |
-| `events` | `/event create` (a form) posts a sign-up card: ✅ Going, ❔ Maybe, ❌ Not going, a capacity with a waitlist, an attendee role, reminders, repeating events; `/event list`, `edit`, `cancel`, `ics` | — |
+| `channel-tools` | /clone, /stealemoji (staff); /timer and /timer-cancel (everyone, at most 10 timers per server) | none |
+| `command-permissions` | per command (a module's or a blueprint's): roles and channels allowed or denied, an optional refusal message. It only restricts: a module's own checks still apply, and Administrators and the server owner are never blocked. Buttons and menus are not covered | none |
+| `events` | `/event create` (a form) posts a sign-up card: ✅ Going, ❔ Maybe, ❌ Not going, a capacity with a waitlist, an attendee role, reminders, repeating events; `/event list`, `edit`, `cancel`, `ics`; `/events-feed`, a calendar feed to subscribe to | — |
 | `fishing` | /fish cast, bag, sell, rod: catches from junk to legendary, better rods for coins | — |
 | `quests` | /quests show, claim: 3 daily quests per member (messages, voice, fish, reputation) for coins and XP | Guild Messages, Voice States |
 | `mail` | /mail send, inbox, claim, return: item mail that expires back to the sender | — |
@@ -287,7 +288,7 @@ Achievements are checked when a member writes or leaves voice, and on `/achievem
 
 The card updates live. When Going is full, a ✅ joins the waitlist. Whoever leaves frees the place for the first one waiting, who gets a DM. Reminders go by DM `remindMinutesBefore` the start, or as one message in the channel. When a repeating event ends, a new card is posted for the next one, with the answers cleared.
 
-Staff can `/event edit` and `/event cancel`: members with Manage Events, `creatorRoleIds` or the event's creator. Anyone can get `/event ics`, a calendar file for Google Calendar or Outlook. At most 25 events per server.
+Staff can `/event edit` and `/event cancel`: members with Manage Events, `creatorRoleIds` or the event's creator. Anyone can get `/event ics`, a calendar file for Google Calendar or Outlook. `/events-feed` (Manage Server) shows a calendar feed address that stays up to date: in Google Calendar use Other calendars → + → From URL. `regenerate:True` replaces its key and the old address stops working. At most 25 events per server.
 
 Note: a role mention is shown but does not ping, because bot messages ping users only (allowed_mentions). Channel reminders ping the Going members instead.
 
@@ -354,7 +355,8 @@ Any step can carry an `if` (`eq`, `neq`, `contains`, `starts_with`, `ends_with`,
 `lte`, `empty`, `not_empty`, `in`, `not_in`). Triggers: `member_join`, `member_leave`, `message`,
 `reaction_add`, `reaction_remove`, `voice_join`, `voice_leave`, `item_used`, `role_add`,
 `role_remove`, `kon_event` and `schedule` (every N minutes, or at a time of day on some weekdays, in
-a time zone). `role_add` and `role_remove` fire when anyone (a moderator, another bot, this one)
+a time zone). A `message` trigger may match `match.regex`, an RE2 regular expression (linear time,
+case-insensitive, at most 200 characters, no lookarounds or backreferences). `role_add` and `role_remove` fire when anyone (a moderator, another bot, this one)
 gives or takes a role, optionally only `match.roleId`; they run as the member whose role changed,
 with `{{role}}` (the role's id) and `{{by}}` (who changed it), read from the audit log: the bot
 needs View Audit Log, and a member runs them at most 10 times a minute, so two rules that give each
@@ -506,6 +508,7 @@ Modules, templates, a server's modules, commands and panels are bounded and come
 | `POST /api/dc/member/guilds/:guildId/buy` | a member session, in that server; JSON only |
 | `GET /api/dc/contract` | anyone (the wire format, no data) |
 | `POST /api/dc/interactions` | Discord only: the Ed25519 signature is checked |
+| `GET /api/dc/guilds/:guildId/events.ics` | anyone with the server's feed key (`?key=`), while the events module is on |
 | `GET /api/dc/gateway/config` | the gateway worker's key, or an admin |
 | `POST /api/dc/gateway/events` | the gateway worker's key, or an admin |
 
@@ -540,7 +543,7 @@ which invite.
 
 `dc.policy.ts` decides. The team (admin, editor) reads and changes servers, modules, blueprints and
 panels; an agent needs `dc:*`, `kon:dc:*` or the operation's fine scope. Nothing is public except
-the two schemas. Discord is authenticated by its signature, and the gateway worker by an agent key
+the two schemas and a server's calendar feed (only with its 256-bit key). Discord is authenticated by its signature, and the gateway worker by an agent key
 that holds only the two gateway scopes: it cannot read or change the configuration. Row security on
 all five tables admits the team only; interactions and the worker write as the system after the
 route has authorized them.
@@ -590,6 +593,8 @@ registerDcExtension({
   ai: (req) => null, // a runner (a server's own key, credits), a refusal sentence, or null = core agents
   afterAi: (usage) => {}, // metering: purpose, server, member, characters in and out, ms
   botFor: (guildId) => null, // a branded bot's token and application for that server
+  brandedBots: () => [], // every branded bot ({ guildId, applicationId, token }) for the API's own gateway worker
+  cardImagesAllowed: (guildId) => false, // whether a server may use its own pictures on rank and welcome cards
   publicKeys: () => [], // more keys interactions may be signed with
   onEvent: (event) => undefined, // "drop" stops a gateway event before the modules
   onStaffAction: (action) => {}, // every write the team makes through the API

@@ -3,7 +3,7 @@
  * ============================================================================
  *
  *   reaction-roles  react to a message to get a role, take the reaction away to lose it; per binding
- *                   a mode (verify, drop, reversed, unique, limit, temporary), as Carl-bot has
+ *                   a mode (verify, drop, reversed, unique, limit, temporary, binding), as Carl-bot has
  *   auto-purge      a channel cleared on a schedule (pins kept; Discord deletes in bulk only
  *                   messages younger than 14 days)
  *   birthdays       /birthday set | remove | upcoming; on the day, a greeting in a channel and a
@@ -28,8 +28,12 @@ const ME = (text: string): Reply => ({ content: clip(text), ephemeral: true });
  *   unique     react gives it and takes the roles of the message's other bindings
  *   limit      react gives it only while the member holds fewer than N roles of that message
  *   temporary  react gives it for N minutes (a schedule, so a restart forgets nothing)
+ *   binding    the member's first reaction among the message's binding rules gives its role, and
+ *              that choice is final: unreact takes nothing, and a reaction on another binding rule
+ *              of the message is taken off and gives nothing (the choice is kept in kv, so a
+ *              restart keeps it)
  */
-export const REACTION_ROLE_MODES = ["normal", "verify", "drop", "reversed", "unique", "limit", "temporary"] as const;
+export const REACTION_ROLE_MODES = ["normal", "verify", "drop", "reversed", "unique", "limit", "temporary", "binding"] as const;
 export type ReactionRoleMode = (typeof REACTION_ROLE_MODES)[number];
 
 const ReactionRule = z
@@ -43,7 +47,7 @@ const ReactionRule = z
       .meta({
         title: "Mode",
         description:
-          "normal: react gives, unreact takes · verify: never taken back · drop: react takes · reversed: react takes, unreact gives · unique: one role of this message · limit: at most N of this message · temporary: taken after N minutes",
+          "normal: react gives, unreact takes · verify: never taken back · drop: react takes · reversed: react takes, unreact gives · unique: one role of this message · limit: at most N of this message · temporary: taken after N minutes · binding: the first choice on this message is final",
       }),
     limit: z.number().int().min(1).max(25).default(1).meta({ title: "Limit: roles of this message at most", description: "For the limit mode" }),
     minutes: z.number().int().min(1).max(43_200).default(60).meta({ title: "Temporary: minutes", description: "For the temporary mode (up to 30 days)" }),
@@ -57,11 +61,13 @@ export function reactionMode(rule: Pick<ReactionRule, "mode">, keepOnRemove: boo
 }
 
 const tempKey = (userId: string, roleId: string) => `rr-${userId}-${roleId}`;
+/** The emoji a member chose among a message's binding rules (never cleared: the choice is final). */
+const bindKey = (messageId: string, userId: string) => `bind:${messageId}:${userId}`;
 
 export const reactionRolesModule = defineDcModule({
   id: "reaction-roles",
   name: "Reaction roles",
-  description: "React to a message to get a role; remove the reaction to lose it. Modes per binding: verify, drop, reversed, unique, limit, temporary.",
+  description: "React to a message to get a role; remove the reaction to lose it. Modes per binding: verify, drop, reversed, unique, limit, temporary, binding.",
   config: z
     .object({
       rules: z.array(ReactionRule).min(1).max(100).meta({ title: "Rules" }),
@@ -131,6 +137,25 @@ export const reactionRolesModule = defineDcModule({
         }
         if (await give(rule.roleId)) await rt.schedule.at(new Date(rt.now().getTime() + rule.minutes * 60_000), { userId, roleId: rule.roleId }, tempKey(userId, rule.roleId));
         return;
+      case "binding": {
+        // Unreacting never undoes the choice (keepOnRemove does not matter: the role stays).
+        if (!added) return;
+        const key = bindKey(rule.messageId, userId);
+        const chosen = await rt.kv.get(key);
+        if (typeof chosen === "string" && chosen) {
+          // The chosen emoji again changes nothing; another binding rule of the message comes off.
+          if (chosen !== rule.emoji) await unreact(rule.emoji);
+          return;
+        }
+        // Claimed in one compare-and-set: two reactions at once cannot both be the first choice.
+        const won = rt.kv.swap ? await rt.kv.swap(key, chosen, rule.emoji) : (await rt.kv.set(key, rule.emoji), true);
+        if (!won) {
+          if ((await rt.kv.get(key)) !== rule.emoji) await unreact(rule.emoji);
+          return;
+        }
+        await give(rule.roleId);
+        return;
+      }
       default:
         await (added ? give(rule.roleId) : take(rule.roleId));
     }

@@ -661,3 +661,77 @@ describe("kon-dc channel tools: /clone and /stealemoji", () => {
     );
   });
 });
+
+describe("kon-dc channel tools: /timer and /timer-cancel", () => {
+  const numberOf = (text: string) => Number((/Timer #(\d+) started/.exec(text) ?? [])[1]);
+  const timesUp = () => calls.filter((c) => c.fn === "sendMessage" && String(c.args[1]).startsWith("⏰ Time's up"));
+  const fire = async (ms: number) => {
+    clockOffsetMs += ms;
+    calls.length = 0;
+    await engine.tick();
+    await engine.idle();
+  };
+
+  it("posts a countdown with a relative timestamp and says time's up when it ends", async () => {
+    await enable("channel-tools", {});
+    expect((await run(command("timer", { duration: "5s" }))).text).toBe("A timer runs from 10 seconds to 7 days.");
+    expect((await run(command("timer", { duration: "8d" }))).text).toBe("A timer runs from 10 seconds to 7 days.");
+    expect((await run(command("timer", { duration: "soon" }))).text).toBe("Write the duration like 30m, 2h, 7d or 1d12h.");
+
+    const started = await run(command("timer", { duration: "2m", label: "Tea" }));
+    expect(started.ephemeral).toBe(true);
+    const n = numberOf(started.text);
+    expect(n).toBeGreaterThan(0);
+    const posted = calls.find((c) => c.fn === "sendMessage")!;
+    expect(posted.args[0]).toBe(CHANNEL);
+    const endsAt = Math.floor((Date.now() + clockOffsetMs + 120_000) / 1000);
+    expect(String(posted.args[1])).toMatch(new RegExp(`^⏳ Timer #${n} · \\*\\*Tea\\*\\* · ends <t:(\\d+):R>`));
+    expect(Math.abs(Number(/<t:(\d+):R>/.exec(String(posted.args[1]))![1]) - endsAt)).toBeLessThanOrEqual(2);
+    const messageId = String(messageSeq);
+
+    // A member waits between two timers (60 s by default).
+    expect((await run(command("timer", { duration: "1m" }))).text).toMatch(/^Wait (1 min|\d+ s) before starting another timer\.$/);
+
+    await fire(60_000);
+    expect(timesUp()).toEqual([]);
+    await fire(61_000);
+    expect(timesUp().map((c) => [c.args[0], c.args[1]])).toEqual([[CHANNEL, `⏰ Time's up: **Tea** · <@${MEMBER}>`]]);
+    const edit = calls.find((c) => c.fn === "editMessage")!;
+    expect(edit.args.slice(0, 2)).toEqual([CHANNEL, messageId]);
+    expect((edit.args[2] as { content: string }).content).toMatch(new RegExp(`^⌛ Timer #${n} · \\*\\*Tea\\*\\* · ended <t:\\d+:R>$`));
+    // It ends once.
+    await fire(60_000);
+    expect(timesUp()).toEqual([]);
+  });
+
+  it(`holds at most 10 running timers per server; the author or Manage Messages cancels one`, async () => {
+    await enable("channel-tools", { timerCooldownSeconds: 0 });
+    const ids: number[] = [];
+    for (let i = 0; i < 10; i++) ids.push(numberOf((await run(command("timer", { duration: "1h", label: `t${i}` }))).text));
+    expect(ids.every((n) => n > 0)).toBe(true);
+    expect((await run(command("timer", { duration: "1h" }, { id: OTHER }))).text).toBe(
+      "This server already has 10 timers running. Wait for one to end, or cancel one with /timer-cancel."
+    );
+
+    expect((await run(command("timer-cancel", { id: ids[3] }, { id: OTHER }))).text).toBe("Only who started it and the staff (Manage Messages) can cancel a timer.");
+    expect((await run(command("timer-cancel", { id: ids[3] }, { id: MOD, permissions: P.messages }))).text).toBe(`Timer #${ids[3]} cancelled.`);
+    expect((calls.find((c) => c.fn === "editMessage")!.args[2] as { content: string }).content).toBe(`🛑 Timer #${ids[3]} · **t3** · cancelled`);
+    expect((await run(command("timer-cancel", { id: ids[3] }))).text).toBe("No running timer with that number.");
+    expect((await run(command("timer-cancel", { id: ids[4] }))).text).toBe(`Timer #${ids[4]} cancelled.`);
+
+    // Two places are free again: a third timer is refused.
+    expect(numberOf((await run(command("timer", { duration: "1h" }, { id: OTHER }))).text)).toBeGreaterThan(0);
+    expect(numberOf((await run(command("timer", { duration: "30m" }, { id: OTHER }))).text)).toBeGreaterThan(0);
+    expect((await run(command("timer", { duration: "1h" }, { id: OTHER }))).text).toContain("already has 10 timers running");
+
+    // The staff-only setting gates it.
+    await enable("channel-tools", { timerStaffOnly: true, timerCooldownSeconds: 0 });
+    expect((await run(command("timer", { duration: "1h" }))).text).toBe("Only the staff (Manage Messages) can start timers here.");
+
+    // When they end, the cancelled ones say nothing.
+    await fire(61 * 60_000);
+    expect(timesUp()).toHaveLength(10);
+    expect(timesUp().some((c) => String(c.args[1]).includes("**t3**") || String(c.args[1]).includes("**t4**"))).toBe(false);
+    await enable("channel-tools", {});
+  });
+});

@@ -22,6 +22,8 @@
 
 import { z } from "@kitsuden/engine/zod";
 
+import { SafePattern } from "./dc.regex";
+
 /** Version of the blueprint format. Bumped only for a change old blueprints cannot be read with. */
 export const BLUEPRINT_FORMAT = 1;
 
@@ -955,14 +957,17 @@ export const BlueprintTrigger = z
     /** For `kon_event`: the event of another kon (`broadcast:match:updated`). */
     event: KonEventName.optional(),
     /**
-     * Plain text matching only (no regular expressions: a blueprint is data anyone may import, and a
-     * crafted pattern would hang the API). `contains`/`startsWith` need the privileged Message
-     * Content intent.
+     * `contains`/`startsWith` are plain text, case-insensitive. `regex` is an RE2 pattern (dc.regex.ts,
+     * case-insensitive, at most 200 characters): allowed although a blueprint is data anyone may
+     * import, because RE2 matches in linear time (no lookarounds, no backreferences) and a pattern
+     * that does not compile is refused when the blueprint is validated. All three need the
+     * privileged Message Content intent.
      */
     match: z
       .object({
         contains: z.string().min(1).max(100).optional(),
         startsWith: z.string().min(1).max(100).optional(),
+        regex: SafePattern.optional().describe("message: an RE2 regular expression found anywhere in the text, case-insensitive"),
         channelId: Snowflake.optional(),
         emoji: z.string().min(1).max(64).optional(),
         item: z.string().regex(/^[a-z0-9_-]{1,64}$/).optional().describe("item_used: only this item"),
@@ -980,8 +985,8 @@ export const BlueprintTrigger = z
   .refine((t) => !t.match?.emoji || t.on === "reaction_add" || t.on === "reaction_remove", { message: "`emoji` only applies to reaction_add and reaction_remove" })
   .refine((t) => !t.match?.item || t.on === "item_used", { message: "`item` only applies to item_used" })
   .refine((t) => !t.match?.roleId || t.on === "role_add" || t.on === "role_remove", { message: "`roleId` only applies to role_add and role_remove" })
-  .refine((t) => !(t.match?.contains || t.match?.startsWith) || t.on === "message", {
-    message: "`contains` and `startsWith` only apply to message",
+  .refine((t) => !(t.match?.contains || t.match?.startsWith || t.match?.regex) || t.on === "message", {
+    message: "`contains`, `startsWith` and `regex` only apply to message",
   })
   .refine((t) => (t.on === "kon_event") === !!t.event, { message: "`event` is required with kon_event, and only there" })
   .refine((t) => !t.event?.startsWith(BLUEPRINT_EVENT_PREFIX), {

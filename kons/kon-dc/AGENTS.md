@@ -47,13 +47,18 @@ holds no WebSocket.
 - `dc.catalog.ts` — the step catalog for editors (`GET /blueprints/steps`) and the guide a model
   gets for "describe your bot" (`POST /blueprints/generate`).
 - `dc.cards.ts` — image cards: SVG templates (rank, wallet, leaderboard, profile, stat, captcha) →
-  PNG with `sharp` loaded at run time; avatars only from allowed hosts.
+  PNG with `sharp` loaded at run time; avatars only from allowed hosts; plus the shared card style
+  of the rank and welcome cards (a gallery of 12 SVG backgrounds, colours, panel opacity, avatar
+  shape, a picture). Pictures: Discord CDN attachments only, 1 MB, checked by their bytes,
+  re-encoded by sharp, stored with `ctx.storage` under `private/kon-dc/cards/`, drawn only while the
+  extension hook `cardImagesAllowed` says yes (kon-dc-ee: Plus and Pro).
 - `dc.i18n.ts`, `dc.i18n.texts.ts` — the bot's own texts in the member's language: modules write
   `rt.t("English {var}", { var })`, the English is the key, the dictionary has Spanish and Portuguese.
 - `dc.member.ts`, `member/` — the member page (HTML + script served by this kon), its Discord login
   (OAuth2 `identify`, signed state and session cookies) and its data.
-- `dc.extensions.ts` — the public extension API (AI per server and metering, branded bots, event
-  verdicts, staff actions, templates, plans). kon-dc never imports an extension; the registry lives
+- `dc.extensions.ts` — the public extension API (AI per server and metering, branded bots and
+  their tokens for the in-process gateway (`brandedBots`), event verdicts, staff actions, templates,
+  plans). kon-dc never imports an extension; the registry lives
   on `globalThis` so an extension that loads its own copy of kon-dc still reaches the running one.
 - `dc.manage.ts` — the admin's overview, economy, member file, activity and schedules routes, and
   the levels import from another bot's rows (`POST /guilds/:guildId/import/levels`).
@@ -75,13 +80,20 @@ holds no WebSocket.
   (fishing, daily quests, mail), `dc.webhooks.ts` (characters, sticky, AI characters),
   `dc.counters.ts` (statistics channels), `dc.search.ts` (`/search`, `/youtube`), `dc.extras.ts`
   (reaction roles, auto purge, birthdays), `dc.starboard.ts`, `dc.tags.ts` (tags, the embed builder),
-  `dc.utilities.ts` (autoresponder, AFK, highlights, and `matchesTrigger`: trigger matching with
-  `indexOf`, never a regular expression from what someone typed), `dc.games.ts` (coinflip, dice, rps,
+  `dc.utilities.ts` (autoresponder, AFK, highlights, and `matchesTrigger`: plain triggers with
+  `indexOf`, the `regex` kind through `dc.regex.ts`), `dc.games.ts` (coinflip, dice, rps,
   blackjack, slots), `dc.pets.ts`, `dc.housing.ts`, `dc.achievements.ts`, `dc.counting.ts`.
   `dc.routes.ts` imports them so they register.
 - `dc.fun.ts` — what the fun modules share: a cooldown or short lock claimed in one `kv.incr`,
   JSON state, bars, names members choose.
-- `dc.rest.ts` — Discord REST over `fetch`, Ed25519 verification, settings from the environment.
+- `dc.rest.ts` — Discord REST over `fetch` (incident actions included: `setIncidentActions`),
+  Ed25519 verification, settings from the environment.
+- `dc.permissions.ts` — the `command-permissions` module: per-command role and channel rules that the
+  engine asks before a command runs (`permissionRefusal` in `dc.engine.ts`). Only restricts;
+  Administrators and the owner are never refused; buttons, selects and modals are not covered.
+- `dc.regex.ts` — RE2 (re2js, linear time) for patterns a server writes: autoresponder `regex`,
+  blueprint `match.regex`, auto-delete `pattern`. 200 chars, ignore-case, input clipped to 4000,
+  program at most 200 instructions, LRU of 128; a bad pattern is a validation error.
 - `dc.routes.ts` — the operations (REST route, OpenAPI entry and MCP tool each).
 - `dc.policy.ts` — the team policy.
 - `dc.schema.ts` — the Drizzle tables.
@@ -91,7 +103,9 @@ holds no WebSocket.
   starters, preview model). A part tallao lacks goes into tallao first. `admin-src/tallao/` is a
   synced copy: never edit it; change tallao and run `TALLAO_DIR=<tallao> pnpm sync:tallao kon-dc`.
 - `dc.gateway.ts` — the gateway as a core kon worker: `runGateway` (shards, heartbeats, resume,
-  re-identify, the identify gate) and `Forwarder` (bounded buffer → `engine.ingest`). It reads no
+  re-identify, the identify gate), `Forwarder` (bounded buffer → `engine.ingest`) and
+  `BrandedSessions` (one shard-of-one session per branded bot from the extensions' `brandedBots`, the
+  design of the Go worker's `branded.go`). It reads no
   environment and no database; `index.ts` declares the worker only with `DISCORD_GATEWAY=worker` and
   hands it the context's engine (`dcEngineOf`).
 - `gateway/` — the Go worker (`main.go`, `shard.go`, `forwarder.go`), its Dockerfile and the
@@ -100,8 +114,8 @@ holds no WebSocket.
 
 ## Rules that must hold
 
-- Blueprints are data. Never add a step that evaluates code, a regular expression from the
-  definition, or a request to a URL taken from it. Other kons are reached ONLY through
+- Blueprints are data. Never add a step that evaluates code, or a request to a URL taken from
+  the definition. A pattern from a definition runs only through `dc.regex.ts` (RE2). Other kons are reached ONLY through
   `kon_call`/`KonSource` paths under this API (`KonPath`), with the bot's own key.
 - A blueprint may not call `/dc/interactions` or `/dc/gateway/*`, nor listen to `dc:blueprint:*`
   events; `emit_event` only emits under `dc:blueprint:`. The per-module kon-event burst limit stays.
@@ -143,9 +157,12 @@ holds no WebSocket.
 - Rewards that can race (a quiz win, a trade, a stock) use one SQL write to claim
   (`kv_increment`, `take`, `reserve`): never read-then-write.
 - Events this kon emits carry ids and names, never message text.
-- Triggers, highlight words and tag names a server or a member writes are matched with plain string
-  search: never build a regular expression from them (CodeQL blocks it, and it can backtrack).
+- Patterns from a definition or from settings run only through `dc.regex.ts` (RE2, linear time):
+  never JavaScript's `RegExp` (CodeQL blocks it, and it can backtrack). Plain triggers, highlight
+  words and tag names stay plain string search.
 - A starboard post is claimed with `lists.join` before it is sent: a message is never posted twice.
+- The events feed key is 256 random bits, compared in constant time; the feed route only reads and
+  answers 404 for anything but the right key.
 
 ## Changing it
 

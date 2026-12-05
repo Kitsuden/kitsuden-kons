@@ -15,11 +15,16 @@
  *   afterAi         told after every AI answer, for metering. Never blocks the answer.
  *   botFor          Discord credentials for a server (a branded bot) instead of the installation's.
  *   publicKeys      more application public keys interactions may be signed with (branded bots).
+ *   brandedBots     every branded bot with its token, for the API's own gateway worker
+ *                   (DISCORD_GATEWAY=worker), which opens one session per bot. The Go worker reads
+ *                   the same list over HTTP (kon-dc-ee's GET /gateway/bots).
  *   onEvent         sees each gateway event before the modules; "drop" stops it there (a quarantined
  *                   member, a raid). A hook that throws lets the event through: the modules still run.
  *   onStaffAction   told about every change the team makes through the API (an audit log).
  *   templates       more ready-made blueprints (a marketplace's packages).
  *   isPremium       whether a server is premium, from a billing system; null = the kon's own table.
+ *   cardImagesAllowed  whether a server may put its own pictures on the welcome and rank cards (a
+ *                   paid feature). Without the hook, or when it throws, no server may.
  *
  * Keep hooks fast: `onEvent` and `ai` run on the bot's hottest paths.
  */
@@ -57,6 +62,14 @@ export interface AiUsage extends AiRequest {
 
 export type BotCredentials = Partial<Pick<DiscordSettings, "botToken" | "applicationId" | "publicKey">>;
 
+/** A server's own (branded) bot, as the gateway worker needs it to open that bot's session. */
+export interface BrandedBot {
+  guildId: string;
+  applicationId: string;
+  /** The bot's token: never logged, never put in a state report. */
+  token: string;
+}
+
 export interface StaffAction {
   /** `module.switched`, `plan.set`, `balance.set`, `schedule.cancelled`, `blueprint.created`… */
   kind: string;
@@ -93,10 +106,12 @@ export interface DcExtension {
   afterAi?(usage: AiUsage): void | Promise<void>;
   botFor?(guildId: string): BotCredentials | null;
   publicKeys?(): string[];
+  brandedBots?(): BrandedBot[] | Promise<BrandedBot[]>;
   onEvent?(event: DcEvent, tools: { rest: DiscordRest }): void | "drop" | Promise<void | "drop">;
   onStaffAction?(action: StaffAction): void | Promise<void>;
   templates?(): BlueprintTemplate[];
   isPremium?(guildId: string): boolean | null | Promise<boolean | null>;
+  cardImagesAllowed?(guildId: string): boolean | Promise<boolean>;
 }
 
 /**
@@ -208,6 +223,22 @@ export function brandedApplicationOf(guildId: string): string | null {
   return null;
 }
 
+/**
+ * The branded bots whose gateway sessions the API's own worker keeps: every extension's list, the
+ * first entry per server winning. null when no extension has the hook (no kon-dc-ee): the worker then
+ * opens none, exactly as before.
+ */
+export async function brandedBotsOf(): Promise<BrandedBot[] | null> {
+  let any = false;
+  const out = new Map<string, BrandedBot>();
+  for (const ext of registry.map.values()) {
+    if (!ext.brandedBots) continue;
+    any = true;
+    for (const bot of (await ext.brandedBots()) ?? []) if (bot?.guildId && !out.has(bot.guildId)) out.set(bot.guildId, bot);
+  }
+  return any ? [...out.values()] : null;
+}
+
 /** Every public key an interaction may be signed with: the installation's, then the extensions'. */
 export function publicKeysOf(base: string | null | undefined): string[] {
   const keys = base ? [base] : [];
@@ -268,4 +299,20 @@ export async function premiumFromExtensions(guildId: string): Promise<boolean | 
     if (answer !== null && answer !== undefined) return answer;
   }
   return null;
+}
+
+/**
+ * Whether a server may put its own pictures on its cards: true when an extension says so. Without
+ * one (no kon-dc-ee) no server may; a hook that throws says no.
+ */
+export async function cardImagesAllowedOf(guildId: string): Promise<boolean> {
+  for (const ext of registry.map.values()) {
+    if (!ext.cardImagesAllowed) continue;
+    try {
+      if ((await ext.cardImagesAllowed(guildId)) === true) return true;
+    } catch {
+      /* a failing plan check never grants a paid feature */
+    }
+  }
+  return false;
 }

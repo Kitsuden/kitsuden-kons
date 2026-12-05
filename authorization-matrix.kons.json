@@ -1068,6 +1068,7 @@
   "POST /api/dc/member/logout": "public",
   "GET /api/dc/member/guilds/:guildId": "public",
   "POST /api/dc/member/guilds/:guildId/buy": "public",
+  "GET /api/dc/guilds/:guildId/events.ics": "public",
   "PUT /api/dc/items": "staff",
   "DELETE /api/dc/items/:id": "staff",
   "GET /api/dc/templates": "staff",

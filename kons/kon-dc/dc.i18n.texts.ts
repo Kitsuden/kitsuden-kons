@@ -11,6 +11,7 @@ import { TEXTS_COMMUNITY } from "./dc.i18n.community";
 import { TEXTS_REWARDS } from "./dc.i18n.rewards";
 import { TEXTS_EVENTS } from "./dc.i18n.events";
 import { TEXTS_QUESTS } from "./dc.i18n.quests";
+import { TEXTS_PERMISSIONS } from "./dc.i18n.permissions";
 
 const BASE: ReadonlyArray<readonly [string, string, string]> = [
   // ── The engine ──
@@ -684,4 +685,5 @@ export const TEXTS: ReadonlyArray<readonly [string, string, string]> = [
   ...TEXTS_REWARDS,
   ...TEXTS_EVENTS,
   ...TEXTS_QUESTS,
+  ...TEXTS_PERMISSIONS,
 ];

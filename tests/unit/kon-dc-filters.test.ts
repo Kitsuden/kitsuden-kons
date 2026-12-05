@@ -17,7 +17,25 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 import { createTestKonContext } from "../../.kitsuden/apps/api/src/lib/test-kon-context";
 import { rlsHost } from "../../.kitsuden/tests/unit/helpers/rls-host";
 import type { DcEngine } from "../../kons/kon-dc/dc.engine";
-import { capsShare, cleanName, countEmoji, domainOf, fixedName, judgeHost, linkHosts, skeleton, textHash, zalgoShare } from "../../kons/kon-dc/dc.filters";
+import {
+  autoDeleteTakes,
+  capsShare,
+  channelRulesModule,
+  cleanName,
+  countEmoji,
+  domainOf,
+  filterApplies,
+  fixedName,
+  hasInvite,
+  hitPlan,
+  judgeHost,
+  linkHosts,
+  skeleton,
+  textFiltersModule,
+  textHash,
+  textHit,
+  zalgoShare,
+} from "../../kons/kon-dc/dc.filters";
 import { registerDcPolicy } from "../../kons/kon-dc/dc.policy";
 import type { DiscordRest, DiscordSettings, MemberRow } from "../../kons/kon-dc/dc.rest";
 import { createDcRouter } from "../../kons/kon-dc/dc.routes";
@@ -34,6 +52,13 @@ const DRAMA = "222222222222222224";
 const MEDIA = "222222222222222225";
 const AUTO = "222222222222222226";
 const HONEY = "222222222222222227";
+const CAPS_ONLY = "222222222222222228";
+const AD_LINKS = "222222222222222231";
+const AD_INVITES = "222222222222222232";
+const AD_IMAGES = "222222222222222233";
+const AD_TEXT = "222222222222222234";
+const AD_WORDS = "222222222222222235";
+const AD_PATTERN = "222222222222222236";
 const MEMBER = "444444444444444444";
 const MOD = "777777777777777777";
 const OWNER = "555555555555555555";
@@ -420,6 +445,132 @@ describe("kon-dc filters: text-filters", () => {
   });
 });
 
+// ── Text filters: each filter's own conditions ─────────────────────────────────────────────────
+
+describe("kon-dc filters: text-filters per filter", () => {
+  type Config = Parameters<typeof textHit>[1];
+  const ZALGO = "h̸̡̪̯ͨ͊̽̅̾e̬̩̾͛ͪ̈́̀́l̶̢͔l̡̛o̷";
+
+  it("the new text is translated, with its placeholders, and no key is defined twice", async () => {
+    const { TEXTS } = await import("../../kons/kon-dc/dc.i18n.texts");
+    const holes = (t: string) => [...t.matchAll(/\{([a-zA-Z0-9_]+)\}/g)].map((m) => m[1]).sort().join(",");
+    const row = TEXTS.find(([en]) => en === "strike {n} of {max}")!;
+    expect(row).toBeTruthy();
+    expect(holes(row[1])).toBe("max,n");
+    expect(holes(row[2])).toBe("max,n");
+    expect(new Set(TEXTS.map(([en]) => en)).size).toBe(TEXTS.length);
+  });
+
+  it("an old config still parses, and each filter then does what the global settings say", () => {
+    const old = textFiltersModule.config.parse({ exemptRoleIds: [ROLE_EXEMPT], exemptChannelIds: [LOG], caps: true, dmMember: true, strikes: 3 }) as Config;
+    expect(old.filterRules).toEqual({});
+    expect(hitPlan(old, "caps", MEMBER)).toEqual({ remove: true, dm: true, timeoutNow: 0, strikes: 3, strikeKey: `strike:${MEMBER}`, strikeOnly: false });
+    expect(filterApplies(old, "caps", CHANNEL, [ROLE_LOW])).toBe(true);
+    expect(filterApplies(old, "caps", LOG, [ROLE_LOW])).toBe(false);
+    expect(filterApplies(old, "caps", CHANNEL, [ROLE_EXEMPT])).toBe(false);
+    expect(textHit("WHY IS EVERYONE SHOUTING HERE", old)).toBe("caps");
+  });
+
+  it("an override replaces only what it sets", () => {
+    const config = textFiltersModule.config.parse({
+      exemptRoleIds: [ROLE_EXEMPT],
+      caps: true,
+      emoji: true,
+      emojiMax: 1,
+      phishing: true,
+      blockedDomains: ["dlscord.com"],
+      strikes: 3,
+      filterRules: { caps: { onlyChannelIds: [CAPS_ONLY], exemptRoleIds: [] }, phishing: { action: "strike", strikes: 5 } },
+    }) as Config;
+    expect(filterApplies(config, "caps", CHANNEL, [])).toBe(false);
+    expect(filterApplies(config, "caps", CAPS_ONLY, [ROLE_EXEMPT])).toBe(true);
+    expect(filterApplies(config, "phishing", CHANNEL, [ROLE_EXEMPT])).toBe(false);
+    // Caps does not run here, so the next filter in line is judged.
+    const shout = "WHY IS EVERYONE SHOUTING 😀😀";
+    expect(textHit(shout, config, (id) => filterApplies(config, id, CAPS_ONLY, []))).toBe("caps");
+    expect(textHit(shout, config, (id) => filterApplies(config, id, CHANNEL, []))).toBe("emoji");
+    // A blocked site where the blocked-sites filter does not run is still judged by the scam filter.
+    expect(textHit("https://dlscord.com/x", config)).toBe("blocked-link");
+    expect(textHit("https://dlscord.com/x", config, (id) => id !== "blocked-link")).toBe("phishing");
+    expect(textHit("https://dlscord.com/x", config, (id) => id !== "blocked-link" && id !== "phishing")).toBeNull();
+    expect(hitPlan(config, "phishing", MEMBER)).toMatchObject({ remove: false, dm: false, strikes: 5, strikeKey: `strike:phishing:${MEMBER}`, strikeOnly: true });
+    expect(textFiltersModule.config.safeParse({ filterRules: { caps: { action: "ban" } } }).success).toBe(false);
+    expect(textFiltersModule.config.safeParse({ filterRules: { words: {} } }).success).toBe(false);
+  });
+
+  describe("in a server", () => {
+    beforeAll(async () => {
+      clockOffsetMs += 3600_000;
+      await enable("text-filters", {
+        logChannelId: LOG,
+        exemptRoleIds: [ROLE_EXEMPT],
+        caps: true,
+        emoji: true,
+        emojiMax: 3,
+        newlines: true,
+        maxLines: 3,
+        strikes: 0,
+        filterRules: {
+          caps: { onlyChannelIds: [CAPS_ONLY] },
+          emoji: { exemptRoleIds: [ROLE_LOW] },
+          newlines: { action: "strike", strikes: 2 },
+          zalgo: { action: "delete_timeout", timeoutMinutes: 5 },
+          phishing: { action: "delete_warn" },
+        },
+      });
+    });
+
+    const hitOf = async (channelId: string, text: string, roles?: string[]) => {
+      calls.length = 0;
+      emitted.length = 0;
+      await message(channelId, text, roles ? { roles } : {});
+      return (emitted.find((e) => e.name === "dc:text-filters:hit")?.data as { filter?: string } | undefined)?.filter ?? null;
+    };
+
+    it("only in some channels; own exempt roles instead of the global ones", async () => {
+      expect(await hitOf(CHANNEL, "WHY IS EVERYONE SHOUTING HERE")).toBeNull();
+      expect(await hitOf(CAPS_ONLY, "WHY IS EVERYONE SHOUTING HERE")).toBe("caps");
+      // MEMBER has ROLE_LOW, exempt from the emoji filter only.
+      expect(await hitOf(CHANNEL, "ok 😀😀😀😀")).toBeNull();
+      expect(await hitOf(CHANNEL, "ok 😀😀😀😀", [ROLE_EXEMPT])).toBe("emoji");
+      // The other filters keep the global exemptions.
+      expect(await hitOf(CHANNEL, "see https://dlscord.com/x", [ROLE_EXEMPT])).toBeNull();
+    });
+
+    it("strike only: the message stays, the strike is logged, the second one times out", async () => {
+      expect(await hitOf(CHANNEL, "a\nb\nc\nd")).toBe("newlines");
+      expect(calls.some((c) => c.fn === "deleteMessage" || c.fn === "editMember")).toBe(false);
+      expect((sent(LOG)[0] as { embeds: Array<{ description: string }> }).embeds[0].description).toContain("Done: strike 1 of 2");
+      expect(await hitOf(CHANNEL, "a\nb\nc\nd")).toBe("newlines");
+      expect(calls.some((c) => c.fn === "deleteMessage")).toBe(false);
+      expect(calls.find((c) => c.fn === "editMember")!.args[1]).toBe(MEMBER);
+    });
+
+    it("delete and time out at once, for the filter's own minutes", async () => {
+      expect(await hitOf(CHANNEL, ZALGO)).toBe("zalgo");
+      expect(calls.some((c) => c.fn === "deleteMessage")).toBe(true);
+      const until = (calls.find((c) => c.fn === "editMember")!.args[2] as { communicationDisabledUntil: string }).communicationDisabledUntil;
+      const minutes = (Date.parse(until) - (Date.now() + clockOffsetMs)) / 60_000;
+      expect(minutes).toBeGreaterThan(4.9);
+      expect(minutes).toBeLessThanOrEqual(5);
+    });
+
+    it("delete and warn: the member gets a DM though the global setting is off", async () => {
+      expect(await hitOf(CHANNEL, "free nitro https://discorcl.gift/claim")).toBe("phishing");
+      expect(calls.some((c) => c.fn === "deleteMessage")).toBe(true);
+      expect(sent("212121212121212121")[0]).toBe(`Your message in <#${CHANNEL}> was removed: a suspected scam link.`);
+      // Caps has no action of its own: the global settings (delete, no DM).
+      expect(await hitOf(CAPS_ONLY, "WHY IS EVERYONE SHOUTING HERE")).toBe("caps");
+      expect(calls.some((c) => c.fn === "deleteMessage")).toBe(true);
+      expect(calls.some((c) => c.fn === "openDm")).toBe(false);
+    });
+
+    afterAll(async () => {
+      await disable("text-filters");
+    });
+  });
+});
+
 // ── Channel rules ───────────────────────────────────────────────────────────────────────────────
 
 describe("kon-dc filters: channel-rules", () => {
@@ -494,6 +645,107 @@ describe("kon-dc filters: channel-rules", () => {
 
   afterAll(async () => {
     await disable("channel-rules");
+  });
+});
+
+// ── Channel rules: auto-delete by content ──────────────────────────────────────────────────────
+
+describe("kon-dc filters: auto-delete by content", () => {
+  type Rule = Parameters<typeof autoDeleteTakes>[0];
+  const ruleOf = (r: Record<string, unknown>) => (channelRulesModule.config.parse({ autoDelete: [{ channelId: AUTO, seconds: 30, ...r }] }) as { autoDelete: Rule[] }).autoDelete[0];
+  const png = [{ name: "cat.png", contentType: "image/png" }];
+
+  it("an old rule still parses and acts as before", () => {
+    const old = ruleOf({ onlyBots: true });
+    expect(old).toMatchObject({ from: "anyone", content: "any", words: [] });
+    expect(old.pattern).toBeUndefined();
+    expect(autoDeleteTakes(old, { isBot: true, text: "x" })).toBe(true);
+    expect(autoDeleteTakes(old, { isBot: false, text: "x" })).toBe(false);
+    expect(autoDeleteTakes(ruleOf({}), { isBot: false, text: "" })).toBe(true);
+  });
+
+  it("each condition, and all of them together", () => {
+    const take = (r: Record<string, unknown>, m: Partial<Parameters<typeof autoDeleteTakes>[1]>) => autoDeleteTakes(ruleOf(r), { isBot: false, text: "", ...m });
+    expect(take({ content: "links" }, { text: "see https://x.test" })).toBe(true);
+    expect(take({ content: "links" }, { text: "no link" })).toBe(false);
+    expect(take({ content: "invites" }, { text: "join discord.gg/abc" })).toBe(true);
+    expect(take({ content: "invites" }, { text: "https://discord.com/channels/1/2" })).toBe(false);
+    expect(take({ content: "attachments" }, { attachments: [{ name: "a.pdf", contentType: "application/pdf" }] })).toBe(true);
+    expect(take({ content: "images" }, { attachments: [{ name: "a.pdf", contentType: "application/pdf" }] })).toBe(false);
+    expect(take({ content: "images" }, { attachments: [{ name: "SHOT.JPG", contentType: null }] })).toBe(true);
+    expect(take({ content: "text_only" }, { text: "hi" })).toBe(true);
+    expect(take({ content: "text_only" }, { text: "hi", attachments: png })).toBe(false);
+    expect(take({ content: "text_only" }, { text: "hi", stickers: 1 })).toBe(false);
+    expect(take({ content: "text_only" }, { text: "" })).toBe(false);
+    expect(take({ words: ["spoiler", "leak*"] }, { text: "big SPOILER ahead" })).toBe(true);
+    expect(take({ words: ["spoiler", "leak*"] }, { text: "it leaked" })).toBe(true);
+    expect(take({ words: ["spoiler"] }, { text: "spoilers" })).toBe(false);
+    expect(take({ pattern: "order\\s*#\\d{3,}" }, { text: "Order #123" })).toBe(true);
+    expect(take({ from: "humans" }, { isBot: true, text: "x" })).toBe(false);
+    expect(take({ from: "bots", content: "links", words: ["buy"] }, { isBot: true, text: "buy https://x.test" })).toBe(true);
+    expect(take({ from: "bots", content: "links", words: ["buy"] }, { isBot: true, text: "https://x.test" })).toBe(false);
+    expect(hasInvite("discordapp.com/invite/xyz")).toBe(true);
+  });
+
+  it("a bad pattern, or bots-only with humans, is refused when saved", async () => {
+    const bad = await request("staff", "PUT", `/guilds/${GUILD}/modules/channel-rules`, { enabled: true, config: { autoDelete: [{ channelId: AUTO, seconds: 30, pattern: "(?=x)" }] } });
+    expect(bad.status).toBe(422);
+    expect(JSON.stringify(await bad.json())).toContain("Not a valid RE2 pattern");
+    expect(channelRulesModule.config.safeParse({ autoDelete: [{ channelId: AUTO, seconds: 30, onlyBots: true, from: "humans" }] }).success).toBe(false);
+    expect(channelRulesModule.config.safeParse({ autoDelete: [{ channelId: AUTO, seconds: 30, content: "videos" }] }).success).toBe(false);
+  });
+
+  describe("in a server", () => {
+    beforeAll(async () => {
+      await enable("channel-rules", {
+        autoDelete: [
+          { channelId: AD_LINKS, seconds: 10, content: "links" },
+          { channelId: AD_INVITES, seconds: 10, content: "invites", from: "humans" },
+          { channelId: AD_IMAGES, seconds: 10, content: "images" },
+          { channelId: AD_TEXT, seconds: 10, content: "text_only" },
+          { channelId: AD_WORDS, seconds: 10, words: ["spoiler", "leak*"] },
+          { channelId: AD_PATTERN, seconds: 10, pattern: "order\\s*#\\d{3,}" },
+        ],
+      });
+    });
+
+    it("asks for Message Content when a rule reads what a message holds", async () => {
+      const intents = Number((await (await request(WORKER, "GET", "/gateway/config")).json()).intents);
+      expect(intents & (1 << 15)).toBe(1 << 15);
+    });
+
+    it("only the messages that fit are deleted, after the rule's delay", async () => {
+      const bot = { author: "888888888888888888", bot: true };
+      const take: string[] = [];
+      const keep: string[] = [];
+      take.push(await message(AD_LINKS, "see https://x.test/a"));
+      keep.push(await message(AD_LINKS, "no link here"));
+      take.push(await message(AD_INVITES, "join discord.gg/abc"));
+      keep.push(await message(AD_INVITES, "join discord.gg/abc", bot));
+      keep.push(await message(AD_INVITES, "hello"));
+      take.push(await message(AD_IMAGES, "", { attachments: [{ filename: "cat.png", content_type: "image/png" }] }));
+      keep.push(await message(AD_IMAGES, "", { attachments: [{ filename: "rules.pdf", content_type: "application/pdf" }] }));
+      take.push(await message(AD_TEXT, "just text"));
+      keep.push(await message(AD_TEXT, "look", { attachments: [{ filename: "cat.png", content_type: "image/png" }] }));
+      keep.push(await message(AD_TEXT, ""));
+      take.push(await message(AD_WORDS, "big SPOILER ahead"));
+      take.push(await message(AD_WORDS, "it leaked yesterday"));
+      keep.push(await message(AD_WORDS, "no spoilers please"));
+      take.push(await message(AD_PATTERN, "my Order #12345"));
+      keep.push(await message(AD_PATTERN, "order #12"));
+
+      calls.length = 0;
+      clockOffsetMs += 20_000;
+      await engine.tick();
+      await settle();
+      const deleted = calls.flatMap((c) => (c.fn === "bulkDelete" ? (c.args[1] as string[]) : c.fn === "deleteMessage" ? [c.args[1] as string] : []));
+      expect([...deleted].sort()).toEqual([...take].sort());
+      for (const id of keep) expect(deleted).not.toContain(id);
+    });
+
+    afterAll(async () => {
+      await disable("channel-rules");
+    });
   });
 });
 

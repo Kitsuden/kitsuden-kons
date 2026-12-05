@@ -15,6 +15,10 @@
  *   repetition      when an occurrence ends a new card is posted for the next one, answers cleared,
  *                   same series id; monthly keeps the day of the month (clamped to short months)
  *   /event list | edit | cancel | ics
+ *   calendar feed   `/events-feed` (Manage Server) shows GET /api/dc/guilds/<id>/events.ics?key=…, one
+ *                   VCALENDAR of the upcoming and recent events that Google Calendar subscribes to
+ *                   ("From URL"); the key is 256 random bits in kv, compared in constant time, and
+ *                   `regenerate` replaces it
  *
  * State is this module's own: one JSON record per event (`ev:<id>`), an index of at most 25 events
  * per server (ended and cancelled ones are pruned first), the answers in `rt.lists` (`ev-<id>-g`,
@@ -27,7 +31,7 @@
  * (daylight saving included) by measuring the zone's offset twice.
  */
 
-import { randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 
 import { z } from "@kitsuden/engine/zod";
 
@@ -39,6 +43,7 @@ import {
   defineDcModule,
   hasPermissions,
   messageOf,
+  permissionBits,
   registerDcModule,
   type DcModule,
   type ModalPayload,
@@ -188,6 +193,30 @@ export interface IcsInput {
  * Outlook read), so its repetitions keep their hour across daylight saving.
  */
 export function buildIcs(e: IcsInput): string {
+  return buildCalendar([e]);
+}
+
+/**
+ * Several events in one VCALENDAR (the subscribable feed). `name` becomes the calendar's name in
+ * Google Calendar and Apple Calendar; `refreshMinutes` asks clients to poll that often.
+ */
+export function buildCalendar(events: IcsInput[], extra: { name?: string; refreshMinutes?: number } = {}): string {
+  const refresh = extra.refreshMinutes ? `PT${Math.max(1, Math.round(extra.refreshMinutes))}M` : null;
+  const lines = [
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    "PRODID:-//Kitsuden//kon-dc events//EN",
+    "CALSCALE:GREGORIAN",
+    "METHOD:PUBLISH",
+    ...(extra.name ? [`X-WR-CALNAME:${icsEscape(extra.name)}`] : []),
+    ...(refresh ? [`REFRESH-INTERVAL;VALUE=DURATION:${refresh}`, `X-PUBLISHED-TTL:${refresh}`] : []),
+    ...events.flatMap(veventLines),
+    "END:VCALENDAR",
+  ];
+  return `${lines.map(icsFold).join("\r\n")}\r\n`;
+}
+
+function veventLines(e: IcsInput): string[] {
   const zoned = e.recurrence !== "none" && e.timeZone !== "UTC";
   const end = e.start + e.minutes * 60_000;
   const rrule =
@@ -203,12 +232,7 @@ export function buildIcs(e: IcsInput): string {
               ? // The anchor day, or the month's last day when the month is shorter.
                 `FREQ=MONTHLY;BYMONTHDAY=${Array.from({ length: e.anchorDay - 27 }, (_, i) => 28 + i).join(",")};BYSETPOS=-1`
               : "FREQ=MONTHLY";
-  const lines = [
-    "BEGIN:VCALENDAR",
-    "VERSION:2.0",
-    "PRODID:-//Kitsuden//kon-dc events//EN",
-    "CALSCALE:GREGORIAN",
-    "METHOD:PUBLISH",
+  return [
     "BEGIN:VEVENT",
     `UID:${icsEscape(e.uid)}`,
     `DTSTAMP:${icsUtc(e.now)}`,
@@ -220,9 +244,7 @@ export function buildIcs(e: IcsInput): string {
     ...(e.url ? [`URL:${e.url}`] : []),
     `STATUS:${e.cancelled ? "CANCELLED" : "CONFIRMED"}`,
     "END:VEVENT",
-    "END:VCALENDAR",
   ];
-  return `${lines.map(icsFold).join("\r\n")}\r\n`;
 }
 
 // ── Settings and state ──────────────────────────────────────────────────────────────────────────
@@ -382,6 +404,102 @@ async function prune(rt: ModuleRuntime): Promise<EventRec[]> {
   }
   if (gone.size) await changeIndex(rt, (cur) => cur.filter((id) => !gone.has(id)));
   return all.filter((e) => !gone.has(e.id));
+}
+
+/** An event as a calendar entry: one UID per occurrence, or per series when it repeats (RRULE). */
+function icsInputOf(ev: EventRec, guildId: string, now: number): IcsInput {
+  return {
+    uid: `${ev.recurrence === "none" ? ev.id : ev.series}@kon-dc.${guildId}`,
+    title: ev.title,
+    description: ev.description,
+    start: ev.start,
+    minutes: ev.minutes,
+    now,
+    timeZone: ev.timeZone,
+    recurrence: ev.recurrence,
+    anchorDay: ev.anchorDay,
+    cancelled: ev.status === "cancelled",
+    url: ev.messageId ? `https://discord.com/channels/${guildId}/${ev.channelId}/${ev.messageId}` : null,
+  };
+}
+
+// ── The calendar feed (GET /api/dc/guilds/:guildId/events.ics?key=…) ──
+
+/** Where the server's feed key lives in this module's kv. */
+const FEED_KEY = "feed-key";
+/** Minutes calendar apps are asked to wait between two reads (and the route's Cache-Control). */
+export const FEED_REFRESH_MINUTES = 5;
+
+/** A new feed key: 32 random bytes (256 bits), base64url. */
+export const newFeedKey = () => randomBytes(32).toString("base64url");
+
+/** Compares a key someone sent with the stored one in constant time (both hashed to the same length first). */
+export function feedKeyMatches(stored: unknown, given: string | null | undefined): boolean {
+  if (typeof stored !== "string" || stored.length < 32 || !given) return false;
+  const a = createHash("sha256").update(stored).digest();
+  const b = createHash("sha256").update(given).digest();
+  return timingSafeEqual(a, b);
+}
+
+/** The installation's public address (the core's site URL), set when the routes are built. */
+let feedSiteUrl = "";
+export function setEventsFeedSiteUrl(url: unknown) {
+  // Only a real string: an inert context answers every property with itself, and `endsWith` on that
+  // is truthy forever.
+  let end = typeof url === "string" ? url.trim() : "";
+  while (end.endsWith("/")) end = end.slice(0, -1);
+  feedSiteUrl = /^https?:\/\//.test(end) ? end : "";
+}
+const feedPath = (guildId: string, key: string) => `/api/dc/guilds/${guildId}/events.ics?key=${key}`;
+
+/**
+ * The server's events as one VCALENDAR, or null when `key` is not the server's feed key (no key set
+ * yet counts as wrong). Upcoming events and the ones ended or cancelled in the last week; a repeating
+ * series once (its next occurrence carries the RRULE). Reads only: it never prunes.
+ */
+export async function eventsFeed(rt: ModuleRuntime, guildName: string, key: string | null | undefined): Promise<string | null> {
+  if (!feedKeyMatches(await rt.kv.get(FEED_KEY), key)) return null;
+  const now = rt.now().getTime();
+  const byUid = new Map<string, EventRec>();
+  for (const id of (await readIndex(rt)).ids) {
+    const ev = await loadEvent(rt, id);
+    if (!ev) continue;
+    if (ev.status !== "scheduled" && ev.start + ev.minutes * 60_000 + KEEP_ENDED_MS < now) continue;
+    const uid = ev.recurrence === "none" ? ev.id : ev.series;
+    const had = byUid.get(uid);
+    // The scheduled occurrence of a series wins over an ended one; otherwise the later one.
+    if (!had || (ev.status === "scheduled" && had.status !== "scheduled") || (ev.status === had.status && ev.start > had.start)) byUid.set(uid, ev);
+  }
+  const events = [...byUid.values()].sort((a, b) => a.start - b.start).map((ev) => icsInputOf(ev, rt.guildId, now));
+  return buildCalendar(events, { name: guildName ? rt.t("Events of {server}", { server: guildName }) : rt.t("Discord events"), refreshMinutes: FEED_REFRESH_MINUTES });
+}
+
+/** `/events-feed`: shows the feed's address (making its key the first time), or replaces the key. */
+async function feedCommand(regenerate: boolean, rt: ModuleRuntime): Promise<Reply> {
+  if (!hasPermissions(rt.memberPermissions, ["manage_guild"])) return ME(rt.t("Only the staff (Manage Server) can do that."));
+  const stored = await rt.kv.get(FEED_KEY);
+  let key = typeof stored === "string" && stored.length >= 32 ? stored : null;
+  if (!key || regenerate) {
+    const next = newFeedKey();
+    // A compare-and-set: two first calls at once end with one key, and both show it.
+    if (rt.kv.swap && !(await rt.kv.swap(FEED_KEY, stored, next))) key = String(await rt.kv.get(FEED_KEY));
+    else {
+      if (!rt.kv.swap) await rt.kv.set(FEED_KEY, next);
+      key = next;
+    }
+    if (regenerate) rt.emit("dc:events:feed-key-replaced", { guildId: rt.guildId, by: rt.user?.id ?? null });
+  }
+  const path = feedPath(rt.guildId, key);
+  const where = feedSiteUrl
+    ? `<${feedSiteUrl}${path}>`
+    : `\`${path}\`\n${rt.t("Put this installation's public address (the one that serves /api/dc) in front of it.")}`;
+  const lines = [
+    regenerate ? rt.t("New calendar feed address. The old one no longer works: calendars that used it must subscribe again.") : rt.t("This server's calendar feed:"),
+    where,
+    rt.t("In Google Calendar: Other calendars → + → From URL, and paste it. Calendar apps refresh it every few hours."),
+    rt.t("Anyone with this address can read the server's events: share it only with members, and run /events-feed regenerate:True if it leaks."),
+  ];
+  return ME(lines.join("\n"));
 }
 
 const canCreate = (config: EventsConfig, roles: string[], permissions: string | null) =>
@@ -684,7 +802,7 @@ export const eventsModule = defineDcModule({
   id: MODULE,
   name: "Events",
   description:
-    "/event create: a sign-up card with Going, Maybe and Not going, a capacity with a waitlist, an attendee role, reminders, repeating events and a calendar file.",
+    "/event create: a sign-up card with Going, Maybe and Not going, a capacity with a waitlist, an attendee role, reminders, repeating events, a calendar file and a calendar feed to subscribe to (/events-feed).",
   config: EventsConfig,
   intents: 0,
   events: [],
@@ -722,6 +840,13 @@ export const eventsModule = defineDcModule({
         { name: "cancel", description: "Cancel an event", type: 1, options: [idOption] },
         { name: "ics", description: "A calendar file for an event", type: 1, options: [idOption] },
       ],
+    },
+    {
+      name: "events-feed",
+      description: "Staff: the address of this server's calendar feed (Google Calendar: From URL)",
+      type: 1,
+      default_member_permissions: permissionBits(["manage_guild"]),
+      options: [{ name: "regenerate", description: "Replace the address: the old one stops working", type: 5 }],
     },
   ],
 
@@ -790,6 +915,7 @@ export const eventsModule = defineDcModule({
   },
 
   async onCommand(invocation, config, rt) {
+    if (invocation.name === "events-feed" && rt.user) return feedCommand(invocation.options.regenerate === true, rt);
     if (invocation.name !== "event" || !rt.user) return null;
     const sub = invocation.subcommand;
     // Reached only when the form did not open.
@@ -815,19 +941,7 @@ export const eventsModule = defineDcModule({
     const ev = id ? await loadEvent(rt, id) : null;
     if (!ev) return ME(rt.t("No event with that id."));
     if (sub === "ics") {
-      const ics = buildIcs({
-        uid: `${ev.recurrence === "none" ? ev.id : ev.series}@kon-dc.${rt.guildId}`,
-        title: ev.title,
-        description: ev.description,
-        start: ev.start,
-        minutes: ev.minutes,
-        now: rt.now().getTime(),
-        timeZone: ev.timeZone,
-        recurrence: ev.recurrence,
-        anchorDay: ev.anchorDay,
-        cancelled: ev.status === "cancelled",
-        url: ev.messageId ? `https://discord.com/channels/${rt.guildId}/${ev.channelId}/${ev.messageId}` : null,
-      });
+      const ics = buildIcs(icsInputOf(ev, rt.guildId, rt.now().getTime()));
       return {
         content: clip(rt.t("Add **{title}** to your calendar: open the file, or import it in Google Calendar or Outlook.", { title: clip(ev.title, 200) })),
         ephemeral: true,

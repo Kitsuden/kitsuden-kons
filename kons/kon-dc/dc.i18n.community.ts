@@ -3,6 +3,19 @@ export const TEXTS_COMMUNITY: ReadonlyArray<readonly [string, string, string]> =
   // welcome card
   ["Welcome to the server!", "¡Bienvenido al servidor!", "Bem-vindo ao servidor!"],
   ["Member #{n}", "Miembro n.º {n}", "Membro nº {n}"],
+  ["Staff: the welcome card's background picture", "Staff: la imagen de fondo de la tarjeta de bienvenida", "Equipe: a imagem de fundo do cartão de boas-vindas"],
+  ["A PNG, JPEG or WebP picture, 1 MB at most (Plus and Pro)", "Una imagen PNG, JPEG o WebP, 1 MB como máximo (Plus y Pro)", "Uma imagem PNG, JPEG ou WebP, 1 MB no máximo (Plus e Pro)"],
+  ["Remove the current picture", "Quitar la imagen actual", "Remover a imagem atual"],
+  ["The welcome card's picture is removed.", "Se quitó la imagen de la tarjeta de bienvenida.", "A imagem do cartão de boas-vindas foi removida."],
+  ["Attach a picture, or remove the current one.", "Adjunta una imagen, o quita la actual.", "Anexe uma imagem, ou remova a atual."],
+  ["The welcome card now uses this picture.", "La tarjeta de bienvenida ahora usa esta imagen.", "O cartão de boas-vindas agora usa esta imagem."],
+
+  // card pictures (welcome and rank cards)
+  ["Custom background pictures need the Plus or Pro plan on this server.", "Las imágenes de fondo propias necesitan el plan Plus o Pro en este servidor.", "Imagens de fundo próprias precisam do plano Plus ou Pro neste servidor."],
+  ["That picture is over 1 MB.", "Esa imagen pesa más de 1 MB.", "Essa imagem passa de 1 MB."],
+  ["That file is not a PNG, JPEG or WebP picture.", "Ese archivo no es una imagen PNG, JPEG o WebP.", "Esse arquivo não é uma imagem PNG, JPEG ou WebP."],
+  ["I could not download that picture from Discord; try again.", "No pude descargar esa imagen de Discord; inténtalo de nuevo.", "Não consegui baixar essa imagem do Discord; tente de novo."],
+  ["This bot cannot keep pictures right now.", "Este bot no puede guardar imágenes ahora mismo.", "Este bot não pode guardar imagens agora."],
 
   // ranks
   ["Roles you can take yourself", "Roles que puedes tomar tú mismo", "Cargos que você pode pegar sozinho"],

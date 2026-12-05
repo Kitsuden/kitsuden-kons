@@ -15,6 +15,7 @@ export const TEXTS_FILTERS: ReadonlyArray<readonly [string, string, string]> = [
   ["deleted", "borrado", "apagada"],
   ["Your message in <#{channel}> was removed: {reason}.", "Tu mensaje en <#{channel}> fue eliminado: {reason}.", "Sua mensagem em <#{channel}> foi removida: {reason}."],
   ["timed out for {time}", "aislado durante {time}", "silenciado por {time}"],
+  ["strike {n} of {max}", "falta {n} de {max}", "advertência {n} de {max}"],
   ["Member: <@{who}> · Channel: <#{channel}>", "Miembro: <@{who}> · Canal: <#{channel}>", "Membro: <@{who}> · Canal: <#{channel}>"],
   ["Why: {reason}", "Motivo: {reason}", "Motivo: {reason}"],
   ["Done: {what}", "Hecho: {what}", "Feito: {what}"],

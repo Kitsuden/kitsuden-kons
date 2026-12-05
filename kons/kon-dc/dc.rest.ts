@@ -368,6 +368,12 @@ export interface DiscordRest {
   listChannels(guildId: string): Promise<Array<{ id: string; name: string; type: number; parentId: string | null; position: number; overwrites: Array<{ id: string; type: 0 | 1; allow: string; deny: string }> }>>;
   createRole(guildId: string, spec: { name: string; permissions: string; color?: number; hoist?: boolean; mentionable?: boolean }, reason?: string): Promise<{ id: string }>;
   editRole(guildId: string, roleId: string, changes: { permissions?: string }, reason?: string): Promise<void>;
+  /**
+   * Discord's incident actions (Modify Guild Incident Actions): pauses invites and/or DMs until a
+   * time (ISO 8601, at most 24 h ahead), or lifts the pause with null. A field left undefined is not
+   * sent. Needs Manage Server.
+   */
+  setIncidentActions(guildId: string, actions: IncidentActions, reason?: string): Promise<void>;
   /** The server's owner (never acted on by anti-nuke). */
   getGuildOwner(guildId: string): Promise<string | null>;
   /** A webhook in a channel (the bot owns it); its token posts as any name and avatar. */
@@ -392,6 +398,12 @@ export interface DiscordRest {
   /** `image` is a data URI (png, jpeg, gif or webp; 256 KB at most). Needs Manage Expressions. */
   createEmoji(guildId: string, name: string, image: string, reason?: string): Promise<GuildEmoji>;
   deleteEmoji(guildId: string, emojiId: string, reason?: string): Promise<void>;
+}
+
+/** What `setIncidentActions` changes: an ISO 8601 time pauses until then, null lifts the pause, undefined leaves it out. */
+export interface IncidentActions {
+  invitesDisabledUntil?: string | null;
+  dmsDisabledUntil?: string | null;
 }
 
 /** A server's custom emoji. */
@@ -826,6 +838,12 @@ export function createDiscordRest(
     },
     async editRole(guildId, roleId, changes, reason) {
       await call("PATCH", `/guilds/${guildId}/roles/${roleId}`, changes, true, reason);
+    },
+    async setIncidentActions(guildId, actions, reason) {
+      const body: Record<string, string | null> = {};
+      if (actions.invitesDisabledUntil !== undefined) body.invites_disabled_until = actions.invitesDisabledUntil;
+      if (actions.dmsDisabledUntil !== undefined) body.dms_disabled_until = actions.dmsDisabledUntil;
+      await call("PUT", `/guilds/${guildId}/incident-actions`, body, true, reason);
     },
     async getGuildOwner(guildId) {
       const g = (await call("GET", `/guilds/${guildId}`)) as { owner_id?: string };
