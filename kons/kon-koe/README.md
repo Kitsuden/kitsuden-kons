@@ -93,6 +93,22 @@ in through the public extension API below; koe never imports it, and without it 
 - `onAccess(event)` hears reads and changes (`view`, `messages`, `send`, `state`, `note`,
   `contact-view`, `contact-update`) inside the same transaction; if it throws, the request fails.
 
+## Limits
+
+- Experimental (0.3.0). The suite talks to a fake Graph API, never to Meta, and sending web push
+  notices has no test. Meta's limits are copied into `koe.window.ts`; the default Graph API is
+  `v23.0`.
+- Four channels only: WhatsApp Cloud API, Messenger, Instagram and web chat. No SMS, e-mail or other
+  messengers.
+- Meta channels need `KITSUDEN_SECRETS_KEY`: without it connecting one answers 409, and only web
+  chat works.
+- No voice-note transcripts: `KOE_MEDIA_TRANSCRIBE` asks the sidecar for them, and the bundled
+  sidecar does not implement it.
+- Disconnecting a channel deletes its conversations, messages and templates with it. There is no
+  export first, and no route archives or exports a conversation.
+- No retention or audit log in this edition: messages, media and contacts stay until someone deletes
+  them. Those are koe Enterprise.
+
 ## HTTP API
 
 Every route answers `{ data }` (lists add `next` when there is more). Notes, payment promises and outcomes

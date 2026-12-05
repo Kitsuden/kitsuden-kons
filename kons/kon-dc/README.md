@@ -446,6 +446,22 @@ apply it, the parts with problems marked, messages and panels previewed as Disco
 the whole JSON one tab away; publishing; templates installed through a form) and *Export /
 import*. Rebuild with `pnpm build:admin kon-dc`; check with `pnpm check:admin`.
 
+## Limits
+
+- Experimental (0.5.0). The suite runs against a fake Discord and a fake agent engine; nothing in
+  it talks to the real Discord API, and the Go worker's tests run only with `go test`.
+- One bot per installation: one application and one `DISCORD_BOT_TOKEN`. A different bot per
+  server needs an extension (`botFor`). Without the token, command sync answers 409.
+- Joins, messages and reactions need a gateway: `DISCORD_GATEWAY=worker` in the API, or the Go
+  worker in `gateway/`, never both (every event would arrive twice). With neither, which is the
+  default, only commands, components, modals and panels work.
+- Gateway and kon events wait in an in-process queue of 1,000, run 4 at a time. A full queue drops
+  them, and a module that reacts to kon events more than 30 times in 10 seconds in one server is
+  skipped.
+- English, Spanish and Portuguese only; any other Discord locale gets English.
+- AI answers never get tools. There is no music or audio: the voice module only makes temporary
+  rooms.
+
 ## HTTP API
 
 Lists answer `{ docs }`. Those that grow with use page: `GET /guilds`, `GET /items` and `GET /blueprints`

@@ -70,6 +70,20 @@ it, no event arrives. Each event goes through `syncPaymentSubscription`:
 `syncSubscriptionAccess`, `syncPaymentSubscription` and the pure rule `grantFromSubscription` are
 exported for code that runs on the server.
 
+## Limits
+
+- It charges nobody. Paid access comes only from kon-payments events mapped in `MEMBERS_PLAN_TIERS`;
+  without kon-payments, a paid tier is given by hand (`gift-access`). A tier's price is what the
+  pricing page shows: nothing checks it against the amount the payment plan charges.
+- No route sets a member's `authUserId`. A payment event finds its member only through that column,
+  so until other server code or SQL links the reader to the paying account, payments grant nothing.
+- Sign-in is only by an e-mailed link (15 minutes, single use); there are no passwords. Without the
+  host's mailer, or with `MEMBERS_SIGNIN_MAIL=off` and no other listener, readers get no link.
+- No route edits or deletes a member or a tier, and a reader cannot delete or export their own
+  record. The staff list is 50 per page, newest first, with no search.
+- Nothing is deleted on a schedule: used sign-in links are burned, sessions revoked and grants
+  revoked, and the rows stay.
+
 ## HTTP API
 
 All paths are under `/api/members`. "Reader cookie" means the `kitsuden_member` cookie set by

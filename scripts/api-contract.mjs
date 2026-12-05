@@ -22,7 +22,7 @@
  */
 
 import { spawnSync } from "node:child_process";
-import { existsSync, readdirSync, rmSync } from "node:fs";
+import { existsSync, readdirSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -52,7 +52,10 @@ if (kons.length === 0) {
   process.exit(2);
 }
 
-const spec = join(tmpdir(), `kitsuden-kons-contract-${process.pid}.json`);
+// The long form of the temp folder: on Windows `tmpdir()` can be an 8.3 short name
+// (`C:\Users\LONGNA~1\…`), and Spectral then fails to match the spec's own `#/components/…`
+// references to the file, reporting the `Problem` schema as unused.
+const spec = join(realpathSync.native(tmpdir()), `kitsuden-kons-contract-${process.pid}.json`);
 try {
   const built = spawnSync(
     process.env.BUN_BINARY || "bun",

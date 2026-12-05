@@ -47,6 +47,17 @@ The engine (`autobattler.engine.ts`, `autobattler.builder.ts`) computes:
 The kon does not compute meta statistics (average placement and so on). Staff store them on a comp
 with the source they came from.
 
+## Limits
+
+- Maturity is `beta`. Route tests cover set import rights, comp pages, and reading and deleting a
+  comp; ranking, hiding and who sees a hidden comp have no route test.
+- No game data ships with it, not even a TFT set: until a set is imported every route is empty.
+- Re-importing a set only adds and updates: an entity missing from the new batch stays. No route
+  deletes a set or an entity.
+- A saved comp cannot be edited; there is no update route, so its author deletes it and saves again.
+- The tables have no row security: visibility is enforced only in the handlers. A set stays cached
+  for 120 seconds per API process, so other processes may serve the old set after an import.
+
 ## HTTP API
 
 Sets and catalogue:
