@@ -317,6 +317,12 @@ describe("destinations", () => {
     expect((await dest("link")).status).toBe(200);
   });
 
+  it("keeps at most 200: a new one past that is a 409, an existing one still changes", async () => {
+    await client.exec("INSERT INTO vlkr_destinations (document_type, target) SELECT 'bulk-' || g, 'link' FROM generate_series(1, 200) g;");
+    expect((await dest("link")).status).toBe(409);
+    expect((await dest("link", { documentType: "bulk-7", onReview: "skip" })).status).toBe(200);
+  });
+
   it("ok: the koe contact's document is linked to the contact, and document.applied says so", async () => {
     expect((await dest("link")).status).toBe(200);
     await insertDoc(JOB, "source_kind, contact_id, conversation_id|'koe', 'contact-1', 'conv-1'");

@@ -96,6 +96,9 @@ export interface IntakeSettings {
  * What to do with a document once it is read, per document type (src/destinations.ts). vlkr's
  * recipes say how to READ a type; a destination says what Kitsuden does with what was read.
  */
+/** Destinations kept at most: a handful of targets for each document type an admin set up. Bounds `GET /destinations`. */
+export const MAX_DESTINATIONS = 200;
+
 export const vlkrDestinations = pgTable("vlkr_destinations", {
   id: uuid("id").primaryKey().defaultRandom(),
   documentType: varchar("document_type", { length: 64 }).notNull(),

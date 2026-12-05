@@ -31,7 +31,7 @@
  */
 import { asSystem, can, withSavepoint, operationsRouter, type AuthzUser, type AnyOperation } from "@kitsuden/engine";
 import type { KonContext } from "@kitsuden/shared";
-import { and, desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { Hono, type Context } from "hono";
 import { z } from "@kitsuden/engine/zod";
 
@@ -52,7 +52,7 @@ import { availableTargets, DEFAULT_MAPS, TARGET_FIELDS, TARGETS } from "./destin
 import { KON_ID, ON_THE_DOCUMENT, OPERATORS_ONLY, registry, TEAM_ONLY } from "./operations";
 // Importing it registers the policy (deny-by-default).
 import { ownsOrOperates } from "./policy";
-import { vlkrDestinations, vlkrDocuments, vlkrSettings } from "./schema";
+import { MAX_DESTINATIONS, vlkrDestinations, vlkrDocuments, vlkrSettings } from "./schema";
 import { MAX_BYTES, submitDocument } from "./submit";
 import { followJob, queueSync, syncJob } from "./sync";
 
@@ -717,6 +717,7 @@ export function vlkrOperations(ctx: KonContext): AnyOperation[] {
         "The destinations per document type (link, crm-contact, conta-payment, conta-expense) with their field maps, plus the targets this installation offers (a target whose kon is not installed is not offered), what each target expects, and suggested maps for vlkr's built-in recipes. Admin only.",
       access: "session",
       permission: OPERATORS_ONLY,
+      unpaginated: `One row per document type and target an admin set up, at most ${MAX_DESTINATIONS} (save-destination refuses a new one past that).`,
       output: { schema: z.object({ data: z.array(z.object({ id: z.string() }).passthrough()), targets: z.array(z.string()), fields: z.record(z.string(), z.string()), suggested: z.unknown() }) },
     },
     async (c) => {
@@ -731,12 +732,12 @@ export function vlkrOperations(ctx: KonContext): AnyOperation[] {
       id: "save-destination",
       summary: "Create or change a destination (admin)",
       description:
-        "One destination per document type and target. `fieldMap` maps vlkr fields to the target's (empty: the suggested map for built-in recipes). `onReview`: `wait` (apply once a person corrected it) or `skip`. `actingUserId` is recorded as the author of what it writes. A target whose kon is not installed is refused. Admin only.",
+        "One destination per document type and target. `fieldMap` maps vlkr fields to the target's (empty: the suggested map for built-in recipes). `onReview`: `wait` (apply once a person corrected it) or `skip`. `actingUserId` is recorded as the author of what it writes. A target whose kon is not installed is refused. At most 200 destinations are kept: a new one past that is a 409. Admin only.",
       access: "session",
       permission: OPERATORS_ONLY,
       input: { body: DestinationBody },
       output: { schema: z.object({ id: z.string() }).passthrough() },
-      errors: ["KITSUDEN_E_VALIDATION"],
+      errors: ["KITSUDEN_E_VALIDATION", "KITSUDEN_E_CONFLICT"],
     },
     async (c, input) => {
       const user = userValue(c)!;
@@ -755,6 +756,16 @@ export function vlkrOperations(ctx: KonContext): AnyOperation[] {
         createdBy: user.id ?? null,
         updatedAt: new Date(),
       };
+      const [existing] = await dbInstance
+        .select({ id: vlkrDestinations.id })
+        .from(vlkrDestinations)
+        .where(and(eq(vlkrDestinations.documentType, values.documentType), eq(vlkrDestinations.target, values.target)));
+      if (!existing) {
+        const [{ n }] = await dbInstance.select({ n: sql<number>`count(*)::int` }).from(vlkrDestinations);
+        if (Number(n) >= MAX_DESTINATIONS) {
+          return c.json({ error: `At most ${MAX_DESTINATIONS} destinations are kept: remove one first`, code: "KITSUDEN_E_CONFLICT" }, 409);
+        }
+      }
       const [row] = await dbInstance
         .insert(vlkrDestinations)
         .values(values)
