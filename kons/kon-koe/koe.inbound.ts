@@ -23,7 +23,7 @@ import { and, eq, ne, or, sql } from "drizzle-orm";
 import { adapterOf } from "./channels";
 import type { InboundMessageEvent, NormalizedEvent, StatusEvent } from "./channels/types";
 import { authOf, channelBy } from "./koe.channels";
-import { dbOf, emit, newId, previewOf, QUEUES, STATUS_RANK, type Db } from "./koe.common";
+import { dbOf, emit, knownOnlyThroughWebchat, newId, previewOf, QUEUES, STATUS_RANK, type Db } from "./koe.common";
 import { autoAssign, changeState, recordEvent } from "./koe.conversations";
 import { channelOf, conversationChanged, publish } from "./koe.realtime";
 import {
@@ -206,20 +206,31 @@ async function contactFor(ctx: KonContext, db: Db, channel: Channel, e: InboundM
     return { contact: contact!, identityId: identity.id };
   }
   const profile = await lookupProfile(ctx, channel, e);
-  // A known phone or email joins the same contact across channels.
-  const phone = channel.kind === "whatsapp" ? e.contactExternalId : profile?.phone;
+  // A known phone or email joins the same contact across channels. A web-chat visitor types its email,
+  // and nobody checks it: joining on it handed the visitor that person's contact, and the bot that
+  // person's orders and deals (audit 2026-11-19). Web chat starts its own contact, and its claim stays
+  // on the identity's profile, not on the contact, where it would be the key for the next join.
+  const claimed = channel.kind === "webchat";
+  const phone = claimed ? undefined : channel.kind === "whatsapp" ? e.contactExternalId : profile?.phone;
+  const email = claimed ? undefined : profile?.email;
   let contact: Contact | undefined;
-  if (phone || profile?.email) {
+  if (phone || email) {
     [contact] = (await db
       .select()
       .from(koeContacts)
-      .where(or(...(phone ? [eq(koeContacts.phone, phone)] : []), ...(profile?.email ? [sql`lower(${koeContacts.email}) = lower(${profile.email})`] : [])))
+      .where(
+        and(
+          or(...(phone ? [eq(koeContacts.phone, phone)] : []), ...(email ? [sql`lower(${koeContacts.email}) = lower(${email})`] : [])),
+          // A contact whose email or phone a web-chat visitor (or a flow) wrote is not who that address belongs to.
+          sql`NOT ${knownOnlyThroughWebchat(sql`${koeContacts.id}`)}`
+        )
+      )
       .limit(1)) as Contact[];
   }
   if (!contact) {
     [contact] = (await db
       .insert(koeContacts)
-      .values({ id: newId(), displayName: profile?.name ?? null, phone: phone ?? null, email: profile?.email ?? null })
+      .values({ id: newId(), displayName: profile?.name ?? null, phone: phone ?? null, email: email ?? null })
       .returning()) as Contact[];
   }
   const identityId = newId();

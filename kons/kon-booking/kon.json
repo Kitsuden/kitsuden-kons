@@ -84,18 +84,21 @@
         "id": "grid-reservations",
         "type": "grid",
         "title": "Reservations",
+        "singularName": "reservation",
         "table": "booking_reservations"
       },
       {
         "id": "grid-rooms",
         "type": "grid",
         "title": "Rooms",
+        "singularName": "room",
         "table": "booking_rooms"
       },
       {
         "id": "grid-amenities",
         "type": "grid",
         "title": "Amenities",
+        "singularName": "amenity",
         "table": "booking_amenities"
       }
     ]

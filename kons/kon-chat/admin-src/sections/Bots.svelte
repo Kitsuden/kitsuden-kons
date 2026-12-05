@@ -22,6 +22,7 @@
   import { failed, toast } from "../ui/notify";
   import Panel from "../ui/Panel.svelte";
   import RowMenu from "../ui/RowMenu.svelte";
+  import { unsaved } from "../ui/unsaved.svelte";
 
   const {
     api,
@@ -45,7 +46,7 @@
   let deleting = $state<Bot | null>(null);
   let confirmDelete = $state(false);
 
-  const audience = (b: Bot) => (b.audience === "public" ? "Public" : "Team");
+  const audience = (b: Bot) => (b.audience === "public" ? "Public" : b.audience === "channel" ? "Customers (koe)" : "Team");
 
   const columns: DataColumn<Bot>[] = [
     { key: "name", header: "Bot", sortable: true, hideable: false },
@@ -108,6 +109,8 @@
     onDeleted(bot);
     await data.load();
   }
+  // Escape, the X or a click outside ask before throwing away what was typed.
+  const guard = unsaved(() => form, { open: () => adding });
 </script>
 
 {#if !hidden}
@@ -116,7 +119,8 @@
       {#if data.ready}<Badge>{bots.length} {bots.length === 1 ? "bot" : "bots"}</Badge>{/if}
     {/snippet}
     {#snippet actions()}
-      <Button size="sm" onclick={() => (adding = true)}>New bot</Button>
+      <!-- With no bots the empty state carries "New bot": one primary action, not two. -->
+      {#if !data.ready || bots.length}<Button size="sm" onclick={() => (adding = true)}>New bot</Button>{/if}
     {/snippet}
     <DataTable
       caption="Chatbots"
@@ -130,7 +134,7 @@
     >
       {#snippet cell(b, col)}
         {#if col.key === "name"}
-          <span class="name">{b.name}</span> <span class="slug">{b.slug}</span>
+          <button type="button" class="name" onclick={() => onOpen(b)}>{b.name}</button> <span class="slug">{b.slug}</span>
         {:else if col.key === "active"}
           <Badge variant={b.active ? "success" : "default"} dot>{b.active ? "On" : "Off"}</Badge>
         {:else if col.key === "dailyLimit"}
@@ -172,9 +176,9 @@
 {/if}
 
 <Dialog
-  bind:open={adding}
+  bind:open={adding} canClose={guard.canClose}
   title="New bot"
-  description="A public bot answers anyone on a website from what you teach it, with no tools. A team bot may use one tool group."
+  description="A public bot answers anyone on a website from what you teach it, with no tools. A team bot may use one tool group. A customer bot answers koe's channels (WhatsApp, web chat…) with at most one read-only tool group."
   size="xl"
   closeLabel={CLOSE}
 >
@@ -194,10 +198,11 @@
         options={[
           { value: "team", label: "Team" },
           { value: "public", label: "Public" },
+          { value: "channel", label: "Customers, through koe" },
         ]}
       />
     </Field>
-    <Field label="Tool group (team only)" class="wide">
+    <Field label="Tool group (team and customer bots)" class="wide">
       <Input bind:value={form.toolset} placeholder="kon:crm/assistant" autocomplete="off" spellcheck="false" />
     </Field>
     <Field label="Greeting" class="wide">
@@ -222,15 +227,29 @@
 />
 
 <style>
+  /* The name opens the bot (and Enter on a held row presses it). */
   .name {
+    min-height: 1.5rem;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: rgb(var(--ta-text));
+    font: inherit;
     font-weight: 600;
+    text-align: start;
+    cursor: pointer;
+  }
+  .name:hover {
+    color: rgb(var(--ta-accent));
+    text-decoration: underline;
+    text-underline-offset: 3px;
   }
 
   .slug {
     margin-left: 0.25rem;
     white-space: nowrap;
     font-family: var(--ta-font-mono);
-    font-size: 0.75rem;
+    font-size: var(--kon-text-xs);
     color: rgb(var(--ta-text-dim));
   }
 </style>

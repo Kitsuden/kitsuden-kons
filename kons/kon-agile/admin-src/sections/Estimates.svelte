@@ -27,6 +27,7 @@
   import Panel from "../ui/Panel.svelte";
   import RowMenu from "../ui/RowMenu.svelte";
   import { useWorkspace } from "../store.svelte";
+  import { unsaved } from "../ui/unsaved.svelte";
 
   const ws = useWorkspace();
 
@@ -110,9 +111,11 @@
     await ws.act(() => ws.api.del(`/estimates/${seg(deleting!.id)}`), "Estimate deleted", "Could not delete the estimate");
     await data.load();
   }
+  // Escape, the X or a click outside ask before throwing away what was typed.
+  const guard = unsaved(() => form, { open: () => open });
 </script>
 
-<Panel title="Estimates">
+<Panel title="Estimates" description="The scales issues are estimated with: &quot;1, 2, 3, 5, 8&quot;, or &quot;1=XS, 2=S&quot; when the label is not the number.">
   {#snippet status()}
     {#if data.ready}<Badge>{estimates.length} {estimates.length === 1 ? "scale" : "scales"}</Badge>{/if}
   {/snippet}
@@ -162,7 +165,7 @@
   </DataTable>
 </Panel>
 
-<Dialog bind:open title={editing ? `Edit ${editing.name}` : "New estimate"} closeLabel={CLOSE}>
+<Dialog bind:open canClose={guard.canClose} title={editing ? `Edit ${editing.name}` : "New estimate"} closeLabel={CLOSE}>
   <FormGrid label={editing ? `Edit ${editing.name}` : "New estimate"} onsubmit={() => valid && !saving && save()}>
     <Field label="Name" required>
       <Input bind:value={form.name} maxlength={100} />

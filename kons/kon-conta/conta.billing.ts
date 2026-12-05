@@ -74,6 +74,11 @@ function roundTo(value: Decimal, decimals: number): Decimal {
   return value.toDecimalPlaces(decimals, Decimal.ROUND_HALF_UP);
 }
 
+/** An `externalRef` already recorded on another project: a conflict that names nothing of that row. */
+function refInUse(): AccountingError {
+  return new AccountingError("This externalRef is already used on another project", 409);
+}
+
 function requirePositive(value: string | number | Decimal, what: string): Decimal {
   const amount = d(value);
   if (!amount.greaterThan(0)) throw new AccountingError(`${what} must be greater than zero`);
@@ -647,6 +652,10 @@ export class BillingService {
           .where(eq(workEntries.externalRef, input.externalRef ?? ""))
           .limit(1);
         if (!existing) throw new AccountingError("Work entry could not be recorded", 409);
+        // A replay returns the entry only on its own project. The index is global, so the ref may
+        // belong to another project the caller cannot read: say so without showing that entry
+        // (audit 2026-11-19).
+        if (existing.projectId !== project.id) throw refInUse();
         return { entry: existing, created: false };
       }
 
@@ -752,7 +761,16 @@ export class BillingService {
             .from(journals)
             .where(sql`${journals.metadata}->>'externalRef' = ${input.externalRef}`)
             .limit(1);
-          if (existing) return { kind: "client_funds" as const, journal: existing, created: false };
+          if (existing) {
+            // Only a journal of this client with a line on this project is a replay.
+            const [own] = await service.db
+              .select({ id: ledgerEntries.id })
+              .from(ledgerEntries)
+              .where(and(eq(ledgerEntries.journalId, existing.id), eq(ledgerEntries.projectId, project.id)))
+              .limit(1);
+            if (!own || existing.counterpartyId !== project.clientId) throw refInUse();
+            return { kind: "client_funds" as const, journal: existing, created: false };
+          }
         }
         const { journal } = await service.clientFundsDisburse({
           clientId: project.clientId,
@@ -773,7 +791,10 @@ export class BillingService {
           .from(disbursements)
           .where(eq(disbursements.externalRef, input.externalRef))
           .limit(1);
-        if (existing) return { kind: "business" as const, disbursement: existing, created: false };
+        if (existing) {
+          if (existing.projectId !== project.id) throw refInUse();
+          return { kind: "business" as const, disbursement: existing, created: false };
+        }
       }
       const paidFrom = input.paidFrom ?? (await service.account("operatingBank"));
       const { disbursement, journal } = await service.conta.createDisbursement({

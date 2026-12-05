@@ -46,3 +46,7 @@ export { default as SaveBar } from "./save-bar.svelte";
 export type { SaveBarAction } from "./save-bar.svelte";
 export { default as DiffView, diffKind } from "./diff-view.svelte";
 export type { DiffChange, DiffKind } from "./diff-view.svelte";
+export { default as Kbd } from "./kbd.svelte";
+export { default as ShortcutList } from "./shortcut-list.svelte";
+export type { ShortcutItem } from "./shortcut-list.svelte";
+export { default as SyncStatus } from "./sync-status.svelte";

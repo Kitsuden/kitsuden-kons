@@ -35,6 +35,7 @@
         "id": "sets",
         "type": "grid",
         "title": "Sets",
+        "singularName": "set",
         "table": "autobattler_sets",
         "icon": "Layers"
       },
@@ -42,6 +43,7 @@
         "id": "entities",
         "type": "grid",
         "title": "Units and traits",
+        "singularName": "unit or trait",
         "table": "autobattler_entities",
         "icon": "Package"
       },
@@ -49,6 +51,7 @@
         "id": "comps",
         "type": "grid",
         "title": "Compositions",
+        "singularName": "composition",
         "table": "autobattler_comps",
         "icon": "Columns3"
       }

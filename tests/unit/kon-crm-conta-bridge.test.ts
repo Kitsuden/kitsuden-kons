@@ -16,6 +16,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { createTestKonContext } from "../../.kitsuden/apps/api/src/lib/test-kon-context";
 import { rlsHost } from "../../.kitsuden/tests/unit/helpers/rls-host";
+import { BillingService } from "../../kons/kon-conta/conta.billing";
 import { ContaService } from "../../kons/kon-conta/conta.service";
 import { registerCrmPolicy } from "../../kons/kon-crm/crm.policy";
 import { createCRMRouter } from "../../kons/kon-crm/crm.routes";
@@ -144,7 +145,7 @@ describe("a law firm on the generic CRM and ledger", () => {
     expect((await request("staff", "POST", `/deals/${dealId}/work`, forOther)).status).toBe(403);
     expect((await request("admin", "POST", `/deals/${dealId}/work`, forOther)).status).toBe(201);
     const rows = await asSuperuser(() =>
-      client.query<{ resource_id: string; created_by: string }>(`SELECT resource_id, created_by FROM conta_work_entries WHERE external_ref = 'w2'`)
+      client.query<{ resource_id: string; created_by: string }>(`SELECT resource_id, created_by FROM conta_work_entries WHERE external_ref = 'crm:${dealId}:w2'`)
     );
     expect(rows.rows[0]).toEqual({ resource_id: "r2", created_by: ACTORS.admin.id });
   });
@@ -159,6 +160,40 @@ describe("a law firm on the generic CRM and ledger", () => {
 
   it("without CRM edit access, nothing reaches the ledger", async () => {
     expect((await request("a", "POST", `/deals/${dealId}/work`, { quantity: 1, description: "x" })).status).toBe(403);
+  });
+
+  it("an externalRef is the deal's own: another deal's same ref is a new entry, never the first deal's (audit 2026-11-19)", async () => {
+    const pipeline = await applied();
+    const created = await request("staff", "POST", "/deals", { title: "Other matter", pipelineId: pipeline.id, stageId: pipeline.stageId, contactId: "c9", assignedTo: ACTORS.staff.id, customFields: { feeType: "time", practiceArea: "labor" } });
+    const other = await json(created);
+    expect(created.status, JSON.stringify(other)).toBe(201);
+    const otherId = other.data.id as string;
+    // `w1` was logged on the first deal above; the same ref on this deal records its own entry.
+    const work = await json(await request("staff", "POST", `/deals/${otherId}/work`, { quantity: 0.5, description: "Call", externalRef: "w1" }));
+    expect(work.created).toBe(true);
+    expect(work.entry.description).toBe("Call");
+    const expense = await json(await request("staff", "POST", `/deals/${otherId}/expenses`, { amount: 12, description: "Copies", externalRef: "e1" }));
+    expect(expense.created).toBe(true);
+    expect(expense.disbursement.description).toBe("Copies");
+  });
+
+  it("in the ledger itself, a ref used on another project is a 409 that shows nothing of that row", async () => {
+    const billing = new BillingService(drizzle(client) as never);
+    const [first, second] = (
+      await asSuperuser(() => client.query<{ external_ref: string }>("SELECT external_ref FROM conta_projects ORDER BY created_at LIMIT 2"))
+    ).rows;
+    const replay = (projectExternalRef: string) =>
+      asSuperuser(() =>
+        billing.recordWorkEntry({ projectExternalRef, resourceUserId: ACTORS.staff.id, quantity: "1", description: "Secret rate work", externalRef: "shared-ref" })
+      );
+    expect((await replay(first!.external_ref)).created).toBe(true);
+    expect((await replay(first!.external_ref)).created).toBe(false);
+    const error = await replay(second!.external_ref).then(
+      () => null,
+      (e: Error & { status?: number }) => e
+    );
+    expect(error?.status).toBe(409);
+    expect(error?.message).not.toMatch(/Secret rate work|150|60/);
   });
 });
 

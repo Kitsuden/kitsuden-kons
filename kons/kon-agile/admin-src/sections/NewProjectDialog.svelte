@@ -6,6 +6,7 @@
   import FormGrid from "../ui/FormGrid.svelte";
   import { CANCEL, CLOSE } from "../ui/labels";
   import { useWorkspace } from "../store.svelte";
+  import { unsaved } from "../ui/unsaved.svelte";
 
   let { open = $bindable(false) }: { open?: boolean } = $props();
   const ws = useWorkspace();
@@ -41,9 +42,11 @@
       saving = false;
     }
   }
+  // Escape, the X or a click outside ask before throwing away what was typed.
+  const guard = unsaved(() => [name, identifier, description, emoji], { open: () => open });
 </script>
 
-<Dialog bind:open title="New project" closeLabel={CLOSE} size="lg">
+<Dialog bind:open canClose={guard.canClose} title="New project" closeLabel={CLOSE} size="lg">
   <FormGrid label="New project" onsubmit={() => valid && !saving && create()}>
     <Field label="Name" required>
       <Input bind:value={name} maxlength={200} />

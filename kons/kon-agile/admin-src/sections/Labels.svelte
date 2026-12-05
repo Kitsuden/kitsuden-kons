@@ -12,6 +12,7 @@
   import RowMenu from "../ui/RowMenu.svelte";
   import Swatch from "../ui/Swatch.svelte";
   import { useWorkspace } from "../store.svelte";
+  import { unsaved } from "../ui/unsaved.svelte";
 
   const ws = useWorkspace();
 
@@ -69,9 +70,11 @@
     await ws.act(() => ws.api.del(`/labels/${seg(deleting!.id)}`), "Label deleted", "Could not delete the label");
     await data.load();
   }
+  // Escape, the X or a click outside ask before throwing away what was typed.
+  const guard = unsaved(() => form, { open: () => open });
 </script>
 
-<Panel title="Labels">
+<Panel title="Labels" description="The labels issues can carry, with their colour.">
   {#snippet status()}
     {#if data.ready}<Badge>{labels.length} {labels.length === 1 ? "label" : "labels"}</Badge>{/if}
   {/snippet}
@@ -118,7 +121,7 @@
   </DataTable>
 </Panel>
 
-<Dialog bind:open title={editing ? `Edit ${editing.name}` : "New label"} closeLabel={CLOSE}>
+<Dialog bind:open canClose={guard.canClose} title={editing ? `Edit ${editing.name}` : "New label"} closeLabel={CLOSE}>
   <FormGrid label={editing ? `Edit ${editing.name}` : "New label"} onsubmit={() => form.name.trim() && !saving && save()}>
     <Field label="Name" required>
       <Input bind:value={form.name} maxlength={100} />

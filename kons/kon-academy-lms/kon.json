@@ -67,6 +67,7 @@
         "id": "grid-courses",
         "type": "grid",
         "title": "Courses",
+        "singularName": "course",
         "icon": "BookOpen",
         "table": "courses",
         "description": "Management of available courses"
@@ -75,6 +76,7 @@
         "id": "grid-modules",
         "type": "grid",
         "title": "Modules",
+        "singularName": "module",
         "icon": "Layers",
         "table": "course_modules",
         "description": "Course modules"
@@ -83,6 +85,7 @@
         "id": "grid-topics",
         "type": "grid",
         "title": "Topics",
+        "singularName": "topic",
         "icon": "FileText",
         "table": "topics",
         "description": "Topics and content"
@@ -91,6 +94,7 @@
         "id": "grid-quizzes",
         "type": "grid",
         "title": "Quizzes",
+        "singularName": "quiz",
         "icon": "HelpCircle",
         "table": "quizzes",
         "description": "Assessments and quizzes"
@@ -99,6 +103,7 @@
         "id": "grid-groups",
         "type": "grid",
         "title": "Groups",
+        "singularName": "group",
         "icon": "Users",
         "table": "assignment_groups",
         "description": "Assignment groups"
@@ -107,6 +112,7 @@
         "id": "grid-assignments",
         "type": "grid",
         "title": "Assignments",
+        "singularName": "assignment",
         "icon": "UserPlus",
         "table": "assignments",
         "description": "Course assignments"
@@ -115,6 +121,7 @@
         "id": "grid-learning-paths",
         "type": "grid",
         "title": "Learning Paths",
+        "singularName": "learning path",
         "icon": "Route",
         "table": "learning_paths",
         "description": "Learning paths"
@@ -123,6 +130,7 @@
         "id": "grid-surveys",
         "type": "grid",
         "title": "Surveys",
+        "singularName": "survey",
         "icon": "ClipboardList",
         "table": "satisfaction_surveys",
         "description": "Satisfaction surveys"
@@ -131,6 +139,7 @@
         "id": "grid-progress",
         "type": "grid",
         "title": "Progress",
+        "singularName": "progress record",
         "icon": "TrendingUp",
         "table": "course_progress",
         "description": "Student progress"
@@ -139,6 +148,7 @@
         "id": "grid-certificates",
         "type": "grid",
         "title": "Certificates",
+        "singularName": "certificate",
         "icon": "Award",
         "table": "certificates",
         "description": "Generated certificates"

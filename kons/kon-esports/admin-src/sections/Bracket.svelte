@@ -23,7 +23,7 @@
   );
 </script>
 
-<Panel title="Bracket and phases">
+<Panel title="Bracket and phases" description="The phases of the tournament and the bracket each one generates.">
   {#snippet status()}
     {#if booth.loads.phases.ready}
       <Badge>{booth.phases.length === 1 ? "1 phase" : `${booth.phases.length} phases`}</Badge>
