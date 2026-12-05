@@ -107,6 +107,7 @@ use a kon has had, not how many features it has:
 | `kon-wiki` | beta | 1.4.0 | 1 | `/api/wiki` | Wikis with history, one per game (/<game>/wiki/): immutable revisions, diff, revert, [[wiki]] links with… |
 | `kon-chat` | experimental | 1.2.0 | 1 | `/api/chat` | Chatbots over the core's agents: for the team with tool groups, public on a website answering from what you… |
 | `kon-dc` | experimental | 0.6.0 | 1 | `/api/dc` | Discord bots built from declarative blueprints: modules you switch on per server, slash commands over HTTP… |
+| `kon-lore` | experimental | 0.1.0 | 1 | `/api/lore` | Worldbuilding data: typed entities (characters, places, factions, items, events) linked to kon-wiki pages and… |
 
 ### Gaming
 

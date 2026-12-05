@@ -1,0 +1,50 @@
+{
+  "name": "@kitsuden/kon-lore",
+  "version": "0.1.0",
+  "description": "Worldbuilding data for Kitsuden: typed entities linked to wiki pages and map markers, typed relations with a graph, and a timeline on an in-world calendar",
+  "type": "module",
+  "main": "./index.ts",
+  "types": "./index.ts",
+  "files": [
+    "AGENTS.md",
+    "README.md",
+    "admin",
+    "index.ts",
+    "kon.json",
+    "lore.engine.ts",
+    "lore.policy.ts",
+    "lore.routes.ts",
+    "lore.schema.ts",
+    "migrations"
+  ],
+  "scripts": {
+    "build": "pnpm exec tsc",
+    "typecheck": "tsc --noEmit"
+  },
+  "keywords": [
+    "kitsuden",
+    "kon",
+    "worldbuilding",
+    "lore",
+    "timeline",
+    "relations"
+  ],
+  "license": "MIT",
+  "peerDependencies": {
+    "drizzle-orm": "^0.45.0",
+    "hono": "^4.7.0",
+    "zod": "^4.6.7"
+  },
+  "kitsuden": {
+    "type": "kon",
+    "id": "kon-lore",
+    "core": false,
+    "defaultEnabled": false,
+    "host": "Provided by the Kitsuden host: @kitsuden/shared, @kitsuden/engine (compatibility = \"sdk\" in kon.json)"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Kitsuden/kitsuden-kons.git",
+    "directory": "kons/kon-lore"
+  }
+}
