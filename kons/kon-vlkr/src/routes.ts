@@ -634,6 +634,7 @@ export function vlkrOperations(ctx: KonContext): AnyOperation[] {
     "/documents",
     {
       id: "submit-document",
+      upstream: "vlkr",
       summary: "Send a document to vlkr",
       description:
         "Sends one file (base64, up to 20 MB) to vlkr with a recipe (`documentType`: cedula, factura, comprobante…) and records it in the mirror as yours, optionally linked to a record. Answers the job id at once; the result arrives through vlkr's webhook (or the resync schedule) and is announced as vlkr:document.read. Admin or editor, or an agent with the kon's scope.",
@@ -641,7 +642,7 @@ export function vlkrOperations(ctx: KonContext): AnyOperation[] {
       permission: TEAM_ONLY,
       input: { body: SubmitBody },
       output: { schema: z.object({ jobId: z.string(), created: z.boolean() }) },
-      errors: ["KITSUDEN_E_VALIDATION", "KITSUDEN_E_PAYLOAD_TOO_LARGE", "KITSUDEN_E_BAD_GATEWAY"],
+      errors: ["KITSUDEN_E_VALIDATION", "KITSUDEN_E_PAYLOAD_TOO_LARGE"],
     },
     async (c, input) => {
       const user = userValue(c)!;
@@ -674,6 +675,7 @@ export function vlkrOperations(ctx: KonContext): AnyOperation[] {
     "/documents/:jobId/sync",
     {
       id: "sync-document",
+      upstream: "vlkr",
       summary: "Bring a document up to date with vlkr",
       description:
         "Reads the job from vlkr now and does what the webhook would have done: updates the row, emits the events, applies the destinations and answers the koe contact (each once). With `reapply: true` (admin only) a document whose destinations failed or were skipped is applied again. Admin, or whoever sent it.",
@@ -681,7 +683,7 @@ export function vlkrOperations(ctx: KonContext): AnyOperation[] {
       permission: ON_THE_DOCUMENT,
       input: { params: ParamJob, body: z.object({ reapply: z.boolean().optional() }).strict(), validatesHandler: true },
       output: { schema: z.object({ found: z.boolean(), events: z.array(z.string()), applied: z.string().optional(), answered: z.boolean().optional() }) },
-      errors: ["KITSUDEN_E_NOT_FOUND", "KITSUDEN_E_BAD_GATEWAY"],
+      errors: ["KITSUDEN_E_NOT_FOUND"],
     },
     async (c, _input, h) => {
       const user = userValue(c);
@@ -900,6 +902,7 @@ export function vlkrOperations(ctx: KonContext): AnyOperation[] {
     "/connection/check",
     {
       id: "check-connection",
+      upstream: "vlkr",
       summary: "Try the connection to vlkr (admin)",
       description:
         "Calls vlkr now: whether it answers its health check, and whether it accepts the key (a one-item job list). Says which part failed, never the key. Admin only.",
@@ -932,6 +935,7 @@ export function vlkrOperations(ctx: KonContext): AnyOperation[] {
     "/summary",
     {
       id: "get-summary",
+      upstream: "vlkr",
       summary: "vlkr operations summary (admin)",
       description:
         "One snapshot for an admin dashboard: analytics of the last `days` (by verdict, tier, backend and document type, review and escalation rates), correction stats (and whether there are enough to train) and the connected workers. A part whose call fails is null. Admin only. Calls the vlkr server.",
@@ -958,6 +962,7 @@ export function vlkrOperations(ctx: KonContext): AnyOperation[] {
     "/health",
     {
       id: "get-health",
+      upstream: "vlkr",
       summary: "Health of the vlkr bridge",
       description:
         "For probes: ok when the vlkr server answers its health check with status ok, degraded otherwise. Says nothing about where vlkr is. Public. Calls the vlkr server.",

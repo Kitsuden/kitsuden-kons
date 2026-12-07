@@ -874,6 +874,7 @@ export function broadcastOperations(ctx: KonContext): AnyOperation[] {
     "/startgg/sets",
     {
       id: "startgg-sets",
+      upstream: "startgg",
       summary: "List an event's sets on start.gg",
       description:
         "Reads an event on start.gg (slug or URL) and lists its sets with two known entrants, unfinished first: id, round, state, both entrants and whether it is a losers set. `token` is a start.gg token (or STARTGG_TOKEN in the API); it is never stored. Admin/editor, or an agent with broadcast:create.",
@@ -913,6 +914,7 @@ export function broadcastOperations(ctx: KonContext): AnyOperation[] {
     "/matches/:id/startgg",
     {
       id: "apply-startgg-set",
+      upstream: "startgg",
       summary: "Fill a set from start.gg",
       description:
         "Takes one start.gg set (`setId` from startgg-sets) into this broadcast set: round, event title (unless `keepTitle`), both gamertags and sponsors (`Sponsor | Name` is split), the losers flag of a losers-bracket side, scores 0 and the K.O. off. Stores the start.gg id. `token` as in startgg-sets, never stored. Owner or admin.",

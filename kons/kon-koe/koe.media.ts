@@ -803,6 +803,7 @@ export const mediaOperations: OperationsModule = (app, ctx) => {
     "/media",
     {
       id: "upload-media",
+      upstream: "koe-media",
       summary: "Upload a file to send",
       description:
         "Multipart: `file`, `kind` (image, audio, voice, video, document, sticker) and optionally `conversationId`. The file is checked by its bytes and against WhatsApp's limits (image JPEG/PNG ≤5 MB, audio/voice/video ≤16 MB, document ≤100 MB, sticker WebP 512×512 ≤100 KB static or ≤500 KB animated). A voice note is converted to OGG/Opus mono and a sticker to WebP when a media converter is configured; without one a recording that is not OGG/Opus mono is kept as `audio` and `notice` says why, and a sticker that does not already fit is refused (422). Returns the media row, ready to send with send-message `mediaId`.",

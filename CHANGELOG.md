@@ -5,6 +5,21 @@ its maturity in the table of the [README](README.md). This file records releases
 
 ## Unreleased
 
+- **Operations say which outside service they call (`upstream`).** 46 operations in 12 kons that
+  call a service outside Kitsuden while they answer now declare it, which needs Kitsuden with
+  `upstream` on operations (Kitsuden/kitsuden#85). The declaration adds the 502
+  (`KITSUDEN_E_BAD_GATEWAY`) to the operation's errors, so the hand-written 502s are gone, and keeps
+  the operation out of contract fuzzing, where no such service exists. `vlkr` (kon-vlkr: send, sync,
+  check, summary, health), `facebook` (kon-blog `refresh-og-cache`), `tournament-platform` and
+  `matcherino` (kon-esports import and prize pool), `startgg` (kon-broadcast), `aws-sns` (kon-newsletter
+  SES webhook), `payment-provider` (kon-payments checkout, portal, cancel, order checkout, PayPal
+  webhook, Tilopay return; kon-ecommerce `pay-my-order`), `odoo` (kon-odoo connection check, wallet,
+  orders and cart checkout with wallet), `meta` (kon-koe channel check and templates), `koe-media`
+  (kon-koe `upload-media`), `discord` (kon-dc: member login and purchase, channels, roles, emojis,
+  commands, panels, permissions, Watchtower, assistant), `mail-provider` (kon-crm send and sync) and
+  `ocr` (kon-assistant attachments). Not declared: storage, the LLM and embeddings, which the core
+  provides and answers for, and work done in queue jobs or after the response.
+
 - **kon-vlkr 2.1.0: documents through koe, and from documents to records.** The kon follows each
   job it sends (`vlkr:sync` `follow` jobs from 3 seconds to 8 minutes), and a 5-minute `resync`
   schedule catches the rest; the vlkr webhook (`POST /api/vlkr/webhook`) is optional. Each sync
