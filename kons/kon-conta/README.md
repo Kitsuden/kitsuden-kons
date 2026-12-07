@@ -7,7 +7,7 @@ books in Kitsuden, whatever it sells.
 
 | Maturity | Category | Version | Mounted at | Requires |
 | --- | --- | --- | --- | --- |
-| beta | business | 1.2.1 | `/api/conta` | — (core `auth`) |
+| beta | business | 1.3.0 | `/api/conta` | — (core `auth`) |
 
 ## Install
 

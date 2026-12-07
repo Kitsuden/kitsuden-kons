@@ -1,0 +1,6 @@
+[
+  { "entry": "JournalForm.svelte", "out": "journal-form.js" },
+  { "entry": "ReportsView.svelte", "out": "reports.js" },
+  { "entry": "DisbursementForm.svelte", "out": "disbursement-form.js" },
+  { "entry": "TemplateForm.svelte", "out": "template-form.js" }
+]
