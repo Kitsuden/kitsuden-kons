@@ -92,6 +92,19 @@ export const kon = defineKonSdk({
   description: "Paid memberships: tiers, members and content access control",
   icon: "Users",
   mountPath: "/api/members",
+  // The magic link is anonymous and emails whatever address it is given: without this, the API's
+  // 300 a minute per address would let anyone flood third parties' inboxes and the sending domain's
+  // reputation. Fail-closed: with Valkey down, no links rather than no brake. The core held this
+  // limit until 2026-12-07.
+  rateLimits: [
+    {
+      path: "/signin",
+      limit: 5,
+      window: 3600,
+      message: "Too many sign-in links requested. Try again later.",
+      failClosed: true,
+    },
+  ],
   operations: (ctx: KonContext) => membersOperations(ctx),
 
   tables: konTables,

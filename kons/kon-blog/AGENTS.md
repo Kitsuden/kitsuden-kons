@@ -92,7 +92,7 @@ It is a `stable`, tier `essential` kon: most sites run it, so behaviour changes 
 - **Promotion never reads secret tables** (`bannedTable`) and table promotion is admin only.
 - **Mass assignment:** the author is validated against existing accounts; agents sign as their
   signer (`agentSignature`).
-- **Literal routes before `/:id`** (`/slug/:slug`, `/seo/:slug`, `/categories`, `/source/:postId`
+- **Literal routes before `/:id`** (`/slug/:slug`, `/seo/:slug`, `/categories`, `/posts/count`, `/source/:postId`
   …); the SDK refuses a shadowed route at mount time.
 - **English block keys on write** (`oldBlockKeysError`; `english-block-keys.test.ts`).
 - **Category tree has no cycles** (`wouldCreateCycle`).

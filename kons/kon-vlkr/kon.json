@@ -3,7 +3,7 @@
   "id": "kon-vlkr",
   "name": "VLKR",
   "description": "Everything about documents and OCR in Kitsuden, through vlkr (the CPU-first reader that validates what it reads and escalates only when needed): send documents from apps and agents, review them by hand and retrain in VLKR Studio, follow results live, see analytics, and link each job to a Kitsuden record. Replaces kon-vekstudio and kon-ocr-training.",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "sdk": 1,
   "type": "kon",
   "tier": "specialized",
@@ -11,6 +11,11 @@
   "icon": "ScanText",
   "mount": {
     "path": "/api/vlkr"
+  },
+  "http": {
+    "ownBodyLimit": [
+      "/"
+    ]
   },
   "tables": [
     {

@@ -1,6 +1,6 @@
 {
   "name": "@kitsuden/kon-academy-lms",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "Academy LMS - Learning Management System for Kitsuden",
   "type": "module",
   "main": "./index.ts",

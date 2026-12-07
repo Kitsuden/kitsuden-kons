@@ -3,7 +3,7 @@
   "id": "kon-streamers",
   "name": "Streamers",
   "description": "Live streamer tracking across Twitch, YouTube, and Kick with real-time status sync.",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "sdk": 1,
   "type": "kon",
   "tier": "specialized",
@@ -29,6 +29,20 @@
   },
   "mount": {
     "path": "/api/streamers"
+  },
+  "http": {
+    "gates": [
+      {
+        "path": "/",
+        "methods": [
+          "POST",
+          "PUT",
+          "PATCH",
+          "DELETE"
+        ],
+        "role": "staff"
+      }
+    ]
   },
   "admin": {
     "category": "esports",

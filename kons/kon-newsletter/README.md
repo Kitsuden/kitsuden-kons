@@ -7,7 +7,7 @@ newsletter service.
 
 | Maturity | Category | Version | Mounted at | Requires |
 | --- | --- | --- | --- | --- |
-| beta | content | 1.2.1 | `/api/newsletter` | core `auth`; optional: kon-blog, kon-payments |
+| beta | content | 1.2.2 | `/api/newsletter` | core `auth`; optional: kon-blog, kon-payments |
 
 ## Install
 

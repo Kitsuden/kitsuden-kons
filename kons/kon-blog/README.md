@@ -6,7 +6,7 @@ fields (BLUF, FAQ) for answer engines. For any site that publishes articles; mos
 
 | Maturity | Category | Version | Mounted at | Requires |
 | --- | --- | --- | --- | --- |
-| stable (tier `essential`) | core | 2.0.5 | `/api/blog` | kon-media (part of the core), core `auth` |
+| stable (tier `essential`) | core | 2.1.0 | `/api/blog` | kon-media (part of the core), core `auth` |
 
 ## Install
 
@@ -108,6 +108,7 @@ Writes and editor tools (staff: see [Who can do what](#who-can-do-what)):
 | `POST /api/blog/validate-image` | staff | Checks an image URL, size, weight and type against what WhatsApp and Open Graph previews need. See [WHATSAPP_OG_GUIDE.md](WHATSAPP_OG_GUIDE.md). |
 | `POST /api/blog/:slug/refresh-og-cache` | staff | Asks the Facebook Graph API to re-scrape `<baseUrl>/blog/<slug>` (`baseUrl` query, default the API origin). An outbound call. |
 | `POST /api/blog/promote-from-source` | staff; admin for tables | Creates a post from a dataset entry (`sourceType: "dataset"`, `datasetId`, `entryId`) or from a row of any table (`sourceType: "kon"`, admin only; tables whose names look like auth, agent, secret, session, token, OAuth, webhook, audit or system tables are refused). `titleTemplate` fills `{field}` from the source. |
+| `GET /api/blog/posts/count` | staff | How many posts there are, drafts included: `{ count }`, for the admin panel's home. |
 | `GET /api/blog/source/:postId` | staff | The `source` record a promoted post came from, including the full source row. |
 
 Served by the Kitsuden core, not by this kon:
@@ -155,6 +156,7 @@ MCP tool named `blog__<operation>`:
 | `list-categories` | `blog__list-categories` | `kon:blog:list-categories` | no | no |
 | `validate-seo` | `blog__validate-seo` | `kon:blog:validate-seo` | no | no |
 | `validate-image` | `blog__validate-image` | `kon:blog:validate-image` | no | no |
+| `count-posts` | `blog__count-posts` | `kon:blog:count-posts` | no | no |
 | `post-source` | `blog__post-source` | `kon:blog:post-source` | no | no |
 | `create-post` | `blog__create-post` | `kon:blog:create-post` | yes | no |
 | `update-post` | `blog__update-post` | `kon:blog:update-post` | yes | no |

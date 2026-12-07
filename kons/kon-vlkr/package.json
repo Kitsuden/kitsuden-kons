@@ -1,6 +1,6 @@
 {
   "name": "@kitsuden/kon-vlkr",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "description": "Documents and OCR in Kitsuden through vlkr: submission, human review and training in VLKR Studio, live results, analytics and links to Kitsuden records",
   "type": "module",
   "main": "./index.ts",

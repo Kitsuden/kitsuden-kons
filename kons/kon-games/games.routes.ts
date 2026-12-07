@@ -1026,8 +1026,8 @@ export function gamesOperations(ctx: KonContext): AnyOperation[] {
   // blocks at the same time clobbered each other, and what was edited lived in `data`, which the
   // loader regenerates. These two routes write only the `editorial` layer of
   // each block, merging on the server in ONE statement (see
-  // `games.editorial.ts`). Who can: the gate in `auth-guard.ts`
-  // (`ADMIN_ONLY_ROUTES`): staff, or an agent with `content:edit` or `admin`.
+  // `games.editorial.ts`). Who can: the gate in this kon's kon.json (`http.gates`, applied by
+  // the core): staff, or an agent with `content:edit` or `admin`.
   // The declaration repeats the same for the agent (`EDITORIAL_LAYER`): the SDK
   // does not apply the host's "a key is not an account" rule.
 

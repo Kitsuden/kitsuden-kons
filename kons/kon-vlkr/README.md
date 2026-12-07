@@ -17,7 +17,7 @@ frontend; this kon is the bridge, which is why no kon is called "studio".
 
 | | |
 | --- | --- |
-| Version | 2.0.0 |
+| Version | 2.0.1 |
 | Maturity | experimental |
 | Mount | `/api/vlkr` |
 | Replaces | `kon-vekstudio` (`/api/ocr`) and `kon-ocr-training` (`/api/ocr-training`) |

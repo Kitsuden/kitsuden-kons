@@ -78,7 +78,7 @@ export function registry() {
  * skip that rule. So the policy's `actAsUser` action repeats it,
  * checked BEFORE validating, like the old `requireAuth`.
  *
- * The host's gate (`ADMIN_ONLY_ROUTES` in auth-guard.ts) only covers in
+ * The host's gate (this kon's `http.gates` in kon.json, applied by the core) only covers in
  * `/api/dms` file upload and download (admin only): the rest of the kon
  * depends on this. On those two it is declared anyway — it is weaker than the gate,
  * so it changes nothing — so they stay closed if the gate is removed.

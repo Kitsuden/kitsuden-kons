@@ -5,6 +5,25 @@ its maturity in the table of the [README](README.md). This file records releases
 
 ## Unreleased
 
+- **The kons declare the rules the core held for them** (needs Kitsuden with `http` in kon.json,
+  Kitsuden/kitsuden, branch feat/kon-declared-http). The core no longer names the kons of this
+  repository:
+  - **Role gates** (`http.gates` in kon.json) come from the core's `ADMIN_ONLY_ROUTES`, rule for
+    rule: blog, games, streamers, esports, cardsim, autobattler, crm, directory, booking and dms.
+  - **Own body limit** (`http.ownBodyLimit`): academy, dms, koe and vlkr.
+  - **kon-members 1.0.4** limits its sign-in link to 5 per hour, fail-closed (`rateLimits`).
+  - **kon-blog 2.1.0** serves `GET /api/blog/posts/count` (`count-posts`), which the core used to
+    answer by reading `blog_posts`.
+  - **Events** that the core's legacy lists granted are now opened by each emitter in kon.json:
+    blog (`events.public`), payments, ecommerce, newsletter and crm (`events.subscribers`).
+  - The guard `tests/guards/kon-http-declarations.test.ts` pins all of this.
+  - A patch release for every other kon involved: academy-lms 1.2.1, autobattler 1.1.1,
+    booking 1.2.1, cardsim 2.6.1, crm 1.3.1, directory 1.1.1, dms 2.1.2, ecommerce 1.3.1,
+    esports 1.1.1, games 2.2.2, koe 0.3.2, newsletter 1.2.2, payments 1.3.1, streamers 1.1.1
+    and vlkr 2.0.1.
+  - Update them together with the core: a new core with an older version of one of these kons
+    leaves that kon without its gates.
+
 - **kon-crm 1.3.0: agents with a job.** `get-deal-brief` (one read to prepare a meeting, with `attention`
   codes), `propose-deal-update` (a note, the next task, a stage move and observations in one sensitive
   bundle: one proposal, every part checked before anything is written), `list-stale-deals` and

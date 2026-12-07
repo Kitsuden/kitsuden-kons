@@ -229,6 +229,49 @@
         }
       }
     },
+    "http": {
+      "type": "object",
+      "description": "What the kon asks of the core's HTTP layer, applied under its mount before it runs (lib/kon-http.ts in Kitsuden). Read from kon.json and not from code so a kon switched on without a restart is gated from its first request.",
+      "additionalProperties": false,
+      "properties": {
+        "gates": {
+          "type": "array",
+          "maxItems": 50,
+          "description": "Role gates on the kon's own routes. The first rule that matches wins: narrow rules before broad ones.",
+          "items": {
+            "type": "object",
+            "required": ["path"],
+            "additionalProperties": false,
+            "properties": {
+              "path": {
+                "type": "string",
+                "pattern": "^/(?:[a-z0-9-]+(?:/[a-z0-9-]+)*)?$",
+                "description": "Relative to the mount: '/' is the whole kon, '/source' covers '/source' and below."
+              },
+              "methods": {
+                "type": "array",
+                "minItems": 1,
+                "items": { "enum": ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"] }
+              },
+              "pattern": {
+                "type": "string",
+                "maxLength": 300,
+                "description": "A regular expression, starting with ^, that the path relative to the mount must also match."
+              },
+              "role": { "enum": ["admin", "staff", "session"], "description": "admin by default; staff = admin or editor; session = any account." },
+              "agentScope": { "enum": ["content:edit"], "description": "An agent with this scope passes too." },
+              "withoutKonScope": { "type": "boolean", "description": "The scope of the whole kon (<kon>:*) does not open this rule." }
+            }
+          }
+        },
+        "ownBodyLimit": {
+          "type": "array",
+          "maxItems": 50,
+          "description": "Paths, relative to the mount, where the kon applies its own body limit instead of the API's.",
+          "items": { "type": "string", "pattern": "^/(?:[a-z0-9-]+(?:/[a-z0-9-]+)*)?$" }
+        }
+      }
+    },
     "entryPoint": {
       "type": "string"
     },

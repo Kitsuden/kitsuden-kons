@@ -2,7 +2,7 @@
   "id": "kon-crm",
   "name": "Kitsuden CRM",
   "description": "Complete CRM & Pipeline Management system. Includes contacts, companies, deal pipelines with Kanban view, activities, and sales automation.",
-  "version": "1.3.0",
+  "version": "1.3.1",
   "sdk": 1,
   "type": "kon",
   "tier": "common",
@@ -16,6 +16,26 @@
   "mount": {
     "path": "/api/crm",
     "router": "createCRMRouter"
+  },
+  "http": {
+    "gates": [
+      {
+        "path": "/",
+        "role": "staff",
+        "pattern": "^/(?!public(/|$))"
+      }
+    ]
+  },
+  "events": {
+    "subscribers": {
+      "kon-ecommerce": [
+        "crm:quote.accepted"
+      ],
+      "kon-newsletter": [
+        "crm:address.suppressed",
+        "crm:address.unsuppressed"
+      ]
+    }
   },
   "entryPoint": "./index.ts",
   "exports": {
@@ -59,14 +79,42 @@
   "reportAccess": {
     "agentScope": "crm:view",
     "restricted": {
-      "crm_deals": ["value", "lost_notes", "custom_fields"],
-      "crm_companies": ["annual_revenue", "custom_fields"],
-      "crm_contacts": ["notes", "custom_fields"],
-      "crm_activities": ["description", "outcome", "notes"],
-      "crm_deal_lines": ["unit_price", "line_total"],
-      "crm_quotes": ["subtotal", "tax", "total", "notes"],
-      "crm_sales_targets": ["amount"],
-      "crm_observations": ["value", "previous_value", "note"]
+      "crm_deals": [
+        "value",
+        "lost_notes",
+        "custom_fields"
+      ],
+      "crm_companies": [
+        "annual_revenue",
+        "custom_fields"
+      ],
+      "crm_contacts": [
+        "notes",
+        "custom_fields"
+      ],
+      "crm_activities": [
+        "description",
+        "outcome",
+        "notes"
+      ],
+      "crm_deal_lines": [
+        "unit_price",
+        "line_total"
+      ],
+      "crm_quotes": [
+        "subtotal",
+        "tax",
+        "total",
+        "notes"
+      ],
+      "crm_sales_targets": [
+        "amount"
+      ],
+      "crm_observations": [
+        "value",
+        "previous_value",
+        "note"
+      ]
     },
     "restrictedScope": "crm:read-all"
   },
