@@ -77,7 +77,7 @@ use a kon has had, not how many features it has:
 
 | Kon | Maturity | Version | SDK | Mounted at | What it does |
 | --- | --- | --- | --- | --- | --- |
-| `kon-blog` | stable | 2.1.0 | 1 | `/api/blog` | Complete CMS publishing platform. Includes all content management features: rich text editing, SEO metadata… |
+| `kon-blog` | stable | 2.2.0 | 1 | `/api/blog` | Complete CMS publishing platform. Includes all content management features: rich text editing, SEO metadata… |
 | `kon-members` | stable | 1.0.4 | 1 | `/api/members` | Paid memberships: tiers, members and content access control |
 | `kon-site` | beta | 0.1.0 | 1 | `/api/site` | Several public sites from one Kitsuden: each site's name, logo, colours and menu, and the domains that lead… |
 
@@ -88,10 +88,10 @@ use a kon has had, not how many features it has:
 | `kon-academy-lms` | beta | 1.2.1 | 1 | `/api/academy` | Complete Learning Management System with courses, modules, topics, quizzes, student progress, assignment… |
 | `kon-agile` | beta | 1.5.0 | 1 | `/api/agile` | Agile management where agents work as teammates: projects, customizable states, issues with unique keys… |
 | `kon-booking` | beta | 1.2.1 | 1 | `/api/booking` | Room and resource reservation system with availability tracking, amenities management and conflict detection. |
-| `kon-conta` | beta | 1.2.1 | 1 | `/api/conta` | General Ledger Engine with double entry, multi-currency, journal templates and JSONB metadata, plus what a… |
+| `kon-conta` | beta | 1.3.0 | 1 | `/api/conta` | General Ledger Engine with double entry, multi-currency, journal templates and JSONB metadata, plus what a… |
 | `kon-crm` | beta | 1.3.1 | 1 | `/api/crm` | Complete CRM & Pipeline Management system. Includes contacts, companies, deal pipelines with Kanban view… |
-| `kon-directory` | beta | 1.1.1 | 1 | `/api/directory` | Employee profiles, departments, positions, and organizational hierarchy. |
-| `kon-dms` | beta | 2.1.2 | 1 | `/api/dms` | Versioned document management with hierarchical categories, approval workflows, semantic versioning, and… |
+| `kon-directory` | beta | 1.2.0 | 1 | `/api/directory` | Employee profiles, departments, positions, and organizational hierarchy. |
+| `kon-dms` | beta | 2.2.0 | 1 | `/api/dms` | Versioned document management with hierarchical categories, approval workflows, semantic versioning, and… |
 | `kon-ecommerce` | beta | 1.3.1 | 1 | `/api/shop` | Sale of digital products and made-to-order items: online payment, downloads and license keys, discount codes… |
 | `kon-koe` | experimental | 0.3.2 | 1 | `/api/koe` | One inbox for WhatsApp Cloud API, Messenger, Instagram and web chat: bot and human handoff, Meta windows and… |
 | `kon-listings` | experimental | 0.2.0 | 1 | `/api/listings` | Listings of any kind (real estate, vehicles, jobs) with a public search for your own site, inquiries from… |
@@ -104,7 +104,7 @@ use a kon has had, not how many features it has:
 | Kon | Maturity | Version | SDK | Mounted at | What it does |
 | --- | --- | --- | --- | --- | --- |
 | `kon-comments` | beta | 1.0.3 | 1 | `/api/comments` | Polymorphic comments with limited threads, one vote per user and moderation that hides without breaking the… |
-| `kon-newsletter` | beta | 1.2.2 | 1 | `/api/newsletter` | Members, double opt-in, segments and campaigns. Delivery delegated to Resend, Mailgun, Postal or any SMTP |
+| `kon-newsletter` | beta | 1.3.0 | 1 | `/api/newsletter` | Members, double opt-in, segments and campaigns. Delivery delegated to Resend, Mailgun, Postal or any SMTP |
 | `kon-wiki` | beta | 1.4.0 | 1 | `/api/wiki` | Wikis with history, one per game (/<game>/wiki/): immutable revisions, diff, revert, [[wiki]] links with… |
 | `kon-assistant` | experimental | 2.0.0 | 1 | `/api/assistant` | The conversational face of the core's agents: team assistants with tool groups, public website bots with an… |
 | `kon-dc` | experimental | 0.6.0 | 1 | `/api/dc` | Discord bots built from declarative blueprints: modules you switch on per server, slash commands over HTTP… |
@@ -121,7 +121,7 @@ use a kon has had, not how many features it has:
 | `kon-collection` | beta | 1.0.2 | 1 | `/api/collection` | What each reader already has: marks the records of an index that they have obtained and keeps count |
 | `kon-esports` | beta | 1.1.1 | 1 | `/api/esports` | Complete esports competitive ecosystem with players, teams, tournaments, and match tracking. |
 | `kon-formulas` | beta | 1.1.0 | 1 | `/api/formulas` | Game formula engine: safe allowlist evaluator, derived stat systems with dependency resolution |
-| `kon-games` | beta | 2.2.2 | 1 | `/api/games` | Full game catalog with metadata, screenshots, specs, platforms, tags, and collections. Cover art, screenshots… |
+| `kon-games` | beta | 2.3.0 | 1 | `/api/games` | Full game catalog with metadata, screenshots, specs, platforms, tags, and collections. Cover art, screenshots… |
 | `kon-maps` | beta | 1.1.0 | 1 | `/api/maps` | Interactive game maps: layers, categories, markers with normalized coordinates and clustering |
 | `kon-streamers` | beta | 1.1.1 | 1 | `/api/streamers` | Live streamer tracking across Twitch, YouTube, and Kick with real-time status sync. |
 | `kon-tierlist` | beta | 1.2.0 | 1 | `/api/tierlist` | Tier lists with two surfaces: editorial templates with diff between patches, and personal lists shareable by… |
