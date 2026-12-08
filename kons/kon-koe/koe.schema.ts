@@ -172,6 +172,8 @@ export const koeMedia = pgTable("koe_media", {
   playableKey: text("playable_key"),
   waveform: jsonb("waveform").$type<number[] | null>(),
   transcript: text("transcript"),
+  /** What another kon read in the file (kon-vlkr: "cedula received and read"), shown to the AI bot. */
+  summary: text("summary"),
   animated: boolean("animated").notNull().default(false),
   status: text("status").$type<"pending" | "ready" | "failed">().notNull().default("pending"),
   error: text("error"),

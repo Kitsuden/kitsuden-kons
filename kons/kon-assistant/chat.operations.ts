@@ -552,6 +552,7 @@ export function chatOperations(ctx: KonContext): AnyOperation[] {
     "/bots/:slug/attachments",
     {
       id: "attach-to-chat",
+      upstream: "ocr",
       summary: "Attach a file to a team chat",
       description:
         "Its text becomes something only that conversation searches (\"what does this contract say?\"); without `conversationId` it starts one. Text and Markdown as they are; PDF, HTML and images base64, through kon-ingest (422 without it). At most 5 per conversation and 200,000 characters of text each. Admins and editors.",
@@ -677,6 +678,7 @@ export function chatOperations(ctx: KonContext): AnyOperation[] {
     "/public/bots/:slug/attachments",
     {
       id: "attach-to-public-chat",
+      upstream: "ocr",
       summary: "Attach a file to a public chat",
       description:
         "The same as `attach-to-chat`, for a visitor's own conversation: only that conversation searches it. Rate limited per connection.",

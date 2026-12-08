@@ -26,7 +26,7 @@ its maturity in the table of the [README](README.md). This file records releases
   - Update these kons before the core that drops its copies, or their tabs come up empty.
 
 - **The kons declare the rules the core held for them** (needs Kitsuden with `http` in kon.json,
-  Kitsuden/kitsuden, branch feat/kon-declared-http). The core no longer names the kons of this
+  Kitsuden/kitsuden#87). The core no longer names the kons of this
   repository:
   - **Role gates** (`http.gates` in kon.json) come from the core's `ADMIN_ONLY_ROUTES`, rule for
     rule: blog, games, streamers, esports, cardsim, autobattler, crm, directory, booking and dms.
@@ -39,10 +39,60 @@ its maturity in the table of the [README](README.md). This file records releases
   - The guard `tests/guards/kon-http-declarations.test.ts` pins all of this.
   - A patch release for every other kon involved: academy-lms 1.2.1, autobattler 1.1.1,
     booking 1.2.1, cardsim 2.6.1, crm 1.3.1, directory 1.1.1, dms 2.1.2, ecommerce 1.3.1,
-    esports 1.1.1, games 2.2.2, koe 0.3.2, newsletter 1.2.2, payments 1.3.1, streamers 1.1.1
-    and vlkr 2.0.1.
-  - Update them together with the core: a new core with an older version of one of these kons
-    leaves that kon without its gates.
+    esports 1.1.1, games 2.2.2, newsletter 1.2.2, payments 1.3.1 and streamers 1.1.1. koe and
+    vlkr ship it in 0.4.0 and 2.1.0, with the `upstream` declarations below.
+  - A core from Kitsuden/kitsuden#87 on keeps the former rules for an older version of these kons,
+    with a warning, so the core can be updated first.
+- **Operations say which outside service they call (`upstream`).** 46 operations in 12 kons that
+  call a service outside Kitsuden while they answer now declare it, which needs Kitsuden with
+  `upstream` on operations (Kitsuden/kitsuden#85). The declaration adds the 502
+  (`KITSUDEN_E_BAD_GATEWAY`) to the operation's errors, so the hand-written 502s are gone, and keeps
+  the operation out of contract fuzzing, where no such service exists. `vlkr` (kon-vlkr: send, sync,
+  check, summary, health), `facebook` (kon-blog `refresh-og-cache`), `tournament-platform` and
+  `matcherino` (kon-esports import and prize pool), `startgg` (kon-broadcast), `aws-sns` (kon-newsletter
+  SES webhook), `payment-provider` (kon-payments checkout, portal, cancel, order checkout, PayPal
+  webhook, Tilopay return; kon-ecommerce `pay-my-order`), `odoo` (kon-odoo connection check, wallet,
+  orders and cart checkout with wallet), `meta` (kon-koe channel check and templates), `koe-media`
+  (kon-koe `upload-media`), `discord` (kon-dc: member login and purchase, channels, roles, emojis,
+  commands, panels, permissions, Watchtower, assistant), `mail-provider` (kon-crm send and sync) and
+  `ocr` (kon-assistant attachments). Not declared: storage, the LLM and embeddings, which the core
+  provides and answers for, and work done in queue jobs or after the response.
+
+- **kon-vlkr 2.1.0: documents through koe, and from documents to records.** The kon follows each
+  job it sends (`vlkr:sync` `follow` jobs from 3 seconds to 8 minutes), and a 5-minute `resync`
+  schedule catches the rest; the vlkr webhook (`POST /api/vlkr/webhook`) is optional. Each sync
+  updates the mirror and acts once per change: events `vlkr:document.read`, `.corrected`, `.applied` and
+  `.apply-failed` (ID numbers masked to their last 4 characters). The rule step
+  `kon-vlkr:read-media`, fired on `koe:media.ready`, reads the photo a contact sends and answers in
+  the conversation through koe: another photo when it is unreadable, then a person after
+  `maxAttempts`; notes for the team. Destinations per document type (`vlkr_destinations`, admin):
+  link to the koe contact, complete the CRM contact, suggest which open invoice a receipt pays (a
+  person records it), or record a supplier invoice as a project expense. Also `submitDocument()` for
+  other kons, the `vlkr:submit` queue, operations `submit-document`, `sync-document` and the
+  destinations, and rule steps `read-document` and `link-document`. The connection to vlkr is set in
+  the admin (view **VLKR connection**, operations `get-connection`, `save-connection`,
+  `check-connection`, table `vlkr_settings`, migration `0002_connection.sql`): address, key sealed
+  with the installation's secrets key, optional webhook with a secret the kon generates and sends
+  with each job, and how many days vlkr keeps the original (30, sent per job). `VLKR_URL`,
+  `VLKR_API_KEY`, `VLKR_CALLBACK_URL` and `VLKR_WEBHOOK_SECRET` remain only as a fallback. Other kons
+  read text through `vlkr.bridge.ts` (`vlkrReader()`), with this connection and never its key.
+
+- **kon-ingest 0.2.3: vlkr through kon-vlkr.** Images and scanned PDFs are read through kon-vlkr's
+  bridge when kon-vlkr runs and its connection is set, so the key lives only in kon-vlkr's panel.
+  Without kon-vlkr, `VLKR_URL` and `VLKR_API_KEY` work as before; `OCR_SIDECAR_URL` still wins.
+
+- **kon-koe 0.4.0: files for other kons.** `koe:media.ready` once a contact's file is stored (shared
+  with kon-vlkr) and `readMedia(mediaId)` to read it in-process. The queue `koe:document-replies`,
+  open to kon-vlkr only, sends its answer as the bot (as the system before a handoff), writes the note
+  and hands off, under koe's own rules. It also keeps one line on what was read on the file (migration
+  `0001_media_summary.sql`, column `koe_media.summary`): the AI bot reads "[image: cedula received and
+  read …]" instead of "[image]", IDs masked.
+
+- **kon-crm 1.3.0: `crm.bridge.ts`.** `completeContact()` merges custom fields into an existing
+  contact for other kons; it never creates one.
+
+- **kon-conta 1.3.0: `findInvoiceForPayment()`** in the bridge: which issued invoice a payment's amount
+  (and reference) fits. It only reads; a person records the payment.
 
 - **kon-crm 1.3.0: agents with a job.** `get-deal-brief` (one read to prepare a meeting, with `attention`
   codes), `propose-deal-update` (a note, the next task, a stage move and observations in one sensitive

@@ -35,6 +35,7 @@ import {
   oggOpusInfo,
   parseWaveform,
   processMedia,
+  readMedia,
   setSidecarConfig,
   setSidecarFetch,
   sha256Matches,
@@ -207,6 +208,8 @@ describe("koe media end to end", () => {
     k.request(actor, "POST", "/media", form({ kind, file: { bytes, name, type }, ...(conversationId ? { conversationId } : {}) }));
 
   const mediaRow = async (id: string) => (await k.rows<any>("SELECT * FROM koe_media WHERE id = $1", [id]))[0];
+  /** The `koe:media.ready` events announced for one file. */
+  const readyEvents = (mediaId: string) => k.events.filter((e) => e.name === "koe:media.ready" && e.data.mediaId === mediaId).map((e) => e.data);
   const inboundMedia = async (externalId: string) =>
     (await k.rows<any>("SELECT m.* FROM koe_media m JOIN koe_messages g ON g.media_id = m.id WHERE g.external_id = $1", [externalId]))[0];
 
@@ -271,6 +274,16 @@ describe("koe media end to end", () => {
     expect(download).toBeDefined();
     expect(k.opened).toContain("download-media");
     expect(k.broadcasts.some((b) => b.channel === `kon:koe:conversation:${conv}` && b.message.type === "media" && b.message.status === "ready")).toBe(true);
+
+    // Other kons (kon-vlkr) hear that the contact's file is stored, and read it in-process.
+    const [imgMsg] = await k.rows<any>("SELECT g.id, c.contact_id FROM koe_messages g JOIN koe_conversations c ON c.id = g.conversation_id WHERE g.external_id = 'wamid.img1'");
+    expect(readyEvents(img.id)).toEqual([
+      expect.objectContaining({ mediaId: img.id, messageId: imgMsg.id, conversationId: conv, channelKind: "whatsapp", contactId: imgMsg.contact_id, kind: "image", mime: "image/jpeg", sizeBytes: JPEG.length }),
+    ]);
+    expect(readyEvents(voice.id)).toHaveLength(1);
+    const read = await readMedia(img.id);
+    expect(read).toMatchObject({ id: img.id, conversationId: conv, kind: "image", mime: "image/jpeg", sha256: hex(JPEG) });
+    expect(read!.bytes.equals(JPEG)).toBe(true);
   });
 
   it("refuses a media URL that is not a Meta host: failed at once, never fetched, never retried", async () => {
@@ -280,6 +293,8 @@ describe("koe media end to end", () => {
     const m = await inboundMedia("wamid.evil1");
     expect(m).toMatchObject({ status: "failed", storage_key: null });
     expect(m.error).toMatch(/Meta host/);
+    expect(readyEvents(m.id)).toHaveLength(0);
+    expect(await readMedia(m.id)).toBeNull();
     expect(k.graphCalls.slice(before).some((c) => c.url.includes("evil.example.com"))).toBe(false);
     expect(k.jobs.filter((j) => j.queue === "koe-media")).toHaveLength(0);
   });
@@ -293,10 +308,12 @@ describe("koe media end to end", () => {
     const job = (attempt: number) => ({ id: "j", queue: "koe-media", name: "download", payload: { mediaId: m.id }, attempt, maxAttempts: 6, actor: null, requestId: null });
     await expect(processMedia(k.ctx, job(1))).rejects.toThrow(); // retryable: the queue tries again
     expect((await mediaRow(m.id)).status).toBe("pending");
+    expect(await readMedia(m.id)).toBeNull();
     served.FLAKY1!.status = undefined;
     await processMedia(k.ctx, job(2));
     expect(await mediaRow(m.id)).toMatchObject({ status: "ready", sha256: hex(PNG) });
     await processMedia(k.ctx, job(3)); // idempotent: already ready
+    expect(readyEvents(m.id)).toHaveLength(1); // announced once, by the run that stored it
   });
 
   it("without a sidecar: a sticker must already fit, a browser recording becomes plain audio and says why", async () => {
@@ -308,7 +325,9 @@ describe("koe media end to end", () => {
 
     const ok = await upload("a", "sticker", webp(512, 512, false, 5000), "ok.webp", "image/webp");
     expect(ok.status, await ok.clone().text()).toBe(201);
-    expect((await json(ok)).data).toMatchObject({ kind: "sticker", mime: "image/webp", status: "ready", conversationId: null });
+    const okData = (await json(ok)).data;
+    expect(okData).toMatchObject({ kind: "sticker", mime: "image/webp", status: "ready", conversationId: null });
+    expect(readyEvents(okData.id)).toHaveLength(0); // an agent's upload is not a contact's file
 
     const rec = await upload("a", "voice", WEBM, "rec.webm", "audio/webm;codecs=opus");
     expect(rec.status).toBe(201);
@@ -469,6 +488,8 @@ describe("koe media end to end", () => {
 
     const [msg] = await k.rows<any>("SELECT * FROM koe_messages WHERE id = $1", [first.id]);
     expect(msg).toMatchObject({ kind: "image", body: "mira", direction: "in" });
+    // Stored on arrival, announced once (the replay above did not announce it again).
+    expect(readyEvents(msg.media_id)).toEqual([expect.objectContaining({ messageId: msg.id, channelKind: "webchat", kind: "image" })]);
     const media = await mediaRow(msg.media_id);
     expect(media).toMatchObject({ status: "ready", sha256: hex(PNG), conversation_id: msg.conversation_id });
     expect(k.files.get(media.storage_key)?.equals(PNG)).toBe(true);

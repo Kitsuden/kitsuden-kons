@@ -347,6 +347,13 @@ Events, after the sync's transaction commits: `crm:message.received` (`messageId
 `mailboxAddresses`) and `crm:meeting.synced` (`eventId`, `visibility`, `mailboxId`, `ownerId`,
 `title`, `startsAt`, `endsAt`, `attendees`, `organizer`, `cancelled`, `mailboxAddresses`).
 
+## Completing contacts from another kon
+
+`crm.bridge.ts` exports `completeContact(db, { contactId, customFields })`, which other kons import at run
+time (kon-vlkr fills in an ID card's number, name and birth date). It merges the given custom fields into a
+contact that exists and never creates one, never touches the built-in columns, and says whether anything
+changed. The caller decides whether the change is allowed and runs it inside `asSystem`.
+
 ## Who can do what
 
 The policy is `crm.policy.ts` (resources `crm` and `crm-authorship`); the access dials are

@@ -2,8 +2,8 @@
   "$schema": "../../schemas/kon-schema.json",
   "id": "kon-vlkr",
   "name": "VLKR",
-  "description": "Everything about documents and OCR in Kitsuden, through vlkr (the CPU-first reader that validates what it reads and escalates only when needed): send documents from apps and agents, review them by hand and retrain in VLKR Studio, follow results live, see analytics, and link each job to a Kitsuden record. Replaces kon-vekstudio and kon-ocr-training.",
-  "version": "2.0.1",
+  "description": "Everything about documents and OCR in Kitsuden, through vlkr (the CPU-first reader that validates what it reads and escalates only when needed): send documents from apps and agents, review them by hand and retrain in VLKR Studio, follow results live, see analytics, and link each job to a Kitsuden record. Documents can also arrive through koe (WhatsApp, Messenger, Instagram, web chat): the contact is asked for another photo when one is unreadable, and what was read completes CRM contacts, suggests which invoice a receipt pays, or records a supplier invoice as a project expense. Replaces kon-vekstudio and kon-ocr-training.",
+  "version": "2.1.0",
   "sdk": 1,
   "type": "kon",
   "tier": "specialized",
@@ -22,7 +22,7 @@
       "name": "vlkr_documents",
       "label": "VLKR documents",
       "icon": "FileScan",
-      "description": "Documents sent to vlkr: job id, state, result status (ok, review, unreadable), backend and tier that read it, and an optional link to any Kitsuden record",
+      "description": "Documents sent to vlkr: job id, state, result status (ok, review, unreadable), backend and tier that read it, where it came from (a person, an agent, a koe conversation, a rule), what its destinations did, and an optional link to any Kitsuden record",
       "searchableFields": [
         "filename",
         "jobId",
@@ -34,8 +34,31 @@
         "backend",
         "documentType",
         "entityType",
-        "createdBy"
+        "createdBy",
+        "sourceKind",
+        "applyState"
       ]
+    },
+    {
+      "name": "vlkr_destinations",
+      "label": "VLKR destinations",
+      "icon": "Route",
+      "description": "What Kitsuden does with each document type once vlkr has read it: link it, complete a CRM contact, suggest an invoice payment, record a project expense",
+      "searchableFields": [
+        "documentType",
+        "target"
+      ],
+      "filterableFields": [
+        "documentType",
+        "target",
+        "enabled"
+      ]
+    },
+    {
+      "name": "vlkr_settings",
+      "label": "VLKR connection",
+      "icon": "Link",
+      "description": "The connection to vlkr set in the admin panel: its address, its key and the webhook secret (both sealed, never shown), whether the webhook is on and how many days vlkr keeps originals"
     }
   ],
   "admin": {
@@ -50,13 +73,28 @@
         "title": "VLKR documents",
         "icon": "ScanText",
         "table": "vlkr_documents"
+      },
+      {
+        "id": "destinations",
+        "type": "grid",
+        "title": "VLKR destinations",
+        "icon": "Route",
+        "table": "vlkr_destinations"
+      },
+      {
+        "id": "connection",
+        "type": "element",
+        "title": "VLKR connection",
+        "icon": "Link",
+        "element": "vlkr-connection",
+        "src": "admin/vlkr-connection.js"
       }
     ]
   },
   "features": {
     "proxy": {
       "upstream": "vlkr",
-      "env": "VLKR_URL (default http://vlkr:8015), VLKR_API_KEY",
+      "env": "Optional fallback: VLKR_URL (default http://vlkr:8015), VLKR_API_KEY. Set both in the admin panel (Connection view) instead: the key is sealed with the installation's secrets key.",
       "paths": [
         "v1/read",
         "v1/jobs",
@@ -73,6 +111,11 @@
     "sse": {
       "enabled": true,
       "path": "/api/vlkr/v1/events"
+    },
+    "webhook": {
+      "path": "/api/vlkr/webhook",
+      "optional": true,
+      "description": "Off by default: the kon follows its own jobs. On (Connection view), the kon sends its callback address and a secret it generated with each job; vlkr must allow the callback's host (VLKR_WEBHOOK_ALLOWED_HOSTS)."
     }
   },
   "compatibility": {

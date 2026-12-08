@@ -14,6 +14,7 @@
     "crm.agents.ts",
     "crm.automation.ts",
     "crm.billing.ts",
+    "crm.bridge.ts",
     "crm.capture.ts",
     "crm.connected.ts",
     "crm.context.ts",

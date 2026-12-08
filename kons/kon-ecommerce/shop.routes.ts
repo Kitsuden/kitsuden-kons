@@ -658,6 +658,7 @@ export function shopOperations(ctx: KonContext, deps: ShopDependencies = {}): An
     "/orders/:id/checkout",
     {
       id: "pay-my-order",
+      upstream: "payment-provider",
       summary: "Open the payment page for my order (buyer)",
       description:
         "Opens a one-time payment for a pending order through kon-payments (`provider`: one of the order's `paymentProviders`) and returns the provider's URL. The amount is the order's total, never the caller's; return URLs must be on the site's own origins. Needs the order's token. 404 for a wrong token or an unknown provider, 409 if the order is no longer pending, 422 for a return URL that is not allowed, 502 if the provider does not answer, 503 if no payment kon is installed. Public.",

@@ -93,7 +93,7 @@ use a kon has had, not how many features it has:
 | `kon-directory` | beta | 1.2.0 | 1 | `/api/directory` | Employee profiles, departments, positions, and organizational hierarchy. |
 | `kon-dms` | beta | 2.2.0 | 1 | `/api/dms` | Versioned document management with hierarchical categories, approval workflows, semantic versioning, and… |
 | `kon-ecommerce` | beta | 1.3.1 | 1 | `/api/shop` | Sale of digital products and made-to-order items: online payment, downloads and license keys, discount codes… |
-| `kon-koe` | experimental | 0.3.2 | 1 | `/api/koe` | One inbox for WhatsApp Cloud API, Messenger, Instagram and web chat: bot and human handoff, Meta windows and… |
+| `kon-koe` | experimental | 0.4.0 | 1 | `/api/koe` | One inbox for WhatsApp Cloud API, Messenger, Instagram and web chat: bot and human handoff, Meta windows and… |
 | `kon-listings` | experimental | 0.2.0 | 1 | `/api/listings` | Listings of any kind (real estate, vehicles, jobs) with a public search for your own site, inquiries from… |
 | `kon-odoo` | experimental | 0.1.0 | 1 | `/api/odoo` | Odoo as the ERP behind a shop: a mirror of its catalog, stock and prices kept in step by signed notices… |
 | `kon-office` | experimental | 0.1.0 | 1 | `/api/office` | Watch your agents work: each one drawn at a desk, with what it is doing now, what waits for approval and how… |
@@ -130,8 +130,8 @@ use a kon has had, not how many features it has:
 
 | Kon | Maturity | Version | SDK | Mounted at | What it does |
 | --- | --- | --- | --- | --- | --- |
-| `kon-ingest` | experimental | 0.2.2 | 1 | `/api/ingest` | Extracts text from documents (text, markdown, HTML; PDF with the optional 'unpdf'; images and scans through… |
-| `kon-vlkr` | experimental | 2.0.1 | 1 | `/api/vlkr` | Everything about documents and OCR in Kitsuden, through vlkr (the CPU-first reader that validates what it… |
+| `kon-ingest` | experimental | 0.2.3 | 1 | `/api/ingest` | Extracts text from documents (text, markdown, HTML; PDF with the optional 'unpdf'; images and scans through… |
+| `kon-vlkr` | experimental | 2.1.0 | 1 | `/api/vlkr` | Everything about documents and OCR in Kitsuden, through vlkr (the CPU-first reader that validates what it… |
 <!-- KONS:END -->
 
 Every kon declares the kon SDK version it is written for (`"sdk": 1` in its `kon.json`). Kitsuden
