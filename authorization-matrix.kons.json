@@ -1282,5 +1282,14 @@
   "PATCH /api/lore/worlds/:world/timeline/:id": "staff",
   "DELETE /api/lore/worlds/:world/timeline/:id": "staff",
   "ALL /api/lore": "middleware",
-  "ALL /api/lore/*": "middleware"
+  "ALL /api/lore/*": "middleware",
+  "POST /api/vlkr/webhook": "public",
+  "POST /api/vlkr/documents": "staff",
+  "POST /api/vlkr/documents/:jobId/sync": "user",
+  "GET /api/vlkr/destinations": "admin",
+  "PUT /api/vlkr/destinations": "admin",
+  "DELETE /api/vlkr/destinations/:id": "admin",
+  "GET /api/vlkr/connection": "admin",
+  "PUT /api/vlkr/connection": "admin",
+  "POST /api/vlkr/connection/check": "admin"
 }

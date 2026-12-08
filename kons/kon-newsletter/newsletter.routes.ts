@@ -536,6 +536,7 @@ export function newsletterOperations(
     "/webhook/:provider",
     {
       id: "receive-webhook",
+      upstream: "aws-sns",
       summary: "Delivery feedback webhook",
       description:
         "Bounce/complaint/unsubscribe events from the email provider, authenticated by the provider's signature over the raw body. 404 for an unconfigured provider, 400 for an invalid signature or payload; irrelevant events answer 200 with `ignored`.",

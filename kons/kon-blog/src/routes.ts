@@ -2707,6 +2707,7 @@ export function blogOperations(ctx: KonContext): AnyOperation[] {
   ops.push(
     defineOperation({
       id: "refresh-og-cache",
+      upstream: "facebook",
       method: "POST",
       route: "/:slug/refresh-og-cache",
       summary: "Ask Facebook to re-scrape a post",
@@ -2717,7 +2718,6 @@ export function blogOperations(ctx: KonContext): AnyOperation[] {
       idempotent: true,
       input: { params: ParamSlug, query: QueryBaseUrl },
       output: { schema: Generic },
-      errors: ["KITSUDEN_E_BAD_GATEWAY"],
       mcp: { exclude: "calls an external service (Facebook) with a caller-chosen base URL" },
       handle: async (input, { c }) => {
         try {

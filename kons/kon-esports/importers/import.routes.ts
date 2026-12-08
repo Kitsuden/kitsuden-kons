@@ -154,6 +154,7 @@ export function importOperations(ctx: KonContext): AnyOperation[] {
     "/tournament/:id/import",
     {
       id: "import-tournament",
+      upstream: "tournament-platform",
       summary: "Import participants (and sets) from another platform",
       description:
         "Two steps with the same call: without `confirm` it returns a preview (who is created, updated or missing, prize pool, warnings) and writes nothing; with `confirm: true` it applies it. 502 when the other platform fails (retry), 400 when the reference is wrong. Tournament staff only.",
@@ -163,7 +164,7 @@ export function importOperations(ctx: KonContext): AnyOperation[] {
       sensitive: true,
       input: { params: TournamentParam, body: ImportBodyValue.optional() },
       output: { schema: Obj },
-      errors: ["KITSUDEN_E_NOT_FOUND", "KITSUDEN_E_BAD_GATEWAY"],
+      errors: ["KITSUDEN_E_NOT_FOUND"],
     },
     async (c) => {
       const tournamentId = c.req.param("id");
@@ -278,6 +279,7 @@ export function importOperations(ctx: KonContext): AnyOperation[] {
     "/tournament/:id/prize-pool/sync",
     {
       id: "sync-prize-pool",
+      upstream: "matcherino",
       summary: "Refresh the prize pool from Matcherino",
       description:
         "Reads the current prize pool of the linked Matcherino tournament, stores a snapshot and updates the tournament. 409 if the tournament is not linked to Matcherino. Tournament staff only.",
@@ -285,7 +287,7 @@ export function importOperations(ctx: KonContext): AnyOperation[] {
       permission: ORGANIZATION_ONLY,
       input: { params: TournamentParam },
       output: { schema: Obj },
-      errors: ["KITSUDEN_E_NOT_FOUND", "KITSUDEN_E_CONFLICT", "KITSUDEN_E_BAD_GATEWAY"],
+      errors: ["KITSUDEN_E_NOT_FOUND", "KITSUDEN_E_CONFLICT"],
     },
     async (c) => {
       const tournamentId = c.req.param("id");

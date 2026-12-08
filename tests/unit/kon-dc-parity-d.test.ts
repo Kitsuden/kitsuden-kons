@@ -10,7 +10,7 @@ import { EventEmitter } from "node:events";
 
 import type { PGlite } from "@electric-sql/pglite";
 import { AppError } from "@kitsuden/engine";
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createTestKonContext } from "../../.kitsuden/apps/api/src/lib/test-kon-context";
 import { rlsHost } from "../../.kitsuden/tests/unit/helpers/rls-host";
@@ -96,6 +96,12 @@ const videos: VideoHit[] = [];
 let client: PGlite;
 let engine: DcEngine;
 let clockOffsetMs = 0;
+// When set, the engine's clock stands still at this instant (plus the offset): a check that counts
+// per minute must not straddle a minute boundary.
+let frozenAtMs: number | null = null;
+afterEach(() => {
+  frozenAtMs = null;
+});
 let request: ReturnType<typeof requestAs>;
 let app: { request: (u: string, i?: RequestInit) => Response | Promise<Response> };
 
@@ -210,7 +216,7 @@ beforeAll(async () => {
         search: async () => searchHits,
         youtube: null,
       },
-      now: () => new Date(Date.now() + clockOffsetMs),
+      now: () => new Date((frozenAtMs ?? Date.now()) + clockOffsetMs),
       onEngine: (e) => {
         engine = e;
       },
@@ -456,6 +462,8 @@ describe("kon-dc parity D: role_add and role_remove triggers", () => {
       });
     const said = () => calls.filter((c) => c.fn === "sendMessage").map((c) => (typeof c.args[1] === "string" ? c.args[1] : (c.args[1] as { content: string }).content));
 
+    // The clock stands still from the first role change on (see the limit below).
+    frozenAtMs = Date.now();
     calls.length = 0;
     await audit([ROLE], []);
     expect(said()).toEqual([]);
@@ -467,10 +475,12 @@ describe("kon-dc parity D: role_add and role_remove triggers", () => {
     await gatewayEvent("GUILD_AUDIT_LOG_ENTRY_CREATE", { user_id: MOD, action_type: 22, target_id: MEMBER });
     expect(said()).toEqual([]);
 
-    // At most 10 role-trigger runs per member and minute.
+    // At most 10 role-trigger runs per member and minute: 2 above, 8 of these. The limit counts per
+    // clock minute, so the clock stands still: crossing into the next minute gave 12 instead of 8.
     calls.length = 0;
     for (let i = 0; i < 12; i++) await audit([VIP], []);
     expect(said().length).toBe(8);
+    frozenAtMs = null;
 
     expect((await request("staff", "POST", "/blueprints/validate", { definition: { triggers: [{ on: "message", match: { roleId: VIP }, steps: [{ do: "stop" }] }] } })).status).not.toBe(500);
   });
