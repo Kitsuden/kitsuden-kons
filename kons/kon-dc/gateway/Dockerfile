@@ -3,7 +3,7 @@
 #   docker build -t kitsuden/dc-gateway kons/kon-dc/gateway
 #
 # Result: one ~6 MB binary + CA certificates, running as an unprivileged user, no shell.
-FROM golang:1.25-alpine AS build
+FROM golang:1.27-alpine AS build
 WORKDIR /src
 RUN apk add --no-cache ca-certificates
 COPY go.mod go.sum ./
