@@ -1,6 +1,6 @@
 {
   "name": "@kitsuden/kon-blog",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "description": "Kitsuden Core Kon - Blog & Content Publishing (rich text, SEO, scheduling)",
   "type": "module",
   "main": "./src/index.ts",
@@ -12,6 +12,7 @@
     "SEO_GUIDE.md",
     "SOCIAL_PREVIEW_GUIDE.md",
     "WHATSAPP_OG_GUIDE.md",
+    "admin",
     "index.ts",
     "kon.json",
     "migrations",

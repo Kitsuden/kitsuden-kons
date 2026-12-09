@@ -3,7 +3,7 @@
   "id": "kon-directory",
   "name": "Employee Directory",
   "description": "Employee profiles, departments, positions, and organizational hierarchy.",
-  "version": "1.1.1",
+  "version": "1.2.0",
   "sdk": 1,
   "type": "kon",
   "tier": "specialized",
@@ -128,6 +128,14 @@
         "title": "Organizations",
         "singularName": "organization",
         "table": "directory_organizations"
+      },
+      {
+        "id": "org-chart",
+        "type": "element",
+        "title": "Org chart",
+        "element": "directory-org-chart",
+        "src": "admin/org-chart.js",
+        "icon": "Network"
       }
     ]
   },

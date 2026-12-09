@@ -1,12 +1,13 @@
 {
   "name": "@kitsuden/kon-games",
-  "version": "2.2.2",
+  "version": "2.3.0",
   "description": "Game library with IGDB integration, collections, platforms, tags, screenshots, and trailers",
   "type": "module",
   "main": "./index.ts",
   "files": [
     "AGENTS.md",
     "README.md",
+    "admin",
     "games.db.ts",
     "games.editorial.ts",
     "games.policy.ts",

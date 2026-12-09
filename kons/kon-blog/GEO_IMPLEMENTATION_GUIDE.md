@@ -507,10 +507,11 @@ cost, not a one-off.
 **What is there instead.** An own block editor, already written and with no
 external editor dependency:
 
-- `packages/admin/src/lib/components/editor/SlashCommandEditor.svelte`
-- `packages/admin/src/lib/components/builder/BlockEditor.svelte`
+- `packages/admin/src/lib/components/builder/BlockEditor.svelte` in the Kitsuden core, the block
+  editor of its page builder.
+- kon-blog's own post editor (`admin-src/editor/`), with a markdown and a quick mode.
 
-It supports headings, image, quote, code, divider and button via slash commands.
+kon-blog 2.2.0 shows a post's blocks but does not edit them yet: the block editor is the core's.
 
 **If someday more is needed than what the own editor gives**, the alternative is
 **TipTap** (on top of ProseMirror), which does have official Svelte support. Lexical

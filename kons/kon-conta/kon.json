@@ -357,23 +357,31 @@
       },
       {
         "id": "journal-form",
-        "type": "custom",
-        "title": "New journal entry"
+        "type": "element",
+        "title": "New journal entry",
+        "element": "conta-journal-form",
+        "src": "admin/journal-form.js"
       },
       {
         "id": "reports",
-        "type": "custom",
-        "title": "Reports"
+        "type": "element",
+        "title": "Reports",
+        "element": "conta-reports",
+        "src": "admin/reports.js"
       },
       {
         "id": "disbursement-form",
-        "type": "custom",
-        "title": "Reimbursable expenses"
+        "type": "element",
+        "title": "Reimbursable expenses",
+        "element": "conta-disbursement-form",
+        "src": "admin/disbursement-form.js"
       },
       {
         "id": "template-form",
-        "type": "custom",
-        "title": "New template"
+        "type": "element",
+        "title": "New template",
+        "element": "conta-template-form",
+        "src": "admin/template-form.js"
       }
     ]
   },
