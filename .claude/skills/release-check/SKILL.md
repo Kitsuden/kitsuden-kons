@@ -22,20 +22,23 @@ Do not fix anything unless the user asks; do not commit, tag or push.
 5. **Guards alone.** `pnpm test:guards`; `kon-docs` must pass for every kon (README.md and
    AGENTS.md exist, have their sections, match version, maturity, mount path and routes).
 6. **Generated files.** `pnpm kon:sync:check` and `pnpm maturity:check`.
-7. **Versions.** The root `package.json` version matches the top entry of `CHANGELOG.md`, and
+7. **Changelog.** `pnpm changelog:check` passes and `pnpm changelog` lists what this release
+   ships. Releasing is `pnpm changelog --release <version>` (it moves `changelog.d/` into
+   `CHANGELOG.md`); report it as a step to do, do not run it unless asked.
+8. **Versions.** The root `package.json` version matches the top entry of `CHANGELOG.md`, and
    every kon whose code changed since the last release has a new version.
-8. **Spanish scan.** Code, docs and messages are English only. Search tracked text files for
+9. **Spanish scan.** Code, docs and messages are English only. Search tracked text files for
    Spanish prose, outside code spans and persisted names recorded in `migrations/history.json`:
    ```bash
    git grep -nIwiE 'para|los|las|que|con|una|del|está|también|cuando|según|ningún' -- \
      ':!pnpm-lock.yaml' ':!*.json' | head -50
    ```
    Review each hit; identifiers kept for compatibility are fine, prose is not.
-9. **Secrets scan.** No `.env` file is tracked (`git ls-files | grep -E '(^|/)\.env'` prints
+10. **Secrets scan.** No `.env` file is tracked (`git ls-files | grep -E '(^|/)\.env'` prints
    nothing), and no key or token is in the tree:
    ```bash
    git grep -nIE '(sk-ant-|sk_live_|ghp_|github_pat_|AKIA[0-9A-Z]{16}|kitsuden_agent_[A-Za-z0-9]{8,}|-----BEGIN [A-Z ]*PRIVATE KEY)' | head
    ```
    Never print the matching value in the report: name the file and line only.
-10. **Clean tree.** `git status --short` shows only intended changes: no stray logs,
+11. **Clean tree.** `git status --short` shows only intended changes: no stray logs,
     `progress.txt`, `dist/`, `coverage/`, compiled `.js`/`.d.ts` next to sources, or scratch files.

@@ -25,6 +25,8 @@
     "maturity:check": "node scripts/maturity.mjs --check",
     "site": "node scripts/site.mjs",
     "site:check": "node scripts/site.mjs --check",
+    "changelog": "node scripts/changelog.mjs",
+    "changelog:check": "node scripts/changelog.mjs --check",
     "readme:flow": "node scripts/readme-flow.mjs",
     "build:admin": "node scripts/build-admin.mjs",
     "check:admin": "node scripts/check-admin.mjs",

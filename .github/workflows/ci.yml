@@ -11,6 +11,7 @@
 #   · `pnpm maturity:check`   README table == manifests
 #   · `pnpm kon:sync:check`   package.json `files` and kon.json `version` in step
 #   · `pnpm site:check`       landing page catalogue == manifests
+#   · changelog entries       changelog.d/ well formed; a pull request adds none to CHANGELOG.md
 #   · `pnpm check:admin`      svelte-check on the kons' admin views
 #   · `pnpm test`             kon tests + guards (vitest)
 #   · `pnpm test:bun`         the kons that carry bun tests
@@ -131,6 +132,19 @@ jobs:
 
       - name: The landing page lists the kons of the repository
         run: pnpm site:check
+
+      # One file per pull request in changelog.d/ (scripts/changelog.mjs): an entry added to
+      # CHANGELOG.md's Unreleased section is what made every two open pull requests conflict.
+      - name: Changelog entries are in changelog.d/
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          if [ -n "$BASE_REF" ]; then
+            git fetch --no-tags --depth=1 origin "$BASE_REF"
+            node scripts/changelog.mjs --check --base FETCH_HEAD
+          else
+            node scripts/changelog.mjs --check
+          fi
 
       # svelte-check comes from the Kitsuden checkout's admin (root package.json links it).
       - name: Admin views type-check (svelte-check)
