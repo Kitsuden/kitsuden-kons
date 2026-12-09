@@ -12,7 +12,7 @@
 </script>
 
 <script lang="ts">
-  import { Button, DropdownMenu, MenuItem, MenuSeparator } from "$lib/components";
+  import { Button, DropdownMenu, MenuItem, MenuSeparator } from "tallao";
 
   const { label, items }: { label: string; items: RowAction[] } = $props();
 </script>

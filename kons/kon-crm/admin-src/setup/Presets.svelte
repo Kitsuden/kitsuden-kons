@@ -1,6 +1,6 @@
 <!-- Ready-made setups: an entity with its fields, a pipeline, templates and the ledger's words. -->
 <script lang="ts">
-  import { Alert, Button, DataTable, EmptyState, type DataColumn } from "$lib/components";
+  import { Alert, Button, DataTable, EmptyState, type DataColumn } from "tallao";
   import { untrack } from "svelte";
 
   import { seg, type Api } from "../api";

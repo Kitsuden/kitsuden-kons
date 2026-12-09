@@ -103,8 +103,8 @@ holds no WebSocket.
 - `migrations/` — numbered SQL with row security.
 - `admin-src/` — the admin view (Svelte 5 + tallao) → `admin/bot.js`: `BotAdmin.svelte` (tabs),
   `sections/` (Setup, Servers, Blueprints, `BlueprintEditor`), `blueprint.ts` (outline, paths,
-  starters, preview model). A part tallao lacks goes into tallao first. `admin-src/tallao/` is a
-  synced copy: never edit it; change tallao and run `TALLAO_DIR=<tallao> pnpm sync:tallao kon-dc`.
+  starters, preview model). A part tallao lacks goes into tallao first.
+  tallao is the npm package (root devDependency, `catalog:` in `pnpm-workspace.yaml`); a newer tallao is a catalog bump, then `pnpm build:admin`.
 - `dc.gateway.ts` — the gateway as a core kon worker: `runGateway` (shards, heartbeats, resume,
   re-identify, the identify gate), `Forwarder` (bounded buffer → `engine.ingest`) and
   `BrandedSessions` (one shard-of-one session per branded bot from the extensions' `brandedBots`, the

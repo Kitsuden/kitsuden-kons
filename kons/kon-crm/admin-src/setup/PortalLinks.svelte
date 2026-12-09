@@ -1,6 +1,6 @@
 <!-- Client portal links: which work, which expired, and revoking one that works. -->
 <script lang="ts">
-  import { Badge, ConfirmDialog, DataTable, EmptyState, type DataColumn } from "$lib/components";
+  import { Badge, ConfirmDialog, DataTable, EmptyState, type DataColumn } from "tallao";
   import { untrack } from "svelte";
 
   import { seg, type Api } from "../api";

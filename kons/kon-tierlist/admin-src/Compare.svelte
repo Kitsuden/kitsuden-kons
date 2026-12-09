@@ -6,7 +6,7 @@
   (`meta-14-1`, `meta-14-2`), so the previous one is in the same list of templates.
 -->
 <script lang="ts">
-  import { Button, DiffView, EmptyState, Field, Select } from "$lib/components";
+  import { Button, DiffView, EmptyState, Field, Select } from "tallao";
 
   import { seg, type Api } from "./api";
   import { diffChanges, diffGroups, diffMarkdown, titled } from "./format";

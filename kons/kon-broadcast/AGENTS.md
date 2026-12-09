@@ -74,7 +74,7 @@ live telemetry. It can read and write `kon-esports` brackets and players when th
 | `live/gold.ts`, `objectives.ts`, `stats.ts` | Gold estimate and series, objective timers, MVP, timeline, comparisons. |
 | `graphics/*.html`, `*.js` | OBS graphics: `overlay`, `overlay-live`, `standings`, `top8`. |
 | `tools/agent.mjs` | Local agent: reads the game client on the spectator's PC and pushes frames. |
-| `admin-src/` | Svelte sources of the admin views; `admin-src/tallao/` is a copied UI kit. |
+| `admin-src/` | Svelte sources of the admin views; tallao comes from npm (`import … from "tallao"`). |
 | `admin/` | Built admin views (`scoreboard.js`, `classifications.js`, `live-control.js`). |
 | `migrations/0001`–`0004` | Tables, MOBA unification, games and production fields, English names. |
 | `migrations/history.json` | Renames of `0002` and `0003` from their Spanish names, earlier checksums. |
@@ -106,8 +106,7 @@ live telemetry. It can read and write `kon-esports` brackets and players when th
 - New file at the root: run `pnpm kon:sync` (it updates package.json `files` and kon.json).
 - Behaviour change: bump `version` in `package.json` and run `pnpm kon:sync`, which copies it to `kon.json`.
 - Admin views: edit `admin-src/*.svelte`, then `pnpm build:admin kon-broadcast` and commit the
-  built `admin/*.js`. Do not edit `admin-src/tallao/`; run `pnpm sync:tallao kon-broadcast` with
-  `TALLAO_DIR` set instead.
+  built `admin/*.js`. tallao is the npm package (root devDependency, `catalog:` in `pnpm-workspace.yaml`); a newer tallao is a catalog bump, then `pnpm build:admin`.
 - A new game is a new profile in a classification file, not a new kon or a new route.
 - Admin views are declared once, in `kon.json` `admin.views`; `index.ts` copies them.
 

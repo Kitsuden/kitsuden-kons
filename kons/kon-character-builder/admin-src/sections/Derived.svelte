@@ -1,6 +1,6 @@
 <!-- Stats calculated by kon-formulas from the base ones: `{name, formula}`, in order. -->
 <script lang="ts">
-  import { KeyValueEditor, type KeyValueEntry } from "$lib/components";
+  import { KeyValueEditor, type KeyValueEntry } from "tallao";
 
   import { useEditor } from "../editor.svelte";
   import Panel from "../ui/Panel.svelte";

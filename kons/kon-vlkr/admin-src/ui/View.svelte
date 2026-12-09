@@ -6,7 +6,7 @@
   sections: each is a Panel whose title is an h2, and headings inside a section are h3.
 -->
 <script lang="ts">
-  import { ThemeScope, Toaster } from "$lib/components";
+  import { ThemeScope, Toaster } from "tallao";
   import type { Snippet } from "svelte";
 
   const { children }: { children: Snippet } = $props();

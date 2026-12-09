@@ -147,8 +147,8 @@ results, online operations and imports. 78 SDK operations, all of them MCP tools
 - `kon-broadcast` imports this kon dynamically (`broadcast.bracket.ts`, `broadcast.roster.ts`) and
   its `standings.html` and `top8.html` graphics read the `/matches/tournament/:tournamentId`
   routes. Run the broadcast bridge tests after changing brackets or players.
-- Admin view: edit `admin-src/`, then `pnpm build:admin kon-esports`; do not edit
-  `admin-src/tallao/` by hand (`pnpm sync:tallao kon-esports`).
+- Admin view: edit `admin-src/`, then `pnpm build:admin kon-esports`.
+  tallao is the npm package (root devDependency, `catalog:` in `pnpm-workspace.yaml`); a newer tallao is a catalog bump, then `pnpm build:admin`.
 
 ## Tests
 

@@ -13,7 +13,7 @@
   (ui/View.svelte), which also holds the Toaster the results go to.
 -->
 <script lang="ts">
-  import { Badge, Button, EmptyState, Icon, Toggle } from "$lib/components";
+  import { Badge, Button, EmptyState, Icon, Toggle } from "tallao";
 
   import { untrack } from "svelte";
 

@@ -1,6 +1,6 @@
 <!-- The sets still open, whatever the format keeps them in. -->
 <script lang="ts">
-  import { Badge } from "$lib/components";
+  import { Badge } from "tallao";
 
   import { useBooth } from "../store.svelte";
   import Loadable from "../ui/Loadable.svelte";

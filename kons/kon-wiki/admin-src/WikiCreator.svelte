@@ -21,8 +21,8 @@
 <script lang="ts">
   import { untrack } from "svelte";
 
-  import { Alert, Badge, Button, DataTable, EmptyState, Field, Input, Select, Sheet, Textarea } from "$lib/components";
-  import type { DataColumn } from "$lib/components";
+  import { Alert, Badge, Button, DataTable, EmptyState, Field, Input, Select, Sheet, Textarea } from "tallao";
+  import type { DataColumn } from "tallao";
 
   import { createApi } from "./api";
   import FormGrid from "./ui/FormGrid.svelte";

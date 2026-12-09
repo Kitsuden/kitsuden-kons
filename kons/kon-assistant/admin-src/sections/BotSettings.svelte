@@ -4,7 +4,7 @@
   the audience rules (422 says why).
 -->
 <script lang="ts">
-  import { Button, Dialog, Field, Input, NumberInput, Switch, Textarea } from "$lib/components";
+  import { Button, Dialog, Field, Input, NumberInput, Switch, Textarea } from "tallao";
   import { untrack } from "svelte";
 
   import { seg, type Api } from "../api";

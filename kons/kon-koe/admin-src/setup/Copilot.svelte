@@ -3,7 +3,7 @@
   with no tools and only reads the conversation it is asked about. Empty turns it off.
 -->
 <script lang="ts">
-  import { Badge, Field, Input, SaveBar } from "$lib/components";
+  import { Badge, Field, Input, SaveBar } from "tallao";
   import { untrack } from "svelte";
 
   import type { Api } from "../api";

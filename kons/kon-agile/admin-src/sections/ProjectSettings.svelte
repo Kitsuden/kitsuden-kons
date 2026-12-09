@@ -21,7 +21,7 @@
     TableHeader,
     TableRow,
     Textarea,
-  } from "$lib/components";
+  } from "tallao";
 
   import { untrack } from "svelte";
 

@@ -1,6 +1,6 @@
 <!-- Whether the office is live: the socket is open, still connecting, or the view re-reads every 30 s. -->
 <script lang="ts">
-  import { StatusLight } from "$lib/components";
+  import { StatusLight } from "tallao";
 
   import type { Words } from "./labels";
   import type { LiveState } from "./realtime";

@@ -2,7 +2,7 @@
 <script lang="ts">
   import { untrack } from "svelte";
 
-  import { Alert, Button, Field, Input, KeyValueEditor, Select, type KeyValueEntry } from "$lib/components";
+  import { Alert, Button, Field, Input, KeyValueEditor, Select, type KeyValueEntry } from "tallao";
 
   import { useEditor } from "../editor.svelte";
   import type { Slot } from "../types";
