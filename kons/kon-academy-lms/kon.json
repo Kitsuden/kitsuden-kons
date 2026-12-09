@@ -2,7 +2,7 @@
   "id": "kon-academy-lms",
   "name": "Academy LMS",
   "description": "Complete Learning Management System with courses, modules, topics, quizzes, student progress, assignment groups, Learning Paths, satisfaction surveys, PDF certificates and Excel export.",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "sdk": 1,
   "type": "kon",
   "tier": "specialized",
@@ -16,6 +16,11 @@
   "mount": {
     "path": "/api/academy",
     "router": "academyLMSRoutes"
+  },
+  "http": {
+    "ownBodyLimit": [
+      "/media"
+    ]
   },
   "exports": {
     "routes": "./src/index.ts",

@@ -12,6 +12,11 @@
   "mount": {
     "path": "/api/vlkr"
   },
+  "http": {
+    "ownBodyLimit": [
+      "/"
+    ]
+  },
   "tables": [
     {
       "name": "vlkr_documents",

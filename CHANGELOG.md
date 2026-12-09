@@ -5,6 +5,25 @@ its maturity in the table of the [README](README.md). This file records releases
 
 ## Unreleased
 
+- **The kons declare the rules the core held for them** (needs Kitsuden with `http` in kon.json,
+  Kitsuden/kitsuden#87). The core no longer names the kons of this
+  repository:
+  - **Role gates** (`http.gates` in kon.json) come from the core's `ADMIN_ONLY_ROUTES`, rule for
+    rule: blog, games, streamers, esports, cardsim, autobattler, crm, directory, booking and dms.
+  - **Own body limit** (`http.ownBodyLimit`): academy, dms, koe and vlkr.
+  - **kon-members 1.0.4** limits its sign-in link to 5 per hour, fail-closed (`rateLimits`).
+  - **kon-blog 2.1.0** serves `GET /api/blog/posts/count` (`count-posts`), which the core used to
+    answer by reading `blog_posts`.
+  - **Events** that the core's legacy lists granted are now opened by each emitter in kon.json:
+    blog (`events.public`), payments, ecommerce, newsletter and crm (`events.subscribers`).
+  - The guard `tests/guards/kon-http-declarations.test.ts` pins all of this.
+  - A patch release for every other kon involved: academy-lms 1.2.1, autobattler 1.1.1,
+    booking 1.2.1, cardsim 2.6.1, crm 1.3.1, directory 1.1.1, dms 2.1.2, ecommerce 1.3.1,
+    esports 1.1.1, games 2.2.2, newsletter 1.2.2, payments 1.3.1 and streamers 1.1.1. koe and
+    vlkr ship it in 0.4.0 and 2.1.0, with the `upstream` declarations below.
+  - A core from Kitsuden/kitsuden#87 on keeps the former rules for an older version of these kons,
+    with a warning, so the core can be updated first.
+
 - **Admin views build with tallao 0.8.5 from npm.** The kons no longer carry a copy of tallao in
   `admin-src/tallao/`: they import `"tallao"` and `"tallao/motion"`, a devDependency of the root
   pinned by `catalog:` in `pnpm-workspace.yaml`, and `build:admin` bundles it into each

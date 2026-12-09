@@ -6,7 +6,7 @@ public verification, and Excel exports. For organisations that train their own s
 
 | Maturity | Category | Version | Mounted at | Requires |
 | --- | --- | --- | --- | --- |
-| beta | business | 1.2.0 | `/api/academy` | kon-media |
+| beta | business | 1.2.1 | `/api/academy` | kon-media |
 
 ## Install
 

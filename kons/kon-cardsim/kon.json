@@ -3,7 +3,7 @@
   "id": "kon-cardsim",
   "name": "CardSim",
   "description": "Card simulator builder: data-defined games, validated decks, rooms with a clock and deterministic sessions with replay; also a deck showcase and a hand generator over card datasets",
-  "version": "2.6.0",
+  "version": "2.6.1",
   "sdk": 1,
   "type": "kon",
   "tier": "specialized",
@@ -167,6 +167,21 @@
   },
   "mount": {
     "path": "/api/cardsim"
+  },
+  "http": {
+    "gates": [
+      {
+        "path": "/games",
+        "methods": [
+          "POST",
+          "PUT",
+          "PATCH",
+          "DELETE"
+        ],
+        "pattern": "^/games(/[^/]+/(cards|sync-catalog))?/?$",
+        "role": "staff"
+      }
+    ]
   },
   "category": "gaming"
 }

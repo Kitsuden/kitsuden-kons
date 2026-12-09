@@ -3,7 +3,7 @@
   "id": "kon-esports",
   "name": "Esports",
   "description": "Complete esports competitive ecosystem with players, teams, tournaments, and match tracking.",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "sdk": 1,
   "type": "kon",
   "tier": "specialized",
@@ -187,6 +187,20 @@
   },
   "mount": {
     "path": "/api/esports"
+  },
+  "http": {
+    "gates": [
+      {
+        "path": "/pro-matches",
+        "methods": [
+          "POST",
+          "PUT",
+          "PATCH",
+          "DELETE"
+        ],
+        "role": "staff"
+      }
+    ]
   },
   "category": "gaming"
 }

@@ -3,7 +3,7 @@
   "id": "kon-newsletter",
   "name": "Newsletter",
   "description": "Members, double opt-in, segments and campaigns. Delivery delegated to Resend, Mailgun, Postal or any SMTP",
-  "version": "1.2.1",
+  "version": "1.2.2",
   "sdk": 1,
   "type": "kon",
   "tier": "common",
@@ -15,6 +15,15 @@
   "mount": {
     "path": "/api/newsletter",
     "router": "newsletterRoutes"
+  },
+  "events": {
+    "subscribers": {
+      "kon-crm": [
+        "newsletter:member.subscribed",
+        "newsletter:address.suppressed",
+        "newsletter:address.unsuppressed"
+      ]
+    }
   },
   "entryPoint": "./index.ts",
   "schema": {

@@ -2,7 +2,7 @@
   "id": "kon-blog",
   "name": "Blog & Content Publishing",
   "description": "Complete CMS publishing platform. Includes all content management features: rich text editing, SEO metadata, slugs, editorial workflow, scheduling, and public content API.",
-  "version": "2.0.5",
+  "version": "2.1.0",
   "sdk": 1,
   "type": "kon",
   "tier": "essential",
@@ -19,6 +19,30 @@
   "mount": {
     "path": "/api/blog",
     "router": "blogRoutes"
+  },
+  "http": {
+    "gates": [
+      {
+        "path": "/source",
+        "role": "staff",
+        "withoutKonScope": true
+      },
+      {
+        "path": "/",
+        "methods": [
+          "POST",
+          "PUT",
+          "PATCH",
+          "DELETE"
+        ],
+        "role": "staff"
+      }
+    ]
+  },
+  "events": {
+    "public": [
+      "blog:post:published"
+    ]
   },
   "entryPoint": "./src/index.ts",
   "exports": {

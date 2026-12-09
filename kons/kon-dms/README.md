@@ -7,7 +7,7 @@ and needs to know who approved and who read what.
 
 | Maturity | Category | Version | Mounted at | Requires |
 | --- | --- | --- | --- | --- |
-| beta | business | 2.1.1 | `/api/dms` | — (core `auth`) |
+| beta | business | 2.1.2 | `/api/dms` | — (core `auth`) |
 
 ## Install
 

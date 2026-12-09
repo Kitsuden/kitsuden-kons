@@ -1647,6 +1647,31 @@ export function blogOperations(ctx: KonContext): AnyOperation[] {
   );
 
   /**
+   * GET /api/blog/posts/count: how many posts there are, for the admin panel's home. Until
+   * 2026-12-07 the core served this path by reading `blog_posts` itself; the core no longer reads
+   * a table of a kon it does not ship.
+   */
+  ops.push(
+    defineOperation({
+      id: "count-posts",
+      method: "GET",
+      route: "/posts/count",
+      summary: "Count posts",
+      description:
+        "How many posts there are, drafts and scheduled ones included: the figure on the admin panel's home. Team only.",
+      access: "session",
+      permission: { policy: { resource: "blog_post", action: "viewUnpublished" } },
+      output: { schema: z.object({ count: z.number().int().nonnegative() }) },
+      handle: async () => {
+        const [row] = await db.instance
+          .select({ value: sql<number>`count(*)::int` })
+          .from(blogPosts);
+        return { count: Number(row?.value ?? 0) };
+      },
+    })
+  );
+
+  /**
    * GET /api/blog/source/:postId — Get the original source data
    * SPECIFIC ROUTE - must come before /:id
    */

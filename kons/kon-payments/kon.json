@@ -3,7 +3,7 @@
   "id": "kon-payments",
   "name": "Payments",
   "description": "Payments and subscriptions with Stripe, Lemon Squeezy, Paddle and PayPal",
-  "version": "1.3.0",
+  "version": "1.3.1",
   "sdk": 1,
   "type": "kon",
   "tier": "common",
@@ -15,6 +15,23 @@
   "mount": {
     "path": "/api/payments",
     "router": "createPaymentsKon"
+  },
+  "events": {
+    "subscribers": {
+      "kon-crm": [
+        "payment:payment.succeeded",
+        "payment:payment.refunded"
+      ],
+      "kon-ecommerce": [
+        "payment:payment.succeeded",
+        "payment:payment.refunded"
+      ],
+      "kon-members": [
+        "payment:subscription.*",
+        "payment:payment.failed",
+        "payment:payment.refunded"
+      ]
+    }
   },
   "entryPoint": "./index.ts",
   "schema": {

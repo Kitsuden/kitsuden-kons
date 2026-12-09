@@ -19,7 +19,7 @@ at `/api/cardsim`:
 
 | Maturity | Category | Version | Mounted at | Requires |
 | --- | --- | --- | --- | --- |
-| beta | gaming | 2.6.0 | `/api/cardsim` | — (core: `auth`) |
+| beta | gaming | 2.6.1 | `/api/cardsim` | — (core: `auth`) |
 
 ## Install
 
