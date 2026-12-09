@@ -1,0 +1,128 @@
+# Publishes ONE kon to npm, as TypeScript source (Bun runs it; there is no build step).
+#
+#   git tag kon-wiki@1.4.0 && git push origin kon-wiki@1.4.0      publish that kon at that version
+#   Actions → Publish a kon → Run workflow (kon, dry run)        the same by hand
+#
+# Before publishing:
+#   · the whole CI runs (ci.yml), against Kitsuden's main;
+#   · the tag's version must equal the kon's package.json and kon.json versions;
+#   · scripts/pack-check.mjs checks what `npm pack` would publish: only its own files, its declared
+#     dependencies and @kitsuden/kon-sdk, never the core's workspace packages or a sibling's files.
+#
+# `pnpm publish` turns `workspace:` ranges into the real versions. A version with a prerelease
+# (1.0.0-beta.1) goes out under the `beta` dist-tag, any other under `latest`. Provenance is on.
+#
+# Needs the `release` environment with the NPM_TOKEN secret (an npm automation token of the
+# @kitsuden scope), or trusted publishing configured for this workflow on npm.
+name: Publish a kon
+
+on:
+  push:
+    tags:
+      - "kon-*@*"
+  workflow_dispatch:
+    inputs:
+      kon:
+        description: "Kon id (kon-wiki)"
+        required: true
+        type: string
+      dry_run:
+        description: "Pack and check, publish nothing"
+        required: false
+        default: true
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-${{ github.ref }}-${{ inputs.kon || 'tag' }}
+  cancel-in-progress: false
+
+jobs:
+  ci:
+    name: CI
+    uses: ./.github/workflows/ci.yml
+
+  publish:
+    name: Publish
+    needs: [ci]
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 9.15.4
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          registry-url: "https://registry.npmjs.org"
+
+      # The id and version come from the tag or the input: both are checked here, before they
+      # reach a path or a command, and only ever through the environment.
+      - name: Which kon, which version
+        id: kon
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_KON: ${{ inputs.kon }}
+        run: |
+          if [ "$REF_TYPE" = "tag" ]; then
+            kon="${REF_NAME%@*}"
+            tag_version="${REF_NAME#*@}"
+          else
+            kon="$INPUT_KON"
+            tag_version=""
+          fi
+          case "$kon" in
+            kon-*) ;;
+            *) echo "::error::Not a kon id: $kon"; exit 1 ;;
+          esac
+          if ! printf '%s' "$kon" | grep -Eq '^kon-[a-z0-9]+(-[a-z0-9]+)*$'; then
+            echo "::error::Not a kon id: $kon"; exit 1
+          fi
+          if [ ! -f "kons/$kon/package.json" ] || [ ! -f "kons/$kon/kon.json" ]; then
+            echo "::error::kons/$kon is not a kon of this repository"; exit 1
+          fi
+          pkg_version=$(node -p "require('./kons/$kon/package.json').version")
+          kon_version=$(node -p "require('./kons/$kon/kon.json').version")
+          if [ "$pkg_version" != "$kon_version" ]; then
+            echo "::error::kons/$kon: package.json says $pkg_version, kon.json says $kon_version"; exit 1
+          fi
+          if [ -n "$tag_version" ] && [ "$tag_version" != "$pkg_version" ]; then
+            echo "::error::Tag $REF_NAME does not match kons/$kon $pkg_version"; exit 1
+          fi
+          case "$pkg_version" in
+            *-*) dist_tag=beta ;;
+            *) dist_tag=latest ;;
+          esac
+          {
+            echo "id=$kon"
+            echo "version=$pkg_version"
+            echo "dist_tag=$dist_tag"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: What npm would publish works on its own
+        env:
+          KON: ${{ steps.kon.outputs.id }}
+        run: node scripts/pack-check.mjs "$KON"
+
+      - name: Publish
+        env:
+          KON: ${{ steps.kon.outputs.id }}
+          DIST_TAG: ${{ steps.kon.outputs.dist_tag }}
+          DRY_RUN: ${{ inputs.dry_run && 'true' || 'false' }}
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          NPM_CONFIG_PROVENANCE: "true"
+        run: |
+          set -- --access public --no-git-checks --tag "$DIST_TAG"
+          if [ "$DRY_RUN" = "true" ]; then set -- "$@" --dry-run; fi
+          pnpm --filter "./kons/$KON" publish "$@"

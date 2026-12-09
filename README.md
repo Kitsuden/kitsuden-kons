@@ -26,6 +26,19 @@ need and the rest never touch your project.
 
 ## Quick start
 
+Each kon is its own npm package, `@kitsuden/kon-<id>`, published as TypeScript source. In a
+project made with `npm create kitsuden` ([the first five
+minutes](https://github.com/Kitsuden/kitsuden/blob/main/docs/first-five-minutes.md)):
+
+```bash
+bunx kitsuden install wiki --enable    # @kitsuden/kon-wiki and the kons it needs, plus its migrations
+```
+
+`kitsuden install` checks the kon's SDK against the server, writes it into
+`kitsuden.kons.json` and applies its migrations with the server's runner. Restart the server.
+
+### From a clone of this repository
+
 You need a Kitsuden checkout ([install it first](https://github.com/Kitsuden/kitsuden#quickstart))
 and this repository cloned next to it. The CLI is not on npm yet, so it runs from the Kitsuden
 repository as `pnpm kitsuden`:
@@ -144,19 +157,35 @@ that needs a newer one, with an error that says so.
   <img src="assets/readme/how-it-works.svg" width="100%" alt="How a kon is installed: kons/kon-blog in this repository; kitsuden kon add blog copies the kon, runs pnpm install and applies its migrations; it lands in packages/kons/kon-blog of your Kitsuden project, sharing hono, drizzle-orm and zod with the API; after a restart it is mounted at /api/blog with REST routes and OpenAPI, MCP tools, scopes such as blog:* and kon:blog:create-post, and Postgres row security from its migrations.">
 </p>
 
-A kon runs inside a Kitsuden API. It imports `@kitsuden/shared` (contracts, types, the operation
-SDK) and `@kitsuden/engine` (authorization, validation, errors), and it must share **one** copy of
-`hono`, `drizzle-orm` and `zod` with the API: with a second copy of the engine, an `AppError`
-thrown by the kon is not `instanceof AppError` for the API and a 404 becomes a 500; a second
-drizzle has its own entity classes. So, in each kon's `package.json`:
+A kon runs inside a Kitsuden API. It imports `@kitsuden/kon-sdk` (authorization, validation,
+errors, operations, the request transaction) and `@kitsuden/shared` (contracts and types), and it
+must share **one** copy of them, and of `hono`, `drizzle-orm` and `zod`, with the API: with a second
+copy of the engine, an `AppError` thrown by the kon is not `instanceof AppError` for the API and a
+404 becomes a 500; a second drizzle has its own entity classes. `@kitsuden/kon-sdk` holds no code
+of its own: its values are the running server's, which it registers before it loads any kon. So,
+in each kon's `package.json`:
 
-- `hono`, `drizzle-orm` and `zod` are **peerDependencies**;
-- `@kitsuden/shared` and `@kitsuden/engine` are not declared at all: the host provides them (the
-  root of the Kitsuden workspace, and the root of this repo, have them), and compatibility is the
-  `sdk` field of `kon.json`;
-- another kon is a peer by name with `workspace:*` (for example `@kitsuden/kon-cardsim`), and is
-  listed in `kon.json` → `dependencies.kons` so `kitsuden kon add` installs it too;
+- `@kitsuden/kon-sdk`, `@kitsuden/shared`, `hono`, `drizzle-orm` and `zod` are
+  **peerDependencies**; compatibility is also the `sdk` field of `kon.json`;
+- a schema file (what `kon.json` → `schema` points at) imports only `@kitsuden/kon-sdk/zod` or
+  `import type`: the migration tooling loads it without a server;
+- another kon it needs is a dependency with `workspace:^` (for example `@kitsuden/kon-formulas`),
+  which `pnpm publish` turns into a version range, and is listed in `kon.json` →
+  `dependencies.kons`; one it can do without is an optional peer (`peerDependenciesMeta`);
+- `@kitsuden/engine` is never imported: it is the core's private workspace package and is not
+  published;
 - third-party libraries the kon alone uses are normal `dependencies`.
+
+`node scripts/pack-check.mjs --all` checks every kon the way npm would publish it: only its own
+files, every import declared, the host packages as peers, nothing from a sibling's folder.
+
+### Publishing a kon
+
+Push a tag `kon-<id>@<version>` (the version in its `package.json` and `kon.json`). The
+[publish workflow](.github/workflows/publish.yml) runs the whole CI, the pack check, and
+`pnpm publish --provenance`; a prerelease version goes out under the `beta` dist-tag. It can also
+run by hand with a dry run. It needs the `release` environment with an `NPM_TOKEN` of the
+`@kitsuden` scope.
 
 Installed in a Kitsuden project, a kon is copied to `packages/kons/<kon>/`, a package of the
 project's pnpm workspace, so the peers resolve to the API's own copies. Its `tsconfig.json`

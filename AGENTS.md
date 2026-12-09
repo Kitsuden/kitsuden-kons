@@ -7,7 +7,7 @@ touching or calling that kon.
 ## What this repository is
 
 Optional modules (**kons**) for [Kitsuden](https://github.com/Kitsuden/kitsuden). A kon runs inside
-a Kitsuden API: it imports `@kitsuden/shared` and `@kitsuden/engine` from the host and shares one
+a Kitsuden API: it imports `@kitsuden/kon-sdk` and `@kitsuden/shared` from the host and shares one
 copy of `hono`, `drizzle-orm` and `zod` with it. This repo builds and tests against a Kitsuden
 checkout linked at `./.kitsuden` (`node scripts/link-core.mjs`, `KITSUDEN_DIR=<path>` if it is not
 `../kitsuden`). Building `@kitsuden/shared` in that checkout needs Bun.
@@ -41,8 +41,10 @@ checkout linked at `./.kitsuden` (`node scripts/link-core.mjs`, `KITSUDEN_DIR=<p
   each view.
 - Import another kon by relative path. Depend on it by package name and list it in `kon.json` →
   `dependencies.kons` (guard: `kon-installable`).
-- Declare `@kitsuden/shared` or `@kitsuden/engine` in a kon's `package.json`, or make `hono`,
-  `drizzle-orm` or `zod` anything other than peer dependencies.
+- Import `@kitsuden/engine` from a kon (it is not published: use `@kitsuden/kon-sdk`, and
+  `@kitsuden/kon-sdk/zod` in schema files), or make `@kitsuden/kon-sdk`, `@kitsuden/shared`,
+  `hono`, `drizzle-orm` or `zod` anything other than peer dependencies (guard:
+  `node scripts/pack-check.mjs --all`).
 - Set `maturity: "stable"` on a kon that is not `tier: "essential"` (guard: `kon-maturity`).
 - Edit the kon table in `README.md` by hand. `pnpm maturity` writes it.
 - Add an entry to `## Unreleased` in `CHANGELOG.md`. A pull request writes its entry in
