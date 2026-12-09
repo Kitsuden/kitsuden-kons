@@ -1,5 +1,5 @@
 module github.com/Kitsuden/kitsuden-kons/kons/kon-dc/gateway
 
-go 1.24
+go 1.26
 
-require github.com/coder/websocket v1.8.15
+require github.com/coder/websocket v1.8.16
