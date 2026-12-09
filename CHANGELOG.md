@@ -23,6 +23,15 @@ its maturity in the table of the [README](README.md). This file records releases
     vlkr ship it in 0.4.0 and 2.1.0, with the `upstream` declarations below.
   - A core from Kitsuden/kitsuden#87 on keeps the former rules for an older version of these kons,
     with a warning, so the core can be updated first.
+
+- **Weekly npm updates from a workflow, not Dependabot.** Dependabot's npm runs failed every week
+  (`ERR_PNPM_NO_MATCHING_VERSION hono@0.0.0`) because the workspace links hono, zod, typescript and
+  the `@kitsuden/*` packages from `./.kitsuden`, a core checkout Dependabot does not have.
+  `.github/workflows/deps.yml` checks the core out as CI does, runs `pnpm update -r` within the
+  declared ranges, and pushes `deps/weekly` with a pull request. The pull request lists the majors
+  still to do (`scripts/deps-report.mjs`) and starts CI and Security on the branch. Dependabot keeps
+  the GitHub Actions.
+
 - **Operations say which outside service they call (`upstream`).** 46 operations in 12 kons that
   call a service outside Kitsuden while they answer now declare it, which needs Kitsuden with
   `upstream` on operations (Kitsuden/kitsuden#85). The declaration adds the 502
