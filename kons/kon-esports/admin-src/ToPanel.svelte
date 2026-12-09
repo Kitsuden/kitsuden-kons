@@ -25,7 +25,7 @@
 <script lang="ts">
   import { onDestroy, untrack } from "svelte";
 
-  import { EmptyState, Tabs, type TabItem } from "$lib/components";
+  import { EmptyState, Tabs, type TabItem } from "tallao";
 
   import { createApi } from "./api";
   import Bracket from "./sections/Bracket.svelte";

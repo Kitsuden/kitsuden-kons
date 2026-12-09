@@ -24,7 +24,7 @@
     Skeleton,
     ToggleGroup,
     type DataColumn,
-  } from "$lib/components";
+  } from "tallao";
 
   import { useApi } from "../../context";
   import type { Economy, MemberFile, Ranked } from "../../types";

@@ -4,7 +4,7 @@
   state with the next action when there is nothing, and the content otherwise.
 -->
 <script lang="ts">
-  import { EmptyState, Skeleton } from "$lib/components";
+  import { EmptyState, Skeleton } from "tallao";
   import type { Snippet } from "svelte";
 
   import type { Load } from "./load.svelte";

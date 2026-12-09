@@ -37,15 +37,13 @@ const ROUTES = join(KON, "index.ts");
 
 /**
  * The editor's SOURCES (Svelte 5 + tallao), not its minified bundle: the build renames and
- * folds everything, so a text probe on it would test the minifier. The synced copy of tallao
- * (`admin-src/tallao/`) is left out: it is the kit, not this view.
+ * folds everything, so a text probe on it would test the minifier.
  */
 function editorSources(): string {
   const root = join(KON, "admin-src");
   const files: string[] = [];
   const walk = (dir: string) => {
     for (const entry of readdirSync(dir, { withFileTypes: true })) {
-      if (dir === root && entry.name === "tallao") continue;
       const path = join(dir, entry.name);
       if (entry.isDirectory()) walk(path);
       else if (/\.(svelte|ts)$/.test(entry.name)) files.push(readFileSync(path, "utf-8"));

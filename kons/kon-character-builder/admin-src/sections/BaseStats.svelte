@@ -1,6 +1,6 @@
 <!-- The formulas' input values: stat = number. -->
 <script lang="ts">
-  import { KeyValueEditor, type KeyValueEntry } from "$lib/components";
+  import { KeyValueEditor, type KeyValueEntry } from "tallao";
 
   import { useEditor } from "../editor.svelte";
   import Panel from "../ui/Panel.svelte";

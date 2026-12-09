@@ -4,8 +4,9 @@
  * A view is one Svelte component compiled as a custom element and bundled alone into the file
  * its kon.json points at (`admin/<out>`): the admin loads that one file at runtime, so nothing
  * is split into chunks. Only the view's root component is compiled with `customElement: true`;
- * the rest keep `css: "injected"`, so their styles land in the element's Shadow DOM. `$lib` is
- * the kon's copy of tallao (admin-src/tallao, see scripts/sync-tallao.mjs).
+ * the rest keep `css: "injected"`, so their styles land in the element's Shadow DOM.
+ * tallao (the UI kit) comes from npm, a devDependency of the root package.json pinned in
+ * pnpm-workspace.yaml (`catalog:`); it is bundled into the view, so no kon depends on it at runtime.
  */
 import { join } from "node:path";
 
@@ -31,7 +32,6 @@ export function adminViteConfig({ adminSrc, entry, out }) {
           filename.replaceAll("\\", "/") === root ? { customElement: true } : undefined,
       }),
     ],
-    resolve: { alias: { $lib: join(adminSrc, "tallao") } },
     build: {
       outDir: join(adminSrc, "..", "admin"),
       emptyOutDir: false,

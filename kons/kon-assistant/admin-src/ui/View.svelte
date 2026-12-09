@@ -18,7 +18,7 @@
   from `--kitsuden-*`), so light and dark both work.
 -->
 <script lang="ts">
-  import { ShortcutList, SyncStatus, ThemeScope, Toaster, type ShortcutItem } from "$lib/components";
+  import { ShortcutList, SyncStatus, ThemeScope, Toaster, type ShortcutItem } from "tallao";
   import { setContext, type Snippet } from "svelte";
 
   import ConfirmHost from "./ConfirmHost.svelte";

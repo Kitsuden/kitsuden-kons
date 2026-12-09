@@ -20,7 +20,7 @@
 <script lang="ts">
   import { untrack } from "svelte";
 
-  import { Alert, Badge, Button, Field, Input, SaveBar } from "$lib/components";
+  import { Alert, Badge, Button, Field, Input, SaveBar } from "tallao";
 
   import { createApi } from "./api";
   import Loadable from "./ui/Loadable.svelte";

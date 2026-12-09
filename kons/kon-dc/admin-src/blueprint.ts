@@ -3,7 +3,7 @@
  * writing one part of it by its path, the starting shape of each new part, and which parts the
  * server's problems point at. The definition stays plain JSON: the server's schema is the judge.
  */
-import type { TreeNode } from "$lib/components";
+import type { TreeNode } from "tallao";
 
 export type Definition = Record<string, unknown> & {
   commands?: Array<Record<string, unknown>>;

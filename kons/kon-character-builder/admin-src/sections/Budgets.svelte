@@ -1,6 +1,6 @@
 <!-- Points that options consume, and which slots consume them. -->
 <script lang="ts">
-  import { Badge, Button, Checkbox, EmptyState, Field, Input } from "$lib/components";
+  import { Badge, Button, Checkbox, EmptyState, Field, Input } from "tallao";
 
   import { useEditor } from "../editor.svelte";
   import FormGrid from "../ui/FormGrid.svelte";

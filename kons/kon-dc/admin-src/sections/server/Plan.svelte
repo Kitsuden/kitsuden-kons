@@ -6,7 +6,7 @@
 <script lang="ts">
   import { untrack } from "svelte";
 
-  import { Alert, Badge, Button, CopyButton, DescriptionList, Field, Input, Switch, ToggleGroup } from "$lib/components";
+  import { Alert, Badge, Button, CopyButton, DescriptionList, Field, Input, Switch, ToggleGroup } from "tallao";
 
   import { useApi, when } from "../../context";
   import type { ModuleState, Plan } from "../../types";

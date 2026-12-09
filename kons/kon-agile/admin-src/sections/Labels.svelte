@@ -1,6 +1,6 @@
 <!-- The project's labels: name, colour and what each is for. -->
 <script lang="ts">
-  import { Badge, Button, ConfirmDialog, DataTable, Dialog, EmptyState, Field, Input, type DataColumn } from "$lib/components";
+  import { Badge, Button, ConfirmDialog, DataTable, Dialog, EmptyState, Field, Input, type DataColumn } from "tallao";
   import { untrack } from "svelte";
 
   import { seg } from "../api";

@@ -64,7 +64,7 @@ tools say `character-builder`, and the policy resource is `builder`.
 | `admin-src/sections/*.svelte` | Editor sections: `BaseStats`, `Slots`, `SlotCard`, `Budgets`, `Derived`. |
 | `admin-src/ui/*` | The frame shared by every kon view, copied from kon-crm and kept identical: `ui/View.svelte`, `ui/Panel.svelte`, `ui/Loadable.svelte`, `ui/load.svelte.ts`, `ui/RowMenu.svelte`, `ui/FormGrid.svelte`, `ui/notify.ts`, `ui/labels.ts`. |
 | `admin-src/api.ts`, `admin-src/types.ts` | Fetch calls with the browser's cookies; the shapes the view sends and reads. |
-| `admin-src/views.json`, `admin-src/tallao.json`, `admin-src/tallao/` | Build list and the copied tallao components (`pnpm sync:tallao`; do not edit the copy). |
+| `admin-src/views.json` | Build list. tallao comes from npm (`import … from "tallao"`), bundled by `pnpm build:admin`. |
 | `migrations/0001`–`0002` | Tables, indexes, gallery columns and the votes table. |
 | `migrations/0003_public_read_rls.sql`, `0005_english_rls.sql` | Public read of `public` and `unlisted` builds. |
 | `migrations/0004_english_names.sql` | Renames indexes, stored build keys, `link:` planner ids and stored scopes to English. |

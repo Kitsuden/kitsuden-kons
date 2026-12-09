@@ -251,12 +251,10 @@ A kon can ship its own admin views, written in Svelte 5 with the
 ```bash
 pnpm check:admin [kon-id ...]     # svelte-check on admin-src/
 pnpm build:admin [kon-id ...]     # builds admin-src/views.json into admin/*.js
-pnpm sync:tallao [kon-id ...]     # refreshes admin-src/tallao/ from a tallao checkout at ../tallao
 ```
 
-`admin-src/tallao/` is a copy of the tallao components the kon lists in `admin-src/tallao.json`.
-Do not edit it by hand: change tallao, then run `pnpm sync:tallao` (`TALLAO_DIR=<path>` if the
-checkout is not at `../tallao`) and `pnpm build:admin`.
+tallao comes from npm: a devDependency of the root, its version pinned in `pnpm-workspace.yaml`
+(`catalog:`). `pnpm build:admin` bundles it into each view, so a kon needs no tallao to run.
 
 ### Tests
 

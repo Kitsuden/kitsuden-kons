@@ -3,7 +3,7 @@
   settings; never a token or a key), and loading such a file back, here or in another Kitsuden.
 -->
 <script lang="ts">
-  import { Alert, Button, ConfirmDialog, Field, Textarea } from "$lib/components";
+  import { Alert, Button, ConfirmDialog, Field, Textarea } from "tallao";
 
   import { useApi } from "../context";
   import { CANCEL, CLOSE } from "../ui/labels";

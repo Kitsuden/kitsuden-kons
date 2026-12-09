@@ -3,7 +3,7 @@
   it arrives sorted by status and losses, and any column can sort it.
 -->
 <script lang="ts">
-  import { Badge, DataTable, EmptyState, type DataColumn } from "$lib/components";
+  import { Badge, DataTable, EmptyState, type DataColumn } from "tallao";
 
   import { useBooth } from "../store.svelte";
   import type { AliveRow } from "../types";

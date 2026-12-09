@@ -11,7 +11,7 @@
     Input,
     Select,
     type DataColumn,
-  } from "$lib/components";
+  } from "tallao";
   import { untrack } from "svelte";
 
   import { seg, type Api } from "../api";

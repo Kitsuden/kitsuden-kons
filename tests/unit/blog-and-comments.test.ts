@@ -348,13 +348,12 @@ describe("an array is not passed as a single parameter", () => {
 describe("the moderation queue is usable", () => {
   /**
    * The view's SOURCES (Svelte + TS in admin-src/), not the built `admin/moderation.js`: the
-   * bundle is minified, so its names say nothing. `tallao/` is the synced copy of the UI kit,
-   * not this view's code.
+   * bundle is minified, so its names say nothing.
    */
   const ADMIN_SRC = join(ROOT, "kons", "kon-comments", "admin-src");
   const MODERATION = readdirSync(ADMIN_SRC, { recursive: true, encoding: "utf-8" })
     .map((file) => file.replaceAll("\\", "/"))
-    .filter((file) => !file.startsWith("tallao/") && /\.(svelte|ts)$/.test(file))
+    .filter((file) => /\.(svelte|ts)$/.test(file))
     .map((file) => readFileSync(join(ADMIN_SRC, file), "utf-8"))
     .join("\n");
 

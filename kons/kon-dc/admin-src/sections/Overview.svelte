@@ -6,7 +6,7 @@
 <script lang="ts">
   import { untrack } from "svelte";
 
-  import { Alert, BarList, Button, ChartCard, LineChart, Skeleton } from "$lib/components";
+  import { Alert, BarList, Button, ChartCard, LineChart, Skeleton } from "tallao";
 
   import { dayLabel, useApi } from "../context";
   import type { Overview, Status } from "../types";

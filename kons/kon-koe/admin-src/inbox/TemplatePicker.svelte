@@ -4,7 +4,7 @@
   API renders (POST /templates/:id/preview) before sending it.
 -->
 <script lang="ts">
-  import { Alert, Button, Field, Input, Select, Skeleton, Spinner } from "$lib/components";
+  import { Alert, Button, Field, Input, Select, Skeleton, Spinner } from "tallao";
 
   import { ApiError, seg } from "../api";
   import type { Template, TemplateComponent } from "../types";

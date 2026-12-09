@@ -3,7 +3,7 @@
   its people. A conversation waiting in a team's queue is assigned to one of its available members.
 -->
 <script lang="ts">
-  import { Badge, Button, Checkbox, ConfirmDialog, DataTable, Dialog, EmptyState, Field, Input, Select, type DataColumn } from "$lib/components";
+  import { Badge, Button, Checkbox, ConfirmDialog, DataTable, Dialog, EmptyState, Field, Input, Select, type DataColumn } from "tallao";
 
   import { seg, type Api } from "../api";
   import type { Member, Team } from "../types";

@@ -13,7 +13,7 @@
   "packageManager": "pnpm@9.15.4",
   "engines": {
     "node": ">=22.12.0",
-    "pnpm": ">=9.0.0"
+    "pnpm": ">=9.5.0"
   },
   "scripts": {
     "link-core": "node scripts/link-core.mjs",
@@ -26,7 +26,6 @@
     "site": "node scripts/site.mjs",
     "site:check": "node scripts/site.mjs --check",
     "readme:flow": "node scripts/readme-flow.mjs",
-    "sync:tallao": "node scripts/sync-tallao.mjs",
     "build:admin": "node scripts/build-admin.mjs",
     "check:admin": "node scripts/check-admin.mjs",
     "kon:sync": "node scripts/kon-sync.mjs",
@@ -36,7 +35,6 @@
   "devDependencies": {
     "@anthropic-ai/sdk": "^0.111.0",
     "@electric-sql/pglite": "link:.kitsuden/node_modules/@electric-sql/pglite",
-    "@floating-ui/dom": "^1.8.0",
     "@kitsuden/engine": "link:.kitsuden/packages/engine",
     "@kitsuden/shared": "link:.kitsuden/packages/shared",
     "@kitsuden/testing": "link:.kitsuden/packages/testing",
@@ -47,6 +45,7 @@
     "hono": "link:.kitsuden/node_modules/hono",
     "svelte": "link:.kitsuden/packages/admin/node_modules/svelte",
     "svelte-check": "link:.kitsuden/packages/admin/node_modules/svelte-check",
+    "tallao": "catalog:",
     "typescript": "link:.kitsuden/node_modules/typescript",
     "vite": "link:.kitsuden/packages/admin/node_modules/vite",
     "vitest": "link:.kitsuden/node_modules/vitest",

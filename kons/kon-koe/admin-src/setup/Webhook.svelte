@@ -4,7 +4,7 @@
   one replaces it.
 -->
 <script lang="ts">
-  import { Button, CopyButton, DescriptionList, Field, Input, SaveBar } from "$lib/components";
+  import { Button, CopyButton, DescriptionList, Field, Input, SaveBar } from "tallao";
 
   import type { Api } from "../api";
   import { failed, toast } from "../ui/notify";
