@@ -21,9 +21,9 @@
  * A brief does not read kon-koe conversations: that would be a read across kons, which the core does not offer.
  */
 
-import { AppError } from "@kitsuden/engine";
+import { AppError } from "@kitsuden/kon-sdk";
 import { and, asc, desc, eq, inArray, isNotNull, isNull, or, sql, type SQL } from "drizzle-orm";
-import { z } from "@kitsuden/engine/zod";
+import { z } from "@kitsuden/kon-sdk/zod";
 
 import { accessOf, hiddenFieldKeys } from "./crm.access";
 import { dbDe, userOf } from "./crm.context";

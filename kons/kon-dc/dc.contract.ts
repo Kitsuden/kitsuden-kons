@@ -20,7 +20,7 @@
  * that builds blueprints, or another kon that adds a module, validates with the same schemas.
  */
 
-import { z } from "@kitsuden/engine/zod";
+import { z } from "@kitsuden/kon-sdk/zod";
 
 import { SafePattern } from "./dc.regex";
 

@@ -30,10 +30,10 @@
  * template category and country calling code); without it the estimate says "unknown".
  */
 
-import { AppError, asSystem, queue, withSavepoint } from "@kitsuden/engine";
+import { AppError, asSystem, queue, withSavepoint } from "@kitsuden/kon-sdk";
 import type { KonContext } from "@kitsuden/shared";
 import { and, asc, count, desc, eq, inArray, isNull, lt, or, sql, type SQL } from "drizzle-orm";
-import { z } from "@kitsuden/engine/zod";
+import { z } from "@kitsuden/kon-sdk/zod";
 
 import { dbOf, emit, newId, QUEUES, type Db } from "./koe.common";
 import { recordEvent } from "./koe.conversations";

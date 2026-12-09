@@ -25,10 +25,10 @@
 
 import { randomBytes } from "node:crypto";
 
-import { repo, can, attemptSql, type AuthzUser, type AnyOperation } from "@kitsuden/engine";
+import { repo, can, attemptSql, type AuthzUser, type AnyOperation } from "@kitsuden/kon-sdk";
 import type { KonContext } from "@kitsuden/shared";
 import { and, eq, ilike } from "drizzle-orm";
-import { z } from "@kitsuden/engine/zod";
+import { z } from "@kitsuden/kon-sdk/zod";
 
 import { sectionsOf, validateDeck, type CardCatalog, type DeckInput } from "./cardsim.deck.js";
 import {

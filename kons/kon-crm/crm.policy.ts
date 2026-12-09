@@ -21,7 +21,7 @@
  * An agent with scope `crm:<action>` passes the corresponding rule (the engine
  * grants it only for actions this policy defines).
  */
-import { definePolicy, isEffectiveAdmin, isEffectiveStaff, type AuthzUser } from "@kitsuden/engine";
+import { definePolicy, isEffectiveAdmin, isEffectiveStaff, type AuthzUser } from "@kitsuden/kon-sdk";
 
 /**
  * Team = human admin or editor, or an AGENT with the scope of the whole CRM

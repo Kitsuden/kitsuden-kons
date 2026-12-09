@@ -27,11 +27,11 @@
  * swapped. All the translation lives in `sides.ts`. Here it is only called.
  */
 
-import { repo, can, attemptSql, type AuthzUser, type AnyOperation } from "@kitsuden/engine";
-import { defineSyncedState } from "@kitsuden/engine";
+import { repo, can, attemptSql, type AuthzUser, type AnyOperation } from "@kitsuden/kon-sdk";
+import { defineSyncedState } from "@kitsuden/kon-sdk";
 import type { OperationContext, KonContext } from "@kitsuden/shared";
 import type { Context } from "hono";
-import { z } from "@kitsuden/engine/zod";
+import { z } from "@kitsuden/kon-sdk/zod";
 
 import {
   bestOfFromFirstTo,

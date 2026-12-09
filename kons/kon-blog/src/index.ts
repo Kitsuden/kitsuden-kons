@@ -34,7 +34,7 @@
  * ═══════════════════════════════════════════════════════════════════════════
  */
 
-import { defineKonSdk } from "@kitsuden/engine";
+import { defineKonSdk } from "@kitsuden/kon-sdk";
 import type { KonDefinition, KonContext } from "@kitsuden/shared";
 
 // KonHooks removed from @kitsuden/shared — inline the type

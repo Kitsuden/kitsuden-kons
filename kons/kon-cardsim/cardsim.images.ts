@@ -26,7 +26,7 @@
  * This file is pure (no DOM, no Node): the server and the browser module share it.
  */
 
-import { z } from "@kitsuden/engine/zod";
+import { z } from "@kitsuden/kon-sdk/zod";
 
 // ── Image mode ───────────────────────────────────────────────────────────────
 

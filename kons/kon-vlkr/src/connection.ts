@@ -23,7 +23,7 @@
  */
 import { randomBytes } from "node:crypto";
 
-import { AppError, asSystem } from "@kitsuden/engine";
+import { AppError, asSystem } from "@kitsuden/kon-sdk";
 import type { KonContext } from "@kitsuden/shared";
 import { eq } from "drizzle-orm";
 

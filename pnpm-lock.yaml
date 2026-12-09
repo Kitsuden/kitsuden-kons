@@ -27,6 +27,9 @@ importers:
       '@kitsuden/engine':
         specifier: link:.kitsuden/packages/engine
         version: link:.kitsuden/packages/engine
+      '@kitsuden/kon-sdk':
+        specifier: link:.kitsuden/packages/kon-sdk
+        version: link:.kitsuden/packages/kon-sdk
       '@kitsuden/shared':
         specifier: link:.kitsuden/packages/shared
         version: link:.kitsuden/packages/shared
@@ -74,7 +77,7 @@ importers:
     dependencies:
       '@hono/zod-validator':
         specifier: ^0.9.1
-        version: 0.9.1(hono@4.13.19)(zod@4.6.7)
+        version: 0.9.1(hono@4.13.23)(zod@4.6.7)
       '@paralleldrive/cuid2':
         specifier: ^3.3.0
         version: 3.3.0
@@ -138,7 +141,7 @@ importers:
     dependencies:
       '@hono/zod-validator':
         specifier: ^0.9.1
-        version: 0.9.1(hono@4.13.19)(zod@4.6.7)
+        version: 0.9.1(hono@4.13.23)(zod@4.6.7)
     devDependencies:
       '@types/node':
         specifier: ^22.19.0
@@ -172,13 +175,13 @@ importers:
 
   kons/kon-character-builder:
     dependencies:
+      '@kitsuden/kon-formulas':
+        specifier: workspace:^
+        version: link:../kon-formulas
       '@paralleldrive/cuid2':
         specifier: ^3.3.0
         version: 3.3.0
     devDependencies:
-      '@kitsuden/kon-formulas':
-        specifier: workspace:*
-        version: link:../kon-formulas
       typescript:
         specifier: ^5.7.0
         version: 5.9.3
@@ -203,7 +206,7 @@ importers:
     dependencies:
       '@hono/zod-validator':
         specifier: ^0.9.1
-        version: 0.9.1(hono@4.13.19)(zod@4.6.7)
+        version: 0.9.1(hono@4.13.23)(zod@4.6.7)
       '@paralleldrive/cuid2':
         specifier: ^3.3.0
         version: 3.3.0
@@ -865,8 +868,8 @@ packages:
     resolution: {integrity: sha512-T2UbfbBEF32wiepXIsMlTW9+dDYC6wMh/t/vYA4tuOMKqWz/n3vr1NFSxQiyP+zk2mXsoMA/i/7qV6LKut1t1A==}
     engines: {node: '>= 0.4'}
 
-  hono@4.13.19:
-    resolution: {integrity: sha512-KmXvQAXwcAHV+muzbIwoJ23niEB5nMoDVr9WcRkU8mvjUECm/1+7v4Jgp7P7a+H6MLFrh+vXrGonGrGS+RQfkA==}
+  hono@4.13.23:
+    resolution: {integrity: sha512-OS90dj7dcsftEEWCOef8jRbnHE5lbrOq0hNRqjSyPsOnaGZvvfof1KS05hQNb4kUOCfDq1mG3PmHoX37DMnHQg==}
     engines: {node: '>=16.9.0'}
 
   ieee754@1.2.1:
@@ -1609,9 +1612,9 @@ snapshots:
 
   '@floating-ui/utils@0.2.12': {}
 
-  '@hono/zod-validator@0.9.1(hono@4.13.19)(zod@4.6.7)':
+  '@hono/zod-validator@0.9.1(hono@4.13.23)(zod@4.6.7)':
     dependencies:
-      hono: 4.13.19
+      hono: 4.13.23
       zod: 4.6.7
 
   '@jridgewell/sourcemap-codec@1.6.0': {}
@@ -2083,7 +2086,7 @@ snapshots:
     dependencies:
       function-bind: 1.1.2
 
-  hono@4.13.19: {}
+  hono@4.13.23: {}
 
   ieee754@1.2.1: {}
 

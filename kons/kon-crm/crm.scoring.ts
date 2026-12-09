@@ -12,9 +12,9 @@
  * asks why a contact ranks first.
  */
 
-import { AppError } from "@kitsuden/engine";
+import { AppError } from "@kitsuden/kon-sdk";
 import { and, desc, eq, gt, sql, asc } from "drizzle-orm";
-import { z } from "@kitsuden/engine/zod";
+import { z } from "@kitsuden/kon-sdk/zod";
 
 import { dbDe, userOf } from "./crm.context";
 import { accessOf, hiddenFieldKeys } from "./crm.access";

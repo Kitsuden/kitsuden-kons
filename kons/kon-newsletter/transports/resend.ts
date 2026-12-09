@@ -8,7 +8,7 @@
  * Configuration: RESEND_API_KEY
  */
 
-import type { SentMessage } from "@kitsuden/engine";
+import type { SentMessage } from "@kitsuden/kon-sdk";
 
 import type { BulkSendResult, BulkTransport } from "../newsletter.types";
 

@@ -16,7 +16,7 @@
  *   · the gateway worker, on `/gateway/*`: an agent key with only those operations' fine scopes
  *     (`kon:dc:gateway-config`, `kon:dc:ingest-gateway-events`), or a human admin.
  */
-import { actsAsUserIn, definePolicy, isEffectiveStaff, type AuthzUser } from "@kitsuden/engine";
+import { actsAsUserIn, definePolicy, isEffectiveStaff, type AuthzUser } from "@kitsuden/kon-sdk";
 
 export const RESOURCE = "dc-bot";
 

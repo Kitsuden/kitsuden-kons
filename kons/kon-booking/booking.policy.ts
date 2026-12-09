@@ -31,7 +31,7 @@
  * Creating bookings requires a session: an anonymous form would let a bot
  * block all the rooms with fake bookings without leaving a trace.
  */
-import { definePolicy, isEffectiveAdmin, isEffectiveStaff, type AuthzUser } from "@kitsuden/engine";
+import { definePolicy, isEffectiveAdmin, isEffectiveStaff, type AuthzUser } from "@kitsuden/kon-sdk";
 
 /** Human admin or editor, or an agent with the whole kon (engine's common rule: effective-actor). */
 export function isStaff(user: AuthzUser | null): boolean {

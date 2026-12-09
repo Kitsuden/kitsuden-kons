@@ -25,7 +25,7 @@
  * `sweepOnce(ctx, now)` is the whole thing, for tests and for a host that prefers its own scheduler.
  */
 
-import { asSystem, queue } from "@kitsuden/engine";
+import { asSystem, queue } from "@kitsuden/kon-sdk";
 import type { KonContext } from "@kitsuden/shared";
 import { and, eq, inArray, isNotNull, isNull, lt, ne, notInArray, sql } from "drizzle-orm";
 

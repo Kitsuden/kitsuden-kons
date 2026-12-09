@@ -9,7 +9,7 @@
  * VAT, which is the really hard part of selling bits outside your country.
  */
 
-import { defineKonSdk } from "@kitsuden/engine";
+import { defineKonSdk } from "@kitsuden/kon-sdk";
 import type { KonContext, KonDefinition } from "@kitsuden/shared";
 
 import { KON_ID } from "./operations";

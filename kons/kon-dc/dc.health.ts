@@ -22,10 +22,10 @@
  * longer finds it, or the staff.
  */
 
-import { AppError, defineOperation, isUuid, type AnyOperation } from "@kitsuden/engine";
+import { AppError, defineOperation, isUuid, type AnyOperation } from "@kitsuden/kon-sdk";
 import type { KonContext } from "@kitsuden/shared";
 import { and, desc, eq, gte, isNotNull, isNull, lt, sql } from "drizzle-orm";
-import { z } from "@kitsuden/engine/zod";
+import { z } from "@kitsuden/kon-sdk/zod";
 
 import { GatewayStateReport, Snowflake, type GatewayShardState } from "./dc.contract";
 import type { DcDb, DcEngine } from "./dc.engine";

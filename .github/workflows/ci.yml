@@ -1,7 +1,7 @@
 # CI of kitsuden-kons: build and test every kon AGAINST a published Kitsuden.
 #
-# Kons do not run on their own: they import @kitsuden/shared and
-# @kitsuden/engine and share hono/drizzle-orm/zod with the API. This workflow
+# Kons do not run on their own: they import @kitsuden/kon-sdk and
+# @kitsuden/shared and share hono/drizzle-orm/zod with the API. This workflow
 # checks out Kitsuden into ./.kitsuden (the fixed link name the root
 # package.json and tsconfig.kons.json point at — see scripts/link-core.mjs),
 # installs and builds its shared package, then installs this repo with
@@ -10,6 +10,7 @@
 #   · `pnpm build`            type-check of every kon (tsc)
 #   · `pnpm maturity:check`   README table == manifests
 #   · `pnpm kon:sync:check`   package.json `files` and kon.json `version` in step
+#   · pack-check              what npm would publish of each kon works on its own
 #   · `pnpm site:check`       landing page catalogue == manifests
 #   · changelog entries       changelog.d/ well formed; a pull request adds none to CHANGELOG.md
 #   · `pnpm check:admin`      svelte-check on the kons' admin views
@@ -42,6 +43,14 @@ on:
         description: "Kitsuden branch, tag or SHA to test against"
         required: false
         default: "main"
+  # publish.yml runs the whole CI before it publishes a kon.
+  workflow_call:
+    inputs:
+      kitsuden_ref:
+        description: "Kitsuden branch, tag or SHA to test against"
+        required: false
+        default: "main"
+        type: string
 
 # Read-only token: no job writes to GitHub. Actions are pinned by commit;
 # Dependabot moves them.
@@ -49,11 +58,13 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  # The event in the name: publish.yml calls this workflow, and a push to main must not cancel
+  # the CI of a publish run from main.
+  group: ci-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 env:
-  KITSUDEN_REF: ${{ github.event.inputs.kitsuden_ref || 'main' }}
+  KITSUDEN_REF: ${{ inputs.kitsuden_ref || 'main' }}
 
 jobs:
   kons:
@@ -129,6 +140,14 @@ jobs:
 
       - name: package.json files and kon.json versions are in step
         run: pnpm kon:sync:check
+
+      # Each kon is published to npm on its own (publish.yml): only its files, every import
+      # declared, the host packages as peers, never @kitsuden/engine or a sibling's folder.
+      - name: What npm would publish of each kon works on its own
+        run: node scripts/pack-check.mjs --all
+
+      - name: Kons import @kitsuden/kon-sdk, never @kitsuden/engine
+        run: node scripts/migrate-to-kon-sdk.mjs --check
 
       - name: The landing page lists the kons of the repository
         run: pnpm site:check

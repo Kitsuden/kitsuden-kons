@@ -13,7 +13,7 @@
  * Configuration: MAILGUN_API_KEY, MAILGUN_DOMAIN, MAILGUN_REGION=eu|us
  */
 
-import type { SentMessage } from "@kitsuden/engine";
+import type { SentMessage } from "@kitsuden/kon-sdk";
 
 import type { BulkSendResult, BulkTransport } from "../newsletter.types";
 

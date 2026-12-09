@@ -7,10 +7,10 @@
  * settles it, field by field where the two contacts disagree, whatever the approval settings are.
  */
 
-import { AppError, can } from "@kitsuden/engine";
+import { AppError, can } from "@kitsuden/kon-sdk";
 import { createId } from "@paralleldrive/cuid2";
 import { and, asc, desc, eq, or, sql } from "drizzle-orm";
-import { z } from "@kitsuden/engine/zod";
+import { z } from "@kitsuden/kon-sdk/zod";
 
 import { planCapture, type FormSubmission } from "./crm.capture";
 import { dbDe, userOf } from "./crm.context";

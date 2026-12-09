@@ -8,7 +8,7 @@
  * — a badly edited formula system breaks all the calculators that
  * depend on it at once.
  */
-import { actsAsUserIn, definePolicy } from "@kitsuden/engine";
+import { actsAsUserIn, definePolicy } from "@kitsuden/kon-sdk";
 
 export function registerFormulasPolicy(): void {
   definePolicy<{ id: string }>("formulas", {

@@ -28,7 +28,7 @@
 
 import { createHash } from "node:crypto";
 
-import { AppError, asSystem, PermanentError, type QueueJob } from "@kitsuden/engine";
+import { AppError, asSystem, PermanentError, type QueueJob } from "@kitsuden/kon-sdk";
 import type { AutomationHandlerDefinition, AutomationHandlerInput, KonContext } from "@kitsuden/shared";
 import { eq } from "drizzle-orm";
 

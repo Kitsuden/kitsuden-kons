@@ -24,7 +24,7 @@
  * fields once a person corrected it (destinations with `onReview: skip` never take it); `unreadable` →
  * nothing.
  */
-import { asSystem } from "@kitsuden/engine";
+import { asSystem } from "@kitsuden/kon-sdk";
 import type { KonContext } from "@kitsuden/shared";
 import { and, eq, sql } from "drizzle-orm";
 

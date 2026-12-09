@@ -34,7 +34,7 @@
  * ═══════════════════════════════════════════════════════════════════════════
  */
 
-import { defineKonSdk } from "@kitsuden/engine";
+import { defineKonSdk } from "@kitsuden/kon-sdk";
 import type { KonDefinition, KonContext } from "@kitsuden/shared";
 
 import { CRM_TOOLSETS } from "./crm.agents";
@@ -97,7 +97,7 @@ const hooks = {
    */
   onStartup: async (ctx: KonContext) => {
     // The kon's emails: registered in the shared Mailer, without touching the host.
-    const { mail } = await import("@kitsuden/engine");
+    const { mail } = await import("@kitsuden/kon-sdk");
     const { registerCrmMails } = await import("./crm.mails");
     registerCrmMails(mail);
     ctx.logger.info("[CRM] Mailables registered");

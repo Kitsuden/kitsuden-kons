@@ -11,9 +11,9 @@
  * agent may do it on the issues in its reach.
  */
 
-import { AppError, isUuid, type AnyOperation } from "@kitsuden/engine";
+import { AppError, isUuid, type AnyOperation } from "@kitsuden/kon-sdk";
 import { and, asc, desc, eq, inArray, isNull, lt, max, ne, or, sql } from "drizzle-orm";
-import { z } from "@kitsuden/engine/zod";
+import { z } from "@kitsuden/kon-sdk/zod";
 
 import type { AgileAccess } from "./agile.access";
 import type { AgileDb } from "./agile.db";

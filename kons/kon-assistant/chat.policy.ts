@@ -8,7 +8,7 @@
  * everyone's conversations is for admins. Agents do not chat with bots: they have the tools directly over MCP.
  * Public bots are reached through `/public/…` routes, which declare `access: "public"` and need no policy.
  */
-import { definePolicy, type AuthzUser } from "@kitsuden/engine";
+import { definePolicy, type AuthzUser } from "@kitsuden/kon-sdk";
 
 const team = (user: AuthzUser | null) => user?.role === "admin" || user?.role === "editor";
 

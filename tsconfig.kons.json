@@ -30,6 +30,9 @@
       "@kitsuden/shared/*": ["./.kitsuden/packages/shared/src/*"],
       "@kitsuden/engine": ["./.kitsuden/packages/engine/index.ts"],
       "@kitsuden/engine/zod": ["./.kitsuden/packages/engine/zod.ts"],
+      // What the kons import: the published surface, whose values the server provides.
+      "@kitsuden/kon-sdk": ["./.kitsuden/packages/kon-sdk/src/index.ts"],
+      "@kitsuden/kon-sdk/zod": ["./.kitsuden/packages/kon-sdk/src/zod.ts"],
       // The engine re-exports API modules that import with the API's own `@/` alias.
       "@/*": ["./.kitsuden/apps/api/src/*"],
       "@kitsuden/kon-cardsim": ["./kons/kon-cardsim/index.ts"],

@@ -1,4 +1,4 @@
-import { defineKonSdk, operationsRouter } from "@kitsuden/engine";
+import { defineKonSdk, operationsRouter } from "@kitsuden/kon-sdk";
 import type { KonContext, KonDefinition } from "@kitsuden/shared";
 import type { Hono } from "hono";
 
@@ -109,7 +109,7 @@ const definition = defineKonSdk({
       // Registers the kon's emails in the shared Mailer. From
       // here on, `emailQueue.add("broadcast.match-scheduled", data)` works from
       // any part of the app — the host does not need to know anything.
-      const { mail } = await import("@kitsuden/engine");
+      const { mail } = await import("@kitsuden/kon-sdk");
       const { registerBroadcastMails } = await import("./broadcast.mails.js");
       registerBroadcastMails(mail);
 

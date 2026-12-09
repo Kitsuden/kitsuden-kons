@@ -31,7 +31,7 @@ import {
   operationsRouter,
   type AuthzUser,
   type AnyOperation,
-} from "@kitsuden/engine";
+} from "@kitsuden/kon-sdk";
 import {
   isSubjectType,
   commentableSubject,
@@ -41,7 +41,7 @@ import {
 } from "@kitsuden/shared";
 import { inArray, sql } from "drizzle-orm";
 import type { Hono } from "hono";
-import { z } from "@kitsuden/engine/zod";
+import { z } from "@kitsuden/kon-sdk/zod";
 
 import "./comments.policy.js";
 import {

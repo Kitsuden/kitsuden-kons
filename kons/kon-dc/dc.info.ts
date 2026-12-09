@@ -16,7 +16,7 @@
  * operations. Nothing here builds a regular expression from what someone typed.
  */
 
-import { z } from "@kitsuden/engine/zod";
+import { z } from "@kitsuden/kon-sdk/zod";
 
 import { INTENTS, Snowflake } from "./dc.contract";
 import { discordEmojiImage } from "./dc.engine";

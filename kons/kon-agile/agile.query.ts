@@ -4,9 +4,9 @@
  * what the list would show with the same query.
  */
 
-import { AppError, isUuid } from "@kitsuden/engine";
+import { AppError, isUuid } from "@kitsuden/kon-sdk";
 import { and, eq, gte, inArray, isNotNull, isNull, lte, or, sql, type SQL } from "drizzle-orm";
-import { z } from "@kitsuden/engine/zod";
+import { z } from "@kitsuden/kon-sdk/zod";
 
 import {
   agileIssueLabels,

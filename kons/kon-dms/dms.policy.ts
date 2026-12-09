@@ -20,7 +20,7 @@
  * shared with it by id, just like a person.
  */
 
-import { actsAsUserIn, defineGate, definePolicy, isEffectiveAdmin, isEffectiveStaff } from "@kitsuden/engine";
+import { actsAsUserIn, defineGate, definePolicy, isEffectiveAdmin, isEffectiveStaff } from "@kitsuden/kon-sdk";
 
 
 import { permissions, type DocAcl, type DmsUser } from "./dms.access";

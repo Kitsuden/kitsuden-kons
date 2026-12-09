@@ -16,7 +16,7 @@
  * so a conversation reassigned to someone else stops reaching the previous agent within a minute.
  */
 
-import { asSystem } from "@kitsuden/engine";
+import { asSystem } from "@kitsuden/kon-sdk";
 import type { KonContext } from "@kitsuden/shared";
 import { and, eq } from "drizzle-orm";
 

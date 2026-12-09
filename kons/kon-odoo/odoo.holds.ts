@@ -19,7 +19,7 @@
  * variants (the catalog's rows) are not theirs to write.
  */
 
-import { AppError } from "@kitsuden/engine";
+import { AppError } from "@kitsuden/kon-sdk";
 import type { KonContext } from "@kitsuden/shared";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 

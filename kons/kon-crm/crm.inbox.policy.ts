@@ -8,7 +8,7 @@
  * owner marked `team`. An agent acts only as the person it acts for (`actsAsUserIn`); sending as them is
  * `sensitive`, so an agent's send waits for a person.
  */
-import { actsAsUserIn, definePolicy } from "@kitsuden/engine";
+import { actsAsUserIn, definePolicy } from "@kitsuden/kon-sdk";
 
 export function registerInboxPolicy(): void {
   // An agent acts for a person when it may act as them, or holds a CRM scope (`crm:*`, `kon:crm:<id>`).

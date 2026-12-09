@@ -12,9 +12,9 @@
  * Emit-side integrations can listen to the `crm:deal:stage-changed` event instead.
  */
 
-import { withSavepoint } from "@kitsuden/engine";
+import { withSavepoint } from "@kitsuden/kon-sdk";
 import { eq } from "drizzle-orm";
-import { z } from "@kitsuden/engine/zod";
+import { z } from "@kitsuden/kon-sdk/zod";
 
 import { logDealWork } from "./crm.billing";
 import type { CrmDb } from "./crm.db";

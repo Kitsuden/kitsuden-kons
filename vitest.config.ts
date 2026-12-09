@@ -38,6 +38,12 @@ export default defineConfig({
       "@/": path.join(core, "apps", "api", "src") + "/",
       // FROM SOURCE, as in the core: what is tested is what is written.
       "@kitsuden/shared": path.join(core, "packages", "shared", "src", "index.ts"),
+      // A kon imports @kitsuden/kon-sdk, whose values a running server registers. Here the tests
+      // get the engine itself: the same classes, with no global host that one test file could
+      // leave behind for the next one's fresh module graph. (Longest key first: Vite matches
+      // aliases in order.)
+      "@kitsuden/kon-sdk/zod": path.join(core, "packages", "engine", "zod.ts"),
+      "@kitsuden/kon-sdk": path.join(core, "packages", "engine", "index.ts"),
     },
   },
 });

@@ -5,9 +5,9 @@
 
 import { createHash, timingSafeEqual } from "node:crypto";
 
-import { AppError, asSystem } from "@kitsuden/engine";
+import { AppError, asSystem } from "@kitsuden/kon-sdk";
 import { and, asc, eq, inArray } from "drizzle-orm";
-import { z } from "@kitsuden/engine/zod";
+import { z } from "@kitsuden/kon-sdk/zod";
 
 import { graph } from "./channels/graph";
 import { verifySignature } from "./channels/graph";

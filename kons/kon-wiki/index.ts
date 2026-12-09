@@ -26,11 +26,11 @@ import {
   operationsRouter,
   type AuthzUser,
   type AnyOperation,
-} from "@kitsuden/engine";
+} from "@kitsuden/kon-sdk";
 import { invalidWikiSlugReason, type KonContext, type KonDefinition } from "@kitsuden/shared";
 import { and, asc, count, desc, eq, or, sql } from "drizzle-orm";
 import type { Context, Hono } from "hono";
-import { z } from "@kitsuden/engine/zod";
+import { z } from "@kitsuden/kon-sdk/zod";
 
 import "./wiki.policy.js";
 import {

@@ -4,11 +4,11 @@ import {
   mail,
   operationsRouter,
   type AnyOperation,
-} from "@kitsuden/engine";
+} from "@kitsuden/kon-sdk";
 import type { KonContext } from "@kitsuden/shared";
 import type { Context, Hono } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
-import { z } from "@kitsuden/engine/zod";
+import { z } from "@kitsuden/kon-sdk/zod";
 
 import { canAccess, viewerLevel, type ContentGate } from "./members.access.js";
 import { accessMailActive, registerMembersMails, accessUrl } from "./members.mails.js";

@@ -16,7 +16,7 @@
  *
  * Account sign-up is public: "having a session" gives nothing by itself.
  */
-import { actsAsUserIn, definePolicy, isEffectiveStaff, type AuthzUser } from "@kitsuden/engine";
+import { actsAsUserIn, definePolicy, isEffectiveStaff, type AuthzUser } from "@kitsuden/kon-sdk";
 
 export function isStaff(user: AuthzUser | null): boolean {
   return isEffectiveStaff(user, "odoo");

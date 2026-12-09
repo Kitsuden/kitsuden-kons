@@ -25,10 +25,10 @@
  * without a queue runs the same step inline.
  */
 
-import { AppError, queue, unlinkAll, type AnyOperation, type AuthzUser } from "@kitsuden/engine";
+import { AppError, queue, unlinkAll, type AnyOperation, type AuthzUser } from "@kitsuden/kon-sdk";
 import type { KonContext } from "@kitsuden/shared";
 import { and, asc, desc, eq, gte, inArray, lt, lte, or, isNull } from "drizzle-orm";
-import { z } from "@kitsuden/engine/zod";
+import { z } from "@kitsuden/kon-sdk/zod";
 
 import { KON, connectionErrorOf, connectionsOf } from "./crm.inbox.connections";
 import "./crm.inbox.policy";

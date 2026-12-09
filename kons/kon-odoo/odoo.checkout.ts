@@ -21,7 +21,7 @@
  * the money was taken, and the units may be gone.
  */
 
-import { AppError, queue } from "@kitsuden/engine";
+import { AppError, queue } from "@kitsuden/kon-sdk";
 import type { KonContext } from "@kitsuden/shared";
 import { and, asc, eq, inArray, isNull, lt, sql } from "drizzle-orm";
 

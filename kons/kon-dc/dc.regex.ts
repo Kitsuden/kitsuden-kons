@@ -19,7 +19,7 @@
 
 import { RE2JS } from "re2js";
 
-import { z } from "@kitsuden/engine/zod";
+import { z } from "@kitsuden/kon-sdk/zod";
 
 /** Longest pattern accepted. */
 export const MAX_PATTERN = 200;

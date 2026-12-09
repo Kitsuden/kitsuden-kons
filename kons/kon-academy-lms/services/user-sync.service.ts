@@ -5,8 +5,8 @@
  * Supports bulk import, validation and role mapping.
  */
 
-import { withSavepoint } from "@kitsuden/engine";
-import { z } from "@kitsuden/engine/zod";
+import { withSavepoint } from "@kitsuden/kon-sdk";
+import { z } from "@kitsuden/kon-sdk/zod";
 
 // ============================================
 // TYPES AND ENUMS

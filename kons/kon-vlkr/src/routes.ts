@@ -29,11 +29,11 @@
  *   everything else              → `operate` (admin): every job, live events, correction stats and
  *                                  export, training, analytics, models, workers.
  */
-import { asSystem, can, withSavepoint, operationsRouter, type AuthzUser, type AnyOperation } from "@kitsuden/engine";
+import { asSystem, can, withSavepoint, operationsRouter, type AuthzUser, type AnyOperation } from "@kitsuden/kon-sdk";
 import type { KonContext } from "@kitsuden/shared";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { Hono, type Context } from "hono";
-import { z } from "@kitsuden/engine/zod";
+import { z } from "@kitsuden/kon-sdk/zod";
 
 import { jobOptions, JOB_ID, verifySignature, VlkrError } from "./client";
 import {

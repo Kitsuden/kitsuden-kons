@@ -15,7 +15,7 @@
  *      parts are compared and the clock is broadcast separately.
  */
 
-import { defineSyncedState } from "@kitsuden/engine";
+import { defineSyncedState } from "@kitsuden/kon-sdk";
 
 import { draftView, type DraftState } from "./draft.js";
 import { emptyTeam, type IngestAdapter, type LiveFrame } from "./frame.js";

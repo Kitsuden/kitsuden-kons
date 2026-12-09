@@ -14,7 +14,7 @@
  *      of the SAME project.
  */
 
-import { AppError, can, isUuid, type AuthzUser } from "@kitsuden/engine";
+import { AppError, can, isUuid, type AuthzUser } from "@kitsuden/kon-sdk";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import type { Context } from "hono";
 

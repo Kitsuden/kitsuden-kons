@@ -20,7 +20,7 @@
  * "Once per change" is a conditional UPDATE that only one job wins (state → done, corrections → n,
  * answered_at → now), so two syncs of the same job (the webhook and the schedule) never emit twice.
  */
-import { asSystem, PermanentError, queue, type QueueJob } from "@kitsuden/engine";
+import { asSystem, PermanentError, queue, type QueueJob } from "@kitsuden/kon-sdk";
 import type { KonContext } from "@kitsuden/shared";
 import { and, eq, gt, inArray, isNull, lt, ne, or, sql } from "drizzle-orm";
 

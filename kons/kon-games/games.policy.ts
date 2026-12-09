@@ -27,7 +27,7 @@ import {
   definePolicy,
   isEffectiveAdmin,
   isEffectiveStaff,
-} from "@kitsuden/engine";
+} from "@kitsuden/kon-sdk";
 
 export interface GameResource {
   id: string;

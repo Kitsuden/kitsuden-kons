@@ -21,10 +21,10 @@
  * write issues, the usual REST routes, as a member with permission.
  */
 
-import { AppError, defineOperation, eqEnum, isUuid, type AnyOperation } from "@kitsuden/engine";
+import { AppError, defineOperation, eqEnum, isUuid, type AnyOperation } from "@kitsuden/kon-sdk";
 import type { KonContext } from "@kitsuden/shared";
 import { and, asc, desc, eq } from "drizzle-orm";
-import { z } from "@kitsuden/engine/zod";
+import { z } from "@kitsuden/kon-sdk/zod";
 
 import type { AgileDb } from "./agile.db";
 import type { ProjectResource } from "./agile.policy";

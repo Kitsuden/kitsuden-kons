@@ -1,5 +1,5 @@
 /** The Drizzle tables of the two models (the same ones defineModelsKon mounts). */
-import { modelTable } from "@kitsuden/engine";
+import { modelTable } from "@kitsuden/kon-sdk";
 
 import { document, chunk } from "./ingest.model";
 

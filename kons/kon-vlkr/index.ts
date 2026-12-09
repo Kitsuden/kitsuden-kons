@@ -20,7 +20,7 @@
  * Mount: /api/vlkr
  */
 
-import { defineKonSdk, queue } from "@kitsuden/engine";
+import { defineKonSdk, queue } from "@kitsuden/kon-sdk";
 import type { KonContext, KonDefinition } from "@kitsuden/shared";
 import type { Hono } from "hono";
 

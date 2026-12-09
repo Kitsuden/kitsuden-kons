@@ -22,7 +22,7 @@
  * kon the email address of an account.
  */
 
-import { AppError } from "@kitsuden/engine";
+import { AppError } from "@kitsuden/kon-sdk";
 import { and, asc, eq, gt, inArray, isNull, lte, notInArray, or, sql } from "drizzle-orm";
 
 import type { AgileAccess, User } from "./agile.access";

@@ -36,7 +36,7 @@
  * so the policy lists only what is enforced.
  */
 
-import { actsAsUserIn, type AuthzUser, definePolicy } from "@kitsuden/engine";
+import { actsAsUserIn, type AuthzUser, definePolicy } from "@kitsuden/kon-sdk";
 
 /**
  * What the policy needs to know about a participant row.

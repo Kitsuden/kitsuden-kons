@@ -28,7 +28,7 @@
  * scope that grants it is the family's (`agile:…`), not `agile_project:…`.
  */
 
-import { actsAsUserIn, type AuthzUser, defineGate, definePolicy } from "@kitsuden/engine";
+import { actsAsUserIn, type AuthzUser, defineGate, definePolicy } from "@kitsuden/kon-sdk";
 
 import type { ProjectRole } from "./agile.schema";
 

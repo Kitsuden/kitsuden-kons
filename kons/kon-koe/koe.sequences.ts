@@ -21,10 +21,10 @@
  * (in the contact's time zone when it has one). Outside them the step waits for the next sweep.
  */
 
-import { AppError, asSystem, queue, withSavepoint } from "@kitsuden/engine";
+import { AppError, asSystem, queue, withSavepoint } from "@kitsuden/kon-sdk";
 import type { KonContext } from "@kitsuden/shared";
 import { and, asc, desc, eq, gt, sql } from "drizzle-orm";
-import { z } from "@kitsuden/engine/zod";
+import { z } from "@kitsuden/kon-sdk/zod";
 
 import { koeCode } from "./koe.campaigns";
 import { dbOf, emit, newId, QUEUES, type Db } from "./koe.common";

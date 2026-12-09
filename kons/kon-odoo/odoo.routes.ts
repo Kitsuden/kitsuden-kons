@@ -39,8 +39,8 @@
  *     something now (`check-connection`, `get-wallet`) make one. Everything else queues it.
  */
 
-import { AppError, defineOperation, isUuid, operationsRouter, queue, type AnyOperation } from "@kitsuden/engine";
-import { z } from "@kitsuden/engine/zod";
+import { AppError, defineOperation, isUuid, operationsRouter, queue, type AnyOperation } from "@kitsuden/kon-sdk";
+import { z } from "@kitsuden/kon-sdk/zod";
 import type { KonContext } from "@kitsuden/shared";
 import { desc, eq, isNull, sql } from "drizzle-orm";
 import type { Hono } from "hono";

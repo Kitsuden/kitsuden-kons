@@ -18,7 +18,7 @@
  * accepted by the route next to this policy (`grantedByFineScope`, conta.routes.ts).
  */
 
-import { definePolicy, isEffectiveAdmin } from "@kitsuden/engine";
+import { definePolicy, isEffectiveAdmin } from "@kitsuden/kon-sdk";
 
 import type { ContaRole } from "./conta.schema";
 

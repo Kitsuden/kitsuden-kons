@@ -17,11 +17,11 @@
  * `defineOperation`; those in this registry do NOT go out through MCP (see `REST_ONLY`).
  */
 
-import { defineOperation, type AnyOperation } from "@kitsuden/engine";
+import { defineOperation, type AnyOperation } from "@kitsuden/kon-sdk";
 import type { OperationContext, ValidatedInput, KonOperation } from "@kitsuden/shared";
 import type { Context } from "hono";
 import type { PgSelect } from "drizzle-orm/pg-core";
-import { z } from "@kitsuden/engine/zod";
+import { z } from "@kitsuden/kon-sdk/zod";
 
 export const KON_ID = "kon-agile";
 

@@ -18,9 +18,9 @@
  * author in kon-conta's audit trail, and an `externalRef` makes a retry record once.
  */
 
-import { AppError, asSystem, can } from "@kitsuden/engine";
+import { AppError, asSystem, can } from "@kitsuden/kon-sdk";
 import { eq, sql } from "drizzle-orm";
-import { z } from "@kitsuden/engine/zod";
+import { z } from "@kitsuden/kon-sdk/zod";
 
 import { dbDe, userOf } from "./crm.context";
 import type { CrmDb } from "./crm.db";
