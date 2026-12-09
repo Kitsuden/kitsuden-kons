@@ -1156,6 +1156,7 @@ export function healthOperations({ db, team, now, guildOr404, engine, asSystem }
 
     defineOperation({
       id: "check-permissions",
+      upstream: "discord",
       method: "POST",
       route: "/guilds/:guildId/permissions/check",
       summary: "Check the bot's permissions now",
@@ -1195,6 +1196,7 @@ export function healthOperations({ db, team, now, guildOr404, engine, asSystem }
 
     defineOperation({
       id: "get-watchtower",
+      upstream: "discord",
       method: "GET",
       route: "/guilds/:guildId/watchtower",
       summary: "Watchtower: is the bot working in this server",

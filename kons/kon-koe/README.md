@@ -5,7 +5,7 @@ first, and for teams that sell and collect over chat. Notes for coding agents: [
 
 | Maturity | Category | Version | Mounted at | Requires |
 | --- | --- | --- | --- | --- |
-| experimental | business | 0.3.1 | `/api/koe` | core `auth`; a secrets key for Meta channels; kon-chat optional (AI bots); the media sidecar optional (voice notes, stickers) |
+| experimental | business | 0.4.0 | `/api/koe` | core `auth`; a secrets key for Meta channels; kon-assistant optional (AI bots); the media sidecar optional (voice notes, stickers) |
 
 koe (声, "voice") keeps one conversation per contact and channel, decides who answers it (a bot, the queue,
 one person), enforces each channel's service window and Meta's template rules on every message that goes
@@ -32,7 +32,7 @@ Run it inside a Kitsuden project and restart the API. Then:
 
 Optional:
 
-- **AI bots**: install kon-chat, create a bot with audience `channel`, and set the channel's bot.
+- **AI bots**: install kon-assistant (kon-chat before its 2.0), create a bot with audience `channel`, and set the channel's bot.
 - **Voice notes and stickers**: run the media sidecar (`media-sidecar/`, Go and ffmpeg) and set
   `KOE_MEDIA_URL` and `KOE_MEDIA_TOKEN` in the API. Without it, recordings go out as audio files where the
   channel accepts them and stickers must already be WebP 512×512.
@@ -66,7 +66,7 @@ Meta's rules (window lengths, tags, sizes, prices) change. They are data in `koe
   the visitor hash, told only to the visitor: staff, who read the hash as the contact's identity, cannot
   compute it. A host without capabilities gives no channel and the widget polls.
   Web push carries no content: the service worker asks for the notice with the person's session.
-- **Bots**: a flow without AI (menus, questions, branches, handoff) or a kon-chat bot through a queue, with
+- **Bots**: a flow without AI (menus, questions, branches, handoff) or a kon-assistant bot through a queue, with
   the conversation's history and store context (the contact, open payment promises, recent kon-ecommerce
   orders, kon-crm deals when installed). A bot that cannot help hands off with a summary. A web-chat
   visitor's email is never proof of who it is: web chat starts its own contact, and a contact known only
@@ -279,6 +279,21 @@ Events for rules and other kons are declared in `koe.events.ts` (`koe:message.re
 steps: `kon-koe:send-message`, `send-template`, `assign`, `set-state`, `add-label`, `add-note`,
 `start-sequence`, `record-outcome`. Reports ship as `kon:kon-koe/<id>`.
 
+`koe:message.received` goes out before a contact's file is downloaded. `koe:media.ready` goes out once
+it is stored (once per file, only for files contacts send), with `mediaId`, `messageId`,
+`conversationId`, `contactId`, `kind` and `mime`. Other kons may listen to it only if named in
+`koe.events.ts` (`subscribers`; today `kon-vlkr`), and read the file in-process with `readMedia(mediaId)`
+from the kon's exports. No HTTP route serves it: the caller answers for showing the bytes only to who may
+see the conversation.
+
+kon-vlkr answers about the documents it read (an ID card, a receipt) through koe's queue
+`koe:document-replies`, open to kon-vlkr only (`koe.documents.ts`): a text for the contact, sent only while
+the bot holds the conversation (as the system when a handoff follows, as flows do), an internal note, and
+optionally a handoff to people. Once per document: the reply carries an idempotency key and the note is not
+written twice. The job also carries one line on what was read (IDs already masked); koe keeps it on the file
+(`koe_media.summary`, only for a file of that conversation), and the AI bot's transcript shows the photo as
+`[image: cedula received and read (…)]` instead of `[image]`, so the bot does not ask again for it.
+
 ## Tests
 
 | File | Covers |
@@ -286,7 +301,7 @@ steps: `kon-koe:send-message`, `send-template`, `assign`, `set-state`, `add-labe
 | `tests/unit/kon-koe-core.test.ts` | The state machine and windows exhaustively, WhatsApp wire format, signatures, templates, and end to end: webhooks, row security, delivery, statuses, collisions, templates after 24 h, broken tokens, bot silence, opt-out, outbound start, web chat. |
 | `tests/unit/kon-koe-channels.test.ts` | Messenger and Instagram: parsing, payloads, the human-agent tag, profiles. |
 | `tests/unit/kon-koe-media.test.ts` | Downloads, uploads, voice notes, stickers, quick replies, visitor uploads. |
-| `tests/unit/kon-koe-ai.test.ts` | The kon-chat relay, handoff, store context, copilot. |
+| `tests/unit/kon-koe-ai.test.ts` | The kon-assistant relay, handoff, store context, copilot. |
 | `tests/unit/kon-koe-automation.test.ts` | Flows, rule steps, campaigns, sequences, the sweep, collections, reports. |
 | `tests/unit/kon-koe-extensions.test.ts` | The extension API: refusals at send and delivery, failing hooks, access events. |
 | `tests/unit/kon-koe-web.test.ts` | The inbox page, service worker and widget routes. |

@@ -32,6 +32,20 @@ fields and activity kinds), what you can see, and the tool groups.
 - Log work on a deal with `log-deal-work` (a quantity of a unit, at your resource's rate). A 409 means the ledger
   (kon-conta) is not installed here.
 
+## Jobs
+
+- **Brief before a meeting** (`kon:crm/brief`): `get-deal-brief` gives the deal, its stage and what the next
+  stage needs, its people, recent activities and emails, open tasks, pending suggestions, documents and an
+  `attention` list. Write the brief from that and say what it does not tell you; do not fill the gaps.
+- **After a meeting or an email** (`kon:crm/followup`): read the brief, then send ONE `propose-deal-update` with
+  what the text supports: a `note` (with its `source`), the `nextTask`, a `moveTo` if the stage really changed,
+  `observations` about the deal's people. Give each part its `_evidence` (the quote from the text). It usually
+  becomes one proposal: report it and stop. If the run was set to continue, you will be told the decision; then
+  say what was written and what was not.
+- **Steward** (`kon:crm/steward`): `list-stale-deals`, then for each deal either a task for its owner, a
+  `record-observation`, or `schedule-recheck` to come back later. A recheck wakes you with `crm:recheck:due`:
+  check that its task is still open, do the work, `complete-activity` it. Never move or close a deal from here.
+
 ## What only a person does
 
 Accepting or rejecting a suggested value, deciding a merge, opening a client's portal link, granting access and
@@ -52,7 +66,7 @@ source `email:<messageId>`.
 
 An admin can make a core action run you when the CRM announces something: `crm:deal:created`,
 `crm:deal:stage-changed`, `crm:deal:status-changed`, `crm:contact:created`, `crm:email:received`,
-`crm:observation:suggested` or `crm:observation:applied`. The event carries ids, never values: read the record
+`crm:observation:suggested`, `crm:observation:applied`, `crm:deal:updated-by-bundle` or `crm:recheck:due`. The event carries ids, never values: read the record
 with your own access before acting.
 
 ## Tool groups

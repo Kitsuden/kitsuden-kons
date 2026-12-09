@@ -296,6 +296,7 @@ export function inboxOperations(ctx: KonContext): AnyOperation[] {
     "/inbox/mailboxes/:id/sync",
     {
       id: "sync-mailbox",
+      upstream: "mail-provider",
       summary: "Sync a mailbox now",
       description: "Queues a sync of the mailbox now (or runs it, on a Kitsuden without a queue). 404 if it is not yours.",
       access: "session",
@@ -415,6 +416,7 @@ export function inboxOperations(ctx: KonContext): AnyOperation[] {
     "/inbox/mailboxes/:id/send",
     {
       id: "send-mail",
+      upstream: "mail-provider",
       summary: "Send an email from your mailbox",
       description:
         "Sends a plain-text email from the mailbox's own account (it shows in the provider's Sent folder and comes back with the next sync). The connection must cover `mail.send`. `threadId` replies in that thread. 404 if the mailbox is not yours, 422 for an invalid address or a connection without `mail.send`, 502 when the provider refuses. An agent's request becomes a proposal for a person.",
@@ -423,7 +425,7 @@ export function inboxOperations(ctx: KonContext): AnyOperation[] {
       sensitive: true,
       input: { params: ParamId, body: Send },
       output: { schema: z.object({ data: Out }) },
-      errors: ["KITSUDEN_E_NOT_FOUND", "KITSUDEN_E_BAD_GATEWAY"],
+      errors: ["KITSUDEN_E_NOT_FOUND"],
     },
     async (c, input) => {
       const m = await myMailbox(c.req.param("id"));

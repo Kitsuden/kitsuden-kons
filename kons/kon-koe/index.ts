@@ -14,7 +14,7 @@
  *   window    koe.window.ts: 24 h, templates, human-agent tag, free entry — computed, never stored
  *   live      koe.realtime.ts (kon:koe:* channels, authorized per conversation) + koe.notify.ts (web push)
  *   media     koe.media.ts (download before URLs expire, voice notes, stickers, quick replies)
- *   bots      koe.bot.ts (flows without AI, or a kon-chat bot through a queue; relay to people)
+ *   bots      koe.bot.ts (flows without AI, or a kon-assistant bot through a queue; relay to people)
  *   rules     koe.automation.ts (events, rule steps, campaigns, sequences, sales and collections, sweep)
  *
  * Every queue handler is idempotent: the Postgres queue delivers at least once.
@@ -36,6 +36,7 @@ import {
   sweepTick,
 } from "./koe.automation.js";
 import { dbOf, KON_ID, QUEUES, setKoeContext } from "./koe.common.js";
+import { DOCUMENT_REPLIES, processDocumentReply } from "./koe.documents.js";
 import { koeEvents } from "./koe.events.js";
 import { processWebhook } from "./koe.inbound.js";
 import { processMedia, mediaOperations } from "./koe.media.js";
@@ -59,6 +60,9 @@ export { send } from "./koe.send.js";
 // The public extension API (koe.extensions.ts): how the Enterprise edition, or anyone, plugs in.
 export { registerKoeExtension, koeExtensions, registryId, type KoeExtension, type SendCheck, type AccessEvent, type AccessKind } from "./koe.extensions.js";
 export { applyMessage, applyEvent, receiveWebhook, processWebhook } from "./koe.inbound.js";
+// A contact's stored file, for other kons (kon-vlkr): announced by `koe:media.ready`.
+export { readMedia } from "./koe.media.js";
+export { DOCUMENT_REPLIES, type DocumentReply } from "./koe.documents.js";
 
 const MODULES = [inboxOperations, setupOperations, mediaOperations, quickReplyOperations, aiOperations, automationOperations, webOperations];
 
@@ -86,9 +90,12 @@ export function registerKoeQueues(ctx: KonContext): void {
   );
   queue.handle(QUEUES.media, (job) => processMedia(ctx, job as never), { concurrency: 2 });
   queue.handle(QUEUES.bot, (job) => processBotTurn(ctx, job as never), { concurrency: 4 });
-  queue.handle(QUEUES.botReplies, (job) => processBotReply(ctx, job as never), { concurrency: 4 });
+  // Opened to kon-assistant, which answers here for channel bots (and to kon-chat, its name before 2.0).
+  queue.handle(QUEUES.botReplies, (job) => processBotReply(ctx, job as never), { concurrency: 4, senders: ["kon-assistant", "kon-chat"] });
   queue.handle(QUEUES.notify, (job) => processNotify(ctx, job as never), { concurrency: 4 });
   queue.handle(QUEUES.automation, (job) => processAutomation(ctx, job as never), { concurrency: 2 });
+  // kon-vlkr's answers about documents contacts sent (koe.documents.ts): only kon-vlkr may queue them.
+  queue.handle(DOCUMENT_REPLIES, (job) => processDocumentReply(ctx, job as never), { concurrency: 2, senders: ["kon-vlkr"] });
 }
 
 /**

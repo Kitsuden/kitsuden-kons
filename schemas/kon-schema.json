@@ -220,6 +220,12 @@
         },
         "router": {
           "type": "string"
+        },
+        "formerPaths": {
+          "type": "array",
+          "description": "Paths a renamed kon was mounted at before (kon-chat's /api/chat for kon-assistant). The core serves the same router there, with the same middleware, and answers with `Deprecation: true` and a `Link` to the new path. Each must have the shape of `path`.",
+          "items": { "type": "string", "pattern": "^/api/[a-z0-9-]+(/[a-z0-9-]+)*$" },
+          "uniqueItems": true
         }
       }
     },

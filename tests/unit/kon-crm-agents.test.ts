@@ -77,7 +77,7 @@ describe("the guide", () => {
     expect(matter.fields.find((f: { key: string }) => f.key === "opposingParty")).toMatchObject({ sensitive: true });
     expect(data.business.activityKinds.map((k: { key: string }) => k.key)).toContain("hearing");
     expect(data.access).toMatchObject({ sensitive: false, notes: false });
-    expect(Object.keys(data.toolsets)).toEqual(["assistant", "sales", "research", "intake", "billing"]);
+    expect(Object.keys(data.toolsets)).toEqual(["assistant", "sales", "research", "intake", "billing", "brief", "followup", "steward"]);
   });
 
   it("an agent can read its own notes dial, though it reads no notes", async () => {

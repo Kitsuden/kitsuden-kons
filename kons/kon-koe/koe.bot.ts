@@ -1,16 +1,16 @@
 /**
- * The bot of a conversation: a flow, or an AI bot of kon-chat through a queue; and the copilot for people
+ * The bot of a conversation: a flow, or an AI bot of kon-assistant through a queue; and the copilot for people
  * ============================================================================
  *
- * kon-chat is the bot, koe is the channel. koe owns the conversation and every message in it; kon-chat owns
+ * kon-assistant (kon-chat until its 2.0) is the bot, koe is the channel. koe owns the conversation and every message in it; kon-assistant owns
  * the bot (its agent identity, what it knows, its limits and spending). Neither imports the other: they talk
  * through the Postgres queue, so each works without the other and a slow model never holds a webhook.
  *
  *   inbound message, state `bot`   → koe-bot "turn" (koe.inbound.ts)
  *   processBotTurn                 → the channel's flow first (koe.flows.ts); if it has none, and the
- *                                    channel names a kon-chat bot that is there, `chat-channel-turns`
+ *                                    channel names a kon-assistant bot that is there, `assistant:channel-turns`
  *                                    with the history and the store context; with no bot at all, a person
- *   kon-chat (chat.channel.ts)     → koe-bot-replies { ref, reply, sources, handoff, summary, error }
+ *   kon-assistant (chat.channel.ts) → koe-bot-replies { ref, reply, sources, handoff, summary, error }
  *   processBotReply                → send() as `ai`, or a person (handoff), or a note
  *
  * ── WHAT NEVER HAPPENS ────────────────────────────────────────────────────
@@ -26,7 +26,7 @@
  *
  * ── HANDOFF ───────────────────────────────────────────────────────────────
  *
- * kon-chat tells the model to answer `HANDOFF: <summary>` when the customer asks for a person or it cannot
+ * kon-assistant tells the model to answer `HANDOFF: <summary>` when the customer asks for a person or it cannot
  * help. koe stores the summary (`metadata.handoffSummary`, and a note for whoever takes it) and queues the
  * conversation. An error counts as a bot failure; at the channel's `maxBotFailures` (default 3) a person takes
  * over. A bot that cannot answer at all (no such bot, no agent engine, a limit or budget reached) hands off at
@@ -44,7 +44,7 @@ import { and, asc, desc, eq, gt, inArray, lte, ne, sql } from "drizzle-orm";
 import { z } from "@kitsuden/engine/zod";
 
 import { channelById } from "./koe.channels";
-import { CHAT_CHANNEL_QUEUE, dbOf, knownOnlyThroughWebchat, newId, QUEUES, type Db } from "./koe.common";
+import { ASSISTANT_CHANNEL_QUEUE, dbOf, knownOnlyThroughWebchat, newId, QUEUES, type Db } from "./koe.common";
 import { autoAssign, changeState, recordEvent, type Actor } from "./koe.conversations";
 import { runFlowTurn } from "./koe.flows";
 import { requireMember, CONFIGURE, USE } from "./koe.policy";
@@ -95,16 +95,21 @@ export interface Turn {
   content: string;
 }
 
-/** A message as text: media described, a voice note by its transcript when there is one. */
-function describe(m: Pick<Message, "kind" | "body">, transcript: string | null | undefined): string {
+/**
+ * A message as text: media described, a voice note by its transcript when there is one, a document by what was
+ * read in it (kon-vlkr's summary) when there is one.
+ */
+function describe(m: Pick<Message, "kind" | "body">, media: { transcript: string | null; summary: string | null } | undefined): string {
   const body = (m.body ?? "").trim();
   switch (m.kind) {
     case "voice":
     case "audio":
-      return transcript ? `[voice note] ${transcript.trim()}` : "[voice note]";
+      return media?.transcript ? `[voice note] ${media.transcript.trim()}` : "[voice note]";
     case "image":
-    case "video":
     case "document":
+      if (media?.summary) return `[${m.kind}: ${media.summary.trim()}]${body ? ` ${body}` : ""}`;
+      return body ? `[${m.kind}] ${body}` : `[${m.kind}]`;
+    case "video":
     case "sticker":
     case "location":
     case "contacts":
@@ -127,15 +132,18 @@ export async function transcriptOf(db: Db, conversationId: string, upTo?: Date):
     .limit(HISTORY_MESSAGES)) as Array<Pick<Message, "id" | "direction" | "kind" | "body" | "mediaId" | "status">>;
   rows.reverse();
   const mediaIds = rows.map((r) => r.mediaId).filter((id): id is string => !!id);
-  const transcripts = new Map<string, string | null>();
+  const media = new Map<string, { transcript: string | null; summary: string | null }>();
   if (mediaIds.length) {
-    for (const m of (await db.select({ id: koeMedia.id, transcript: koeMedia.transcript }).from(koeMedia).where(inArray(koeMedia.id, mediaIds))) as Array<{ id: string; transcript: string | null }>) {
-      transcripts.set(m.id, m.transcript);
+    for (const m of (await db
+      .select({ id: koeMedia.id, transcript: koeMedia.transcript, summary: koeMedia.summary })
+      .from(koeMedia)
+      .where(inArray(koeMedia.id, mediaIds))) as Array<{ id: string; transcript: string | null; summary: string | null }>) {
+      media.set(m.id, { transcript: m.transcript, summary: m.summary });
     }
   }
   return rows
     .filter((r) => r.direction === "in" || r.status !== "failed")
-    .map((r) => ({ role: r.direction === "in" ? ("user" as const) : ("assistant" as const), content: describe(r, r.mediaId ? transcripts.get(r.mediaId) : null) }));
+    .map((r) => ({ role: r.direction === "in" ? ("user" as const) : ("assistant" as const), content: describe(r, r.mediaId ? media.get(r.mediaId) : undefined) }));
 }
 
 /** The contact's unanswered messages are the question; what came before them, the history. */
@@ -264,7 +272,7 @@ export async function storeContextOf(ctx: KonContext, db: Db, conversation: Pick
 // The bot's turn
 // ════════════════════════════════════════════════════════════════════════════
 
-/** kon-chat is installed and has this bot, active and for channels. */
+/** kon-assistant is installed and has this bot, active and for channels (its table keeps kon-chat's name). */
 async function chatBotReady(ctx: KonContext, db: Db, slug: string): Promise<boolean> {
   if (!(await has(ctx, "chat_bots"))) return false;
   const rows = await attemptSql(async () => rowsOf(await db.execute(sql`SELECT 1 FROM chat_bots WHERE slug = ${slug} AND audience = 'channel' AND active LIMIT 1`)), []);
@@ -296,7 +304,7 @@ async function note(ctx: KonContext, db: Db, conversationId: string, body: strin
   publish(ctx, channelOf.conversation(conversationId), { type: "note", conversationId, noteId: id });
 }
 
-/** The `koe-bot` queue: one turn for one inbound message. Idempotent: kon-chat answers each message once. */
+/** The `koe-bot` queue: one turn for one inbound message. Idempotent: kon-assistant answers each message once. */
 export async function processBotTurn(ctx: KonContext, job: QueueJob<{ conversationId?: string; messageId?: string }>): Promise<void> {
   const p = job.payload ?? {};
   if (!p.conversationId || !p.messageId) throw new PermanentError("bot turn without conversation or message");
@@ -333,13 +341,13 @@ export async function processBotTurn(ctx: KonContext, job: QueueJob<{ conversati
     const contact = await one<Contact>(db.select().from(koeContacts).where(eq(koeContacts.id, conversation.contactId)).limit(1));
     const context = await storeContextOf(ctx, db, conversation);
     await queue.dispatch(
-      CHAT_CHANNEL_QUEUE,
+      ASSISTANT_CHANNEL_QUEUE,
       "turn",
       {
         botSlug: channel.botSlug,
         replyQueue: QUEUES.botReplies,
         ref: { conversationId: conversation.id, messageId: message.id },
-        message: question || describe(message, null),
+        message: question || describe(message, undefined),
         history,
         context,
         contact: { name: contact?.displayName ?? null, locale: contact?.locale ?? null },
@@ -362,7 +370,7 @@ const BotReply = z.object({
   errorCode: z.string().nullish(),
 });
 
-/** The `koe-bot-replies` queue: what kon-chat answered. Handled once per inbound message. */
+/** The `koe-bot-replies` queue: what kon-assistant answered. Handled once per inbound message. */
 export async function processBotReply(ctx: KonContext, job: QueueJob<unknown>): Promise<void> {
   const parsed = BotReply.safeParse(job.payload);
   if (!parsed.success) throw new PermanentError(`malformed bot reply: ${parsed.error.issues[0]?.message ?? "invalid"}`);

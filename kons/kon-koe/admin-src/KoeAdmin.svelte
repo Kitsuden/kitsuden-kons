@@ -47,8 +47,8 @@
   const apiBase = $derived(context?.apiBase || "/api");
   const koeBase = $derived(`${apiBase}/koe`);
   const api = createApi(() => koeBase);
-  /** The kon-chat bots (a channel's AI bot), when kon-chat is installed. */
-  const chatApi = createApi(() => `${apiBase}/chat`);
+  /** The kon-assistant bots (a channel's AI bot), when kon-assistant is installed. */
+  const chatApi = createApi(() => `${apiBase}/assistant`);
 
   /** Absolute: what gets pasted into Meta and into other sites. */
   const absoluteBase = $derived.by(() => {

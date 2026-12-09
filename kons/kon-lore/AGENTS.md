@@ -1,0 +1,122 @@
+# AGENTS.md — kon-lore
+
+Notes for AI agents: coding agents changing this kon, and agents that call it through Kitsuden.
+Repository-wide rules: [../../AGENTS.md](../../AGENTS.md).
+
+## What it is
+
+Structured worldbuilding: worlds (`lore_worlds`, each with its calendar), typed entities
+(`lore_entities`: character, place, faction, item, event), typed relations (`lore_relation_types`,
+`lore_relations`) and a timeline (`lore_events`, `lore_event_entities`). Entities may point at a
+kon-wiki page and a kon-maps marker by id. Everything is editorial: public to read, written by
+the team.
+
+## Calling it
+
+- **Start here.** `lore__list-worlds`, then `lore__get-world` for the calendar (months, eras) and
+  `lore__list-entity-types` for the fields each type takes. Relation types:
+  `lore__list-relation-types`.
+- **Scopes.** Every read is public. Writes:
+  - Entities, relations, events: `kon:lore:<operation>`, or the policy scopes `lore:create`,
+    `lore:update`, `lore:delete`.
+  - Worlds, calendars, relation types: `kon:lore:<operation>`, or `lore-world:create`,
+    `lore-world:update`, `lore-world:delete`.
+  - Everything: `lore:*` (or `kon:lore:*`).
+  - Example writer key: `["kon:lore:create-entity", "kon:lore:update-entity",
+    "kon:lore:create-relation", "kon:lore:create-event", "kon:lore:get-entity"]`.
+- **MCP tools** (`lore__<operation>`); bodies go under `body`:
+  - `lore__create-entity` `{ type, name, slug?, summary?, fields?, wikiPage?: { wiki, page },
+    mapMarker?: { map, marker } }` → `{ data }` (201). The marker id comes from
+    `maps__get-map`.
+  - `lore__get-entity` → `{ data, relations: [{ id, type, source, direction, label, entity, note }] }`.
+    `label` is already read from this entity ("parent of" for an incoming "child of"). `source:
+    "wiki"` is a kon-wiki page relation between the two entities' pages (id `wiki:<id>`): change it
+    with `wiki__save-page-relations`, never by creating a lore relation that repeats it.
+  - `lore__entity-graph` (`depth` 1-4, `types`) → `{ root, depth, nodes, edges, truncated }`.
+  - `lore__create-relation` `{ type, from, to, note? }` (slugs) → `{ data }` (201).
+  - `lore__create-event` `{ title, start, end?, entity?, entities?: [{ entity, role? }] }`;
+    a date is `{ year, month?, day?, era? }`. With `era`, year 1 is that era's first year.
+  - `lore__list-timeline` (`entity`, `era`, `from`, `to`, `limit`, `offset`) →
+    `{ docs, hasMore }`, each date with `label`, `era` and `eraYear`.
+- **Approval.** `delete-world`, `set-calendar`, `delete-relation-type`, `delete-entity`,
+  `delete-relation` and `delete-event` are sensitive: with human approval on they come back
+  `202 KITSUDEN_E_APPROVAL_REQUIRED`. Report it, do not retry.
+- **404s.** No row security: a 404 means the world, entity, event or relation really does not
+  exist in that world (or an id is not a uuid).
+- **Idempotency.** `save-relation-type` (PUT) and `set-calendar` (PUT) are idempotent.
+  `create-*` are not: a second `create-entity` with the same slug is `409`; a second
+  `create-relation` is `409`; a second `create-event` makes a second event, so retry with an
+  `Idempotency-Key`.
+- **Refused, and why.**
+  - A field of another type, or a value outside a choice list: 422 with `issues`.
+  - A link to a page or marker that does not exist, or to a kon that is not installed: 422.
+  - A date the calendar does not have (month 14, Frostfall 30), a day without a month, an end
+    before its start: 422 with the reason.
+  - An entity type the relation type does not allow at that end: 422.
+  - A calendar that would orphan stored dates: 409 naming up to ten events.
+  - Switching a used relation type between symmetric and directed, or narrowing its allowed
+    entity types under existing relations: 409.
+  - An entity's `type` cannot change: send a new entity instead.
+
+## Map of the code
+
+| File | Responsibility |
+| --- | --- |
+| `kon.json` | Manifest: tables, admin views, mount path, maturity. |
+| `package.json` | npm package; `files` and `version` kept in sync by `pnpm kon:sync`. |
+| `index.ts` | `defineKonSdk` definition; re-exports the engine, schema, policy and operations. |
+| `lore.routes.ts` | All 23 operations, the lookups (`worldOf`, `entityOf`), links to kon-wiki and kon-maps and kon-wiki page relations (`wikiEdgesOf`) behind `to_regclass`, event serialization. |
+| `lore.engine.ts` | Pure rules: entity types and `ENTITY_FIELDS` (the one source of the field schemas and of `list-entity-types`), `mergeFields`, `slugOf`, the calendar (`calendarIssues`, `resolveDate`, `describeDate`, `compareDates`, `fitsCalendar`), `walkGraph`, `dropWikiDuplicates`, `DEFAULT_RELATION_TYPES`. |
+| `lore.policy.ts` | Policies `lore` and `lore-world`. |
+| `lore.schema.ts` | Drizzle tables. |
+| `migrations/0001_lore.sql` | The six tables, foreign keys inside the kon, checks. |
+| `admin-src/` | Svelte source of the Worlds view: `LoreConsole.svelte`, `api.ts`, `ui/` (the frame every kon's admin view shares, copies of kon-crm's); `views.json`, `tallao.json`. |
+| `admin-src/tallao/` | Copied tallao components. Do not edit; run `pnpm sync:tallao`. |
+| `admin/lore-console.js` | Built view (custom element `lore-console`). Generated; committed. |
+| `tsconfig.json` | Extends `../../tsconfig.kons.json`. |
+
+## Rules that must hold
+
+- **Years are absolute.** Events store the absolute year; the era is derived when read
+  (`describeDate`). Never store an era-relative year: redrawing eras must move no event.
+- **A calendar change never orphans a date.** `set-calendar` refuses (409) while any event's
+  month or day would not exist.
+- **One row per symmetric pair**, with the lower id as `from_id`; directed relations are unique
+  per (type, from, to) (`lore_relations_unique_idx`).
+- **Fields come from `ENTITY_FIELDS` only.** The zod schemas and `list-entity-types` are built
+  from it; add a field there, not in a route.
+- **Wiki page relations are read, never stored here.** `wikiEdgesOf` reads `wiki_relations`
+  between entities linked to pages of one wiki; `dropWikiDuplicates` keeps the lore relation when
+  both say the same. Do not copy page relations into `lore_relations`.
+- **Other kons' tables are optional.** Ask `to_regclass` before reading `wiki_pages`, `wikis`,
+  `wiki_relations`, `wiki_relation_types`, `map_markers` or `game_maps`; a failed statement would abort the request's transaction. No
+  foreign key to them.
+- **Queries in series** inside a request: no `Promise.all` over `ctx.db.instance`.
+- **Bounded public reads:** graph depth 4, 300 nodes, 2,000 edges per hop; entities 200 per page;
+  timeline 500 per page.
+- **Slugs** use kon-wiki's page rule (`wikiPageSlug`), so an entity and its page share a slug when
+  they share a name.
+
+## Changing it
+
+- **New migration:** next number in `migrations/` (`0002_...`); never edit an applied one.
+  Renames and comment-only edits go in `migrations/history.json`.
+- **New file at the root:** run `pnpm kon:sync`.
+- **Behaviour change:** bump `version` in `package.json` and run `pnpm kon:sync`, which copies it to
+  `kon.json`.
+- **New route:** classify it in `authorization-matrix.kons.json` and list it in the README.
+- **Admin view:** edit `admin-src/`, then `pnpm build:admin kon-lore` and `pnpm check:admin kon-lore`.
+  tallao components: change tallao, then `pnpm sync:tallao kon-lore`.
+- Do not rename operation ids: they are MCP tool names and fine scopes stored in agent keys.
+
+## Tests
+
+```bash
+pnpm vitest run tests/unit/kon-lore-engine.test.ts
+pnpm vitest run tests/unit/kon-lore.test.ts
+pnpm vitest run tests/guards/kon-docs.test.ts -t "kon-lore"
+```
+
+- `lore.engine.ts`: `kon-lore-engine.test.ts`.
+- `lore.routes.ts`, `lore.policy.ts`, migrations: `kon-lore.test.ts`.
+- `kon.json`, docs, matrix: `pnpm test:guards`.

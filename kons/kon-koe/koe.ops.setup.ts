@@ -48,7 +48,7 @@ const ChannelFields = z.object({
   display: z.string().trim().max(200).nullable().optional(),
   accessToken: z.string().min(10).max(2000).optional().describe("System user token (WhatsApp) or page token. Stored sealed, never returned"),
   appSecret: z.string().min(10).max(500).optional().describe("The Meta app's secret, to check webhook signatures. Stored sealed"),
-  botSlug: z.string().max(60).nullable().optional().describe("The kon-chat bot that answers in the `bot` state"),
+  botSlug: z.string().max(60).nullable().optional().describe("The kon-assistant bot that answers in the `bot` state"),
   defaultTeamId: z.string().max(100).nullable().optional(),
   settings: Settings.optional(),
   status: z.enum(["active", "disabled"]).optional(),
@@ -304,6 +304,7 @@ export const setupOperations: OperationsModule = (app, ctx) => {
     "/channels/:id/check",
     {
       id: "check-channel",
+      upstream: "meta",
       summary: "Check a channel's connection",
       description: "Asks Meta for the number or page with the stored token: answers its name, quality and messaging limit, or what is wrong. Admins only.",
       access: "session",
@@ -448,7 +449,7 @@ export const setupOperations: OperationsModule = (app, ctx) => {
 
   app.post(
     "/channels/:id/templates/sync",
-    { id: "sync-templates", summary: "Refresh templates from Meta", description: "Reads every template of the channel's WhatsApp Business Account. Supervisors and admins.", access: "session", permission: USE, input: { params: ParamId }, output: { schema: Output } },
+    { id: "sync-templates", upstream: "meta", summary: "Refresh templates from Meta", description: "Reads every template of the channel's WhatsApp Business Account. Supervisors and admins.", access: "session", permission: USE, input: { params: ParamId }, output: { schema: Output } },
     async (c, input, h) => {
       await requireLead(db(), h.user);
       const channel = await channelById(db(), input.params.id);
@@ -461,6 +462,7 @@ export const setupOperations: OperationsModule = (app, ctx) => {
     "/channels/:id/templates",
     {
       id: "create-template",
+      upstream: "meta",
       summary: "Submit a template to Meta",
       description: "Creates it in the WhatsApp Business Account; it starts `pending` until Meta reviews it (the status webhook updates it). Supervisors and admins.",
       access: "session",
@@ -487,7 +489,7 @@ export const setupOperations: OperationsModule = (app, ctx) => {
 
   app.delete(
     "/templates/:id",
-    { id: "delete-template", summary: "Delete a template", description: "Deletes it in Meta (all its languages) and marks the copy deleted. Supervisors and admins.", access: "session", permission: USE, input: { params: ParamId }, output: { schema: Output } },
+    { id: "delete-template", upstream: "meta", summary: "Delete a template", description: "Deletes it in Meta (all its languages) and marks the copy deleted. Supervisors and admins.", access: "session", permission: USE, input: { params: ParamId }, output: { schema: Output } },
     async (c, input, h) => {
       await requireLead(db(), h.user);
       const [t] = (await db().select().from(koeTemplates).where(eq(koeTemplates.id, input.params.id)).limit(1)) as Template[];
