@@ -34,8 +34,9 @@ const OPERATION_KEYS = new Set([
   "id", "method", "route", "summary", "description", "tags", "input", "output", "access", "permission",
   "sensitive", "readOnly", "idempotent", "errors", "mcp", "guide", "cost", "before", "handle",
   // Read by the core since Kitsuden 0.9.x: the OpenAPI, the Deprecation/Sunset headers, MCP and the
-  // clients (`deprecated`), and the contract rule for lists (`unpaginated`).
-  "deprecated", "unpaginated",
+  // clients (`deprecated`), and the contract rule for lists (`unpaginated`). `upstream` (Kitsuden#85):
+  // the outside service an operation calls while answering; adds the 502 and keeps it out of fuzzing.
+  "deprecated", "unpaginated", "upstream",
 ]);
 const PERMISSION_KEYS = new Set(["scopes", "policy", "roles", "resourceScope"]);
 const POLICY_KEYS = new Set(["resource", "action", "inHandler"]);

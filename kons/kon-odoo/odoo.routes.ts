@@ -515,6 +515,7 @@ export function odooOperations(ctx: KonContext): AnyOperation[] {
 
     defineOperation({
       id: "check-connection",
+      upstream: "odoo",
       method: "POST",
       route: "/connection/check",
       summary: "Ask Odoo what it has installed",
@@ -668,6 +669,7 @@ export function odooOperations(ctx: KonContext): AnyOperation[] {
 
     defineOperation({
       id: "create-order",
+      upstream: "odoo",
       method: "POST",
       route: "/orders",
       summary: "Take an order and make it in Odoo",
@@ -744,6 +746,7 @@ export function odooOperations(ctx: KonContext): AnyOperation[] {
 
     defineOperation({
       id: "checkout-cart",
+      upstream: "odoo",
       method: "POST",
       route: "/carts/:id/checkout",
       summary: "Turn a cart into an order, holding its units",
@@ -785,6 +788,7 @@ export function odooOperations(ctx: KonContext): AnyOperation[] {
     // ── Store credit and products on demand ──────────────────────────────────
     defineOperation({
       id: "get-wallet",
+      upstream: "odoo",
       method: "GET",
       route: "/wallet",
       summary: "Read a customer's store credit",

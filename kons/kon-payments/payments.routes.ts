@@ -266,6 +266,7 @@ export function paymentsOperations(
     "/checkout",
     {
       id: "create-checkout",
+      upstream: "payment-provider",
       summary: "Open a payment checkout",
       description:
         "Creates a checkout session with the provider for a plan of PAYMENTS_ALLOWED_PLANS and returns its URL. The account is the caller's (its userId goes in the metadata, set by the server); return URLs must be on the site's own origins. Only the person paying; an agent needs payments:checkout. Calls the payment provider (502 if it does not answer).",
@@ -275,7 +276,7 @@ export function paymentsOperations(
       // usual one, and comes AFTER the policy.
       input: { body: CheckoutSchema, validatesHandler: true },
       output: { schema: ProviderSession },
-      errors: ["KITSUDEN_E_NOT_FOUND", "KITSUDEN_E_BAD_GATEWAY"],
+      errors: ["KITSUDEN_E_NOT_FOUND"],
     },
     async (c, _input, h) => {
       const user = userOf(c);
@@ -343,6 +344,7 @@ export function paymentsOperations(
     "/webhook/:provider",
     {
       id: "receive-webhook",
+      upstream: "payment-provider",
       summary: "Receive a payment provider webhook",
       description:
         "Endpoint for the payment provider: verifies the signature over the raw body (400 if invalid), normalizes the event and applies it idempotently (subscriptions, ledger). 404 for an unknown provider, 413 above 1 MB, 500 on purpose when applying fails (the provider retries). Public: the signature is the authentication.",
@@ -432,6 +434,7 @@ export function paymentsOperations(
     "/orders/checkout",
     {
       id: "open-order-checkout",
+      upstream: "payment-provider",
       summary: "Open a one-time payment for an order",
       description:
         "Opens a payment for an amount another system computed (a shop order in kon-odoo, a site's own cart). For the shop's backend or the team, not the buyer: the caller is trusted to have computed the amount, and must check it again when `payment:payment.succeeded` arrives (its metadata comes back). Return URLs must be on the site's own origins. Answers `url` to redirect to, or, for Yappy, `button` with the script and values for its component. `providers` lists who can charge.",
@@ -447,7 +450,7 @@ export function paymentsOperations(
           button: z.object({ script: z.string(), params: z.record(z.string(), z.string()) }).optional(),
         }),
       },
-      errors: ["KITSUDEN_E_NOT_FOUND", "KITSUDEN_E_VALIDATION", "KITSUDEN_E_BAD_GATEWAY"],
+      errors: ["KITSUDEN_E_NOT_FOUND", "KITSUDEN_E_VALIDATION"],
     },
     async (c, input) => {
       const body = input.body as z.infer<typeof OrderCheckoutSchema>;
@@ -502,6 +505,7 @@ export function paymentsOperations(
     "/return/:provider",
     {
       id: "receive-return",
+      upstream: "payment-provider",
       summary: "Receive a payment result by return or notification",
       description:
         "Where Tilopay sends the buyer back and where Yappy notifies (GET). The result is verified with the provider (Tilopay) or by its signature (Yappy), matched to a payment this kon opened, and applied like a webhook. A browser is redirected to the order's return URL; a notification gets JSON. 400 when it cannot be verified.",
@@ -641,6 +645,7 @@ export function paymentsOperations(
     "/portal",
     {
       id: "open-portal",
+      upstream: "payment-provider",
       summary: "Open my billing portal",
       description:
         "Opens the provider's customer portal (invoices, card, cancel) for the CALLER's own billing with that provider, read from the database (no customer id is accepted). 404 if the caller has no billing there; the return URL must be on the site's own origins. Calls the payment provider (502 if it does not answer).",
@@ -649,7 +654,7 @@ export function paymentsOperations(
       // The body is validated by the handler: its 422 is the usual one.
       input: { body: PortalSchema, validatesHandler: true },
       output: { schema: ProviderSession },
-      errors: ["KITSUDEN_E_NOT_FOUND", "KITSUDEN_E_BAD_GATEWAY"],
+      errors: ["KITSUDEN_E_NOT_FOUND"],
     },
     async (c, _input, h) => {
       const user = userOf(c);
@@ -715,6 +720,7 @@ export function paymentsOperations(
     "/cancel",
     {
       id: "cancel-subscription",
+      upstream: "payment-provider",
       summary: "Cancel my subscription",
       description:
         "Cancels one of the CALLER's own subscriptions with that provider, at period end or `immediately`. 404 if the subscription is not the caller's or is from another provider. Calls the payment provider (502 if it does not answer).",
@@ -726,7 +732,7 @@ export function paymentsOperations(
       // The body is validated by the handler: its 422 is the usual one.
       input: { body: CancelSchema, validatesHandler: true },
       output: { schema: z.object({ canceled: z.literal(true) }) },
-      errors: ["KITSUDEN_E_NOT_FOUND", "KITSUDEN_E_BAD_GATEWAY"],
+      errors: ["KITSUDEN_E_NOT_FOUND"],
     },
     async (c, _input, h) => {
       const user = userOf(c);

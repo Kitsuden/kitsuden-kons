@@ -22,6 +22,7 @@ import { Hono } from "hono";
 import { invalidScopeReason } from "@kitsuden/shared";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
+import { registerKonHttp } from "../../.kitsuden/apps/api/src/lib/kon-http";
 import { createTestKonContext } from "../../.kitsuden/apps/api/src/lib/test-kon-context";
 import {
   adminGate,
@@ -39,6 +40,21 @@ import {
 import { createGamesRouter } from "../../kons/kon-games/games.routes";
 
 const ROOT = resolve(__dirname, "../..");
+
+// The gates of kon-games (and of the blog and streamers, which "content:edit opens NOTHING else"
+// checks) come from their kon.json (`http.gates`), registered as the core's loader does. Until
+// 2026-12-07 they were in the core's `ADMIN_ONLY_ROUTES`.
+for (const [kon, mount] of [
+  ["kon-games", "/api/games"],
+  ["kon-blog", "/api/blog"],
+  ["kon-streamers", "/api/streamers"],
+] as const) {
+  registerKonHttp(
+    kon,
+    [mount],
+    JSON.parse(readFileSync(join(ROOT, `kons/${kon}/kon.json`), "utf8")).http
+  );
+}
 const GAME = "11111111-1111-4111-8111-111111111111";
 const OTHER = "22222222-2222-4222-8222-222222222222";
 const MISSING = "33333333-3333-4333-8333-333333333333";
