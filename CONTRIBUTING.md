@@ -47,12 +47,14 @@ pnpm kon:sync                       # writes package.json `files` and kon.json `
 pnpm kon:sync:check                 # fails if they are out of step
 pnpm maturity                       # writes the kon table in README.md
 pnpm maturity:check                 # fails if the table does not match the manifests
+pnpm changelog                      # prints the changelog entries not released yet
+pnpm changelog:check                # fails if a file in changelog.d/ is malformed
 pnpm check:admin [kon-id ...]       # svelte-check on the kons' admin views (admin-src/)
 pnpm build:admin [kon-id ...]       # builds admin-src/views.json into admin/*.js (committed)
 ```
 
 CI (`.github/workflows/ci.yml`) runs `build`, `maturity:check`, `kon:sync:check`, `site:check`,
-`check:admin`, `test` and `test:bun`, then applies the migrations of every kon on a real Postgres
+the changelog check, `check:admin`, `test` and `test:bun`, then applies the migrations of every kon on a real Postgres
 with Kitsuden's own runner, and runs Schemathesis against the kons' SDK operations. It runs on
 every push and pull request, and once a week on its own: it tests against Kitsuden's `main`, so
 a change in the core that breaks a kon shows up without a push here.
@@ -149,6 +151,9 @@ add it to tallao first.
   `tests/guards/kon-docs.test.ts` checks both. Change them in the same pull request as the code.
 - **Versions:** edit the version in the kon's `package.json`, then run `pnpm kon:sync` to copy it
   to `kon.json`. Never edit the kon table in `README.md` by hand: `pnpm maturity` writes it.
+- **Changelog:** write the pull request's entry in `changelog.d/<name>.md`, not in
+  `CHANGELOG.md`: two pull requests that edit the top of `## Unreleased` conflict, two files do
+  not. `changelog.d/README.md` says how; a release moves the files into `CHANGELOG.md`.
 - **Migrations:** never edit a released migration; add the next numbered file. A rename or a
   reworded comment goes in that folder's `migrations/history.json` (`renamed`,
   `previousChecksums`), or installed databases run it again or stop on a checksum drift.
@@ -171,6 +176,7 @@ add it to tallao first.
 - [ ] `pnpm kon:sync:check` and `pnpm maturity:check` pass
 - [ ] `pnpm check:admin` passes and `admin/*.js` is rebuilt, if it touches `admin-src/`
 - [ ] Version bumped in the kon's `package.json`, then `pnpm kon:sync`
+- [ ] The entry in `changelog.d/<name>.md`, not in `CHANGELOG.md`
 - [ ] No released migration edited
 - [ ] The kon's `README.md` and `AGENTS.md` still match its code
 - [ ] A test that fails without the change, for a bug fix

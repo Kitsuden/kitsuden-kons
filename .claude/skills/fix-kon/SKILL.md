@@ -23,6 +23,8 @@ description: >-
 5. **Version.** Bump the version in the kon's `package.json` (patch for fixes, minor for
    additions, major for breaking changes), then `pnpm kon:sync`. Never edit `kon.json` `version`
    or the README kon table by hand; run `pnpm maturity` if maturity or version changed.
+   Write the change in `changelog.d/<name>.md` (one list item; see `changelog.d/README.md`),
+   never in `CHANGELOG.md`.
 6. **Docs stay true.** Update the kon's `README.md` (routes, permissions, configuration) and
    `AGENTS.md` (scopes, tools, code map, invariants) in the same change.
 7. **Check.**

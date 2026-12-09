@@ -2,6 +2,8 @@
 
 Each kon has its own version in its `package.json` (copied to `kon.json` by `pnpm kon:sync`) and
 its maturity in the table of the [README](README.md). This file records releases of the repository.
+Changes not released yet are in [changelog.d/](changelog.d/), one file per pull request; a
+release moves them here (`pnpm changelog --release`).
 
 ## Unreleased
 

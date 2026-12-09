@@ -45,6 +45,9 @@ checkout linked at `./.kitsuden` (`node scripts/link-core.mjs`, `KITSUDEN_DIR=<p
   `drizzle-orm` or `zod` anything other than peer dependencies.
 - Set `maturity: "stable"` on a kon that is not `tier: "essential"` (guard: `kon-maturity`).
 - Edit the kon table in `README.md` by hand. `pnpm maturity` writes it.
+- Add an entry to `## Unreleased` in `CHANGELOG.md`. A pull request writes its entry in
+  `changelog.d/<name>.md` (see `changelog.d/README.md`); a release moves the files in
+  (`pnpm changelog --release`). CI fails a pull request that edits `## Unreleased`.
 - Write a token or a key into a file in the repository.
 
 ## One source per fact
@@ -77,6 +80,7 @@ pnpm test:bun              # bun tests (kon-blog, kon-academy-lms, tests/bun)
 pnpm vitest run tests/unit/<file>   # one file
 pnpm kon:sync:check        # package.json files and kon.json in step
 pnpm maturity:check        # README table matches the manifests
+pnpm changelog:check       # changelog.d/ entries are well formed
 pnpm check:admin           # svelte-check on every kon's admin views (admin-src/)
 pnpm build:admin           # rebuilds the committed admin/*.js from admin-src/views.json
 node scripts/link-core.mjs --check   # the core link is valid; changes nothing
