@@ -66,7 +66,12 @@ describe("booking: a kon admin agent sees and manages all bookings", () => {
     ({ client, request } = await mount("kon-booking", createBookingRouter));
     const room = await request("admin", "POST", "/rooms", { name: "Room", capacity: 4, hourlyRate: "10.00" });
     expect(room.status).toBe(201);
+    // A room opens Monday to Friday by default (`availableDays`): three days ahead can be a
+    // Saturday or a Sunday, which the kon answers with 422. Move on to the next weekday.
     const start = new Date(Date.now() + 3 * 86_400_000);
+    while (start.getUTCDay() === 0 || start.getUTCDay() === 6) {
+      start.setUTCDate(start.getUTCDate() + 1);
+    }
     start.setUTCHours(10, 0, 0, 0);
     const r = await request("a", "POST", "/bookings", {
       roomId: (await json(room)).id,
