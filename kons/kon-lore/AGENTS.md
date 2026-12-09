@@ -70,8 +70,7 @@ the team.
 | `lore.policy.ts` | Policies `lore` and `lore-world`. |
 | `lore.schema.ts` | Drizzle tables. |
 | `migrations/0001_lore.sql` | The six tables, foreign keys inside the kon, checks. |
-| `admin-src/` | Svelte source of the Worlds view: `LoreConsole.svelte`, `api.ts`, `ui/` (the frame every kon's admin view shares, copies of kon-crm's); `views.json`, `tallao.json`. |
-| `admin-src/tallao/` | Copied tallao components. Do not edit; run `pnpm sync:tallao`. |
+| `admin-src/` | Svelte source of the Worlds view: `LoreConsole.svelte`, `api.ts`, `ui/` (the frame every kon's admin view shares, copies of kon-crm's); `views.json`. tallao comes from npm (`import … from "tallao"`). |
 | `admin/lore-console.js` | Built view (custom element `lore-console`). Generated; committed. |
 | `tsconfig.json` | Extends `../../tsconfig.kons.json`. |
 
@@ -106,7 +105,7 @@ the team.
   `kon.json`.
 - **New route:** classify it in `authorization-matrix.kons.json` and list it in the README.
 - **Admin view:** edit `admin-src/`, then `pnpm build:admin kon-lore` and `pnpm check:admin kon-lore`.
-  tallao components: change tallao, then `pnpm sync:tallao kon-lore`.
+  tallao is the npm package (root devDependency, `catalog:` in `pnpm-workspace.yaml`); a newer tallao is a catalog bump, then `pnpm build:admin`.
 - Do not rename operation ids: they are MCP tool names and fine scopes stored in agent keys.
 
 ## Tests

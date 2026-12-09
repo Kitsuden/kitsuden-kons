@@ -36,8 +36,9 @@ checkout linked at `./.kitsuden` (`node scripts/link-core.mjs`, `KITSUDEN_DIR=<p
   breaks at once. For a different core revision, make your own checkout
   (`git worktree add --detach ../kitsuden-core-<name> <rev>`) and link to it with
   `KITSUDEN_DIR=../kitsuden-core-<name> node scripts/link-core.mjs`.
-- Edit `kons/kon-<id>/admin-src/tallao/` by hand. It is a copy of the tallao UI kit:
-  `pnpm sync:tallao` writes it.
+- Copy tallao's components into a kon, or add `tallao` to a kon's `package.json`. tallao is a
+  devDependency of the root (`catalog:` in `pnpm-workspace.yaml`); `build:admin` bundles it into
+  each view.
 - Import another kon by relative path. Depend on it by package name and list it in `kon.json` →
   `dependencies.kons` (guard: `kon-installable`).
 - Declare `@kitsuden/shared` or `@kitsuden/engine` in a kon's `package.json`, or make `hono`,
@@ -78,11 +79,10 @@ pnpm kon:sync:check        # package.json files and kon.json in step
 pnpm maturity:check        # README table matches the manifests
 pnpm check:admin           # svelte-check on every kon's admin views (admin-src/)
 pnpm build:admin           # rebuilds the committed admin/*.js from admin-src/views.json
-pnpm sync:tallao           # refreshes admin-src/tallao/ from a tallao checkout at ../tallao
 node scripts/link-core.mjs --check   # the core link is valid; changes nothing
 ```
 
-`check:admin`, `build:admin` and `sync:tallao` take kon ids (`pnpm build:admin kon-wiki`); without
+`check:admin` and `build:admin` take kon ids (`pnpm build:admin kon-wiki`); without
 them they cover every kon that has `admin-src/views.json`.
 
 Kon tests that mount the kon with the core's middleware belong in vitest (`tests/unit`), not in
@@ -96,11 +96,11 @@ summary. If a worker fails to start under load, rerun that file alone.
   `admin.views` points at the output). The built files are committed.
 - After changing `admin-src/`: `pnpm check:admin <kon>` and `pnpm build:admin <kon>`, and keep the
   rebuilt `admin/*.js` in the same change.
-- Build the UI with the tallao components in `admin-src/tallao/` (`$lib/components`) and its
-  colour tokens (`rgb(var(--ta-…))`). If a component is missing, add it to
-  [tallao](https://github.com/tallao-ui/tallao), list it in `admin-src/tallao.json` and run
-  `pnpm sync:tallao <kon>` (`TALLAO_DIR=<path>` if the checkout is not `../tallao`). `"modules"`
-  in `tallao.json` lists tallao's other entry points (`motion`, `toast.svelte`).
+- Build the UI with the components of [tallao](https://github.com/tallao-ui/tallao), the npm
+  package (`import { Button, toast } from "tallao"`, `"tallao/motion"`), and its colour tokens
+  (`rgb(var(--ta-…))`). Its version is the `catalog:` entry in `pnpm-workspace.yaml`. If a
+  component is missing, add it to tallao and release it first; to take a newer tallao, bump the
+  catalog, `pnpm install`, then `pnpm check:admin` and `pnpm build:admin`.
 - Every view has the same frame, in the files of `admin-src/ui/` that are identical in every kon
   (`kon-crm` is the reference; change them there and copy them): `View` (theme scope and the
   Toaster), `Panel` (a section; its title is an h2, because the panel draws the page title),

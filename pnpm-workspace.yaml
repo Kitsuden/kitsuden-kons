@@ -3,3 +3,9 @@
 # checkout at ./.kitsuden (see scripts/link-core.mjs and the README).
 packages:
   - "kons/*"
+
+# Versions shared by the workspace. tallao (the Svelte UI kit of the kons' admin views) is a
+# devDependency of the root only: build-admin bundles it into each kon's admin/*.js, so no kon
+# depends on it at runtime.
+catalog:
+  tallao: 0.8.5

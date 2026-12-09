@@ -24,6 +24,11 @@ its maturity in the table of the [README](README.md). This file records releases
   - A core from Kitsuden/kitsuden#87 on keeps the former rules for an older version of these kons,
     with a warning, so the core can be updated first.
 
+- **Admin views build with tallao 0.8.5 from npm.** The kons no longer carry a copy of tallao in
+  `admin-src/tallao/`: they import `"tallao"` and `"tallao/motion"`, a devDependency of the root
+  pinned by `catalog:` in `pnpm-workspace.yaml`, and `build:admin` bundles it into each
+  `admin/*.js`. `admin-src/tallao.json`, `scripts/sync-tallao.mjs` and `pnpm sync:tallao` are gone.
+
 - **Weekly npm updates from a workflow, not Dependabot.** Dependabot's npm runs failed every week
   (`ERR_PNPM_NO_MATCHING_VERSION hono@0.0.0`) because the workspace links hono, zod, typescript and
   the `@kitsuden/*` packages from `./.kitsuden`, a core checkout Dependabot does not have.

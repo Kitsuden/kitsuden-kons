@@ -5,7 +5,7 @@
 <script lang="ts">
   import { untrack } from "svelte";
 
-  import { BarList, ChartCard, DashboardGrid, KpiCard, LineChart, ToggleGroup } from "$lib/components";
+  import { BarList, ChartCard, DashboardGrid, KpiCard, LineChart, ToggleGroup } from "tallao";
 
   import { dayLabel, useApi } from "../../context";
   import type { Activity } from "../../types";

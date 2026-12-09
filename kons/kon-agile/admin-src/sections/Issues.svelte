@@ -3,7 +3,7 @@
   good. Editing an issue's content is daily work and stays out of the admin panel.
 -->
 <script lang="ts">
-  import { Badge, Checkbox, ConfirmDialog, DataTable, EmptyState, FilterBar, type DataColumn, type FilterValues } from "$lib/components";
+  import { Badge, Checkbox, ConfirmDialog, DataTable, EmptyState, FilterBar, type DataColumn, type FilterValues } from "tallao";
   import { untrack } from "svelte";
 
   import { seg } from "../api";

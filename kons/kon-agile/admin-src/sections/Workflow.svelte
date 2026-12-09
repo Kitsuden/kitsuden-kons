@@ -17,7 +17,7 @@
     Select,
     Textarea,
     type DataColumn,
-  } from "$lib/components";
+  } from "tallao";
 
   import { seg } from "../api";
   import { options, words } from "../format";

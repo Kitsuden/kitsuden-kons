@@ -1,6 +1,6 @@
 /** What the view reads from kon-dc's routes (only the fields it uses). */
 
-import type { JsonSchema } from "$lib/components";
+import type { JsonSchema } from "tallao";
 
 export interface ViewContext {
   apiBase?: string;

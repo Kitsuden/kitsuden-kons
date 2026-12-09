@@ -3,7 +3,7 @@
   conversations newest first with what needs attention on each (unread, SLA, closing window).
 -->
 <script lang="ts">
-  import { Badge, Button, EmptyState, Input, Select, Skeleton } from "$lib/components";
+  import { Badge, Button, EmptyState, Input, Select, Skeleton } from "tallao";
   import { untrack } from "svelte";
 
   import type { Conversation } from "../types";

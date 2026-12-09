@@ -6,7 +6,7 @@
   Everything from the API is text (no HTML is rendered) and links are followed only when they are http(s).
 -->
 <script lang="ts">
-  import { Icon } from "$lib/components";
+  import { Icon } from "tallao";
 
   import type { Message } from "../types";
   import { bytes, clock, full, safeUrl } from "./format";

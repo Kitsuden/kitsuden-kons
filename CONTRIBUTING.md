@@ -49,7 +49,6 @@ pnpm maturity                       # writes the kon table in README.md
 pnpm maturity:check                 # fails if the table does not match the manifests
 pnpm check:admin [kon-id ...]       # svelte-check on the kons' admin views (admin-src/)
 pnpm build:admin [kon-id ...]       # builds admin-src/views.json into admin/*.js (committed)
-pnpm sync:tallao [kon-id ...]       # refreshes admin-src/tallao/ from a tallao checkout
 ```
 
 CI (`.github/workflows/ci.yml`) runs `build`, `maturity:check`, `kon:sync:check`, `site:check`,
@@ -129,13 +128,13 @@ pnpm build:admin [kon-id ...]     # rebuilds admin/*.js from admin-src/views.jso
 After changing anything under `admin-src/`, run both and commit the rebuilt `admin/*.js` with
 the sources.
 
-`admin-src/tallao/` is a copy of the tallao components the kon lists in `admin-src/tallao.json`,
-the shadcn way: copied, not installed. Never edit it by hand. To add a component or take a newer
-tallao, clone tallao next to this repository and sync:
+tallao is the npm package `tallao`, imported as `"tallao"` and `"tallao/motion"`. It is a
+devDependency of the root `package.json` with its version in `pnpm-workspace.yaml` (`catalog:`),
+never a dependency of a kon: `build:admin` bundles it into each view. To take a newer tallao:
 
 ```bash
-git clone https://github.com/tallao-ui/tallao ../tallao     # TALLAO_DIR=<path> if it lives elsewhere
-pnpm sync:tallao [kon-id ...]                               # rewrites admin-src/tallao/
+# edit the tallao entry under `catalog:` in pnpm-workspace.yaml
+pnpm install
 pnpm check:admin && pnpm build:admin
 ```
 

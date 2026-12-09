@@ -3,7 +3,7 @@
  * lists of strings or numbers (a TagInput) and lists of objects (a group per item). Settings it
  * cannot draw (a union, a free-form record) are edited as JSON instead; the server validates both.
  */
-import type { JsonSchema } from "$lib/components";
+import type { JsonSchema } from "tallao";
 
 type Schema = JsonSchema & { anyOf?: unknown; oneOf?: unknown; additionalProperties?: unknown };
 

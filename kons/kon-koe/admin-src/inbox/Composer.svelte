@@ -10,7 +10,7 @@
   A refused send keeps the text and says why (koe's 409 `details.koe`).
 -->
 <script lang="ts">
-  import { Alert, Button, Icon, Popover, Skeleton, Spinner } from "$lib/components";
+  import { Alert, Button, Icon, Popover, Skeleton, Spinner } from "tallao";
   import { onDestroy } from "svelte";
 
   import { ApiError, seg } from "../api";

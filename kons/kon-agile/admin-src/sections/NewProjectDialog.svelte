@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Button, Dialog, Field, Input, Textarea } from "$lib/components";
+  import { Button, Dialog, Field, Input, Textarea } from "tallao";
 
   import type { Project } from "../types";
   import { optional } from "../format";

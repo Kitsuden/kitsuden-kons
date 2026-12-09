@@ -1,6 +1,6 @@
 <!-- One comment of the queue: its mark for the batch, who and where, the body and its actions. -->
 <script lang="ts">
-  import { Badge, Button, Checkbox } from "$lib/components";
+  import { Badge, Button, Checkbox } from "tallao";
 
   import { author, link, when } from "../format";
   import type { QueueRow, Status } from "../types";

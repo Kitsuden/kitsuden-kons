@@ -74,8 +74,7 @@ related: "Margit drops Talisman Pouch". They are data next to the content, not s
 | `migrations/0004_game.sql` | The wiki's game by slug (`game`). |
 | `migrations/0005_relations.sql` | `wiki_relation_types` and `wiki_relations`. |
 | `migrations/history.json` | Rename of `0002_wikis_con_subdominio.sql` and previous checksums. |
-| `admin-src/` | Svelte source of the Wikis view: `WikiCreator.svelte`, `api.ts`, `ui/` (the frame every kon's admin view shares, copies of kon-crm's); `views.json`, `tallao.json`. |
-| `admin-src/tallao/` | Copied tallao components. Do not edit; run `pnpm sync:tallao`. |
+| `admin-src/` | Svelte source of the Wikis view: `WikiCreator.svelte`, `api.ts`, `ui/` (the frame every kon's admin view shares, copies of kon-crm's); `views.json`. tallao comes from npm (`import … from "tallao"`). |
 | `admin/wiki-creator.js` | Built view (custom element `wiki-creator`). Generated; committed. |
 | `tsconfig.json` | Extends `../../tsconfig.kons.json`. |
 
@@ -108,7 +107,7 @@ related: "Margit drops Talisman Pouch". They are data next to the content, not s
 - **New file at the root:** run `pnpm kon:sync`.
 - **Behaviour change:** bump `version` in `package.json` and run `pnpm kon:sync`, which copies it to `kon.json`.
 - **Admin view:** edit `admin-src/`, then `pnpm build:admin kon-wiki` and `pnpm check:admin`.
-  tallao components: change tallao, then `pnpm sync:tallao kon-wiki`.
+  tallao is the npm package (root devDependency, `catalog:` in `pnpm-workspace.yaml`); a newer tallao is a catalog bump, then `pnpm build:admin`.
 - Slug and link rules live in the core (`packages/shared`), not here.
 - Do not rename operation ids: they are MCP tool names and fine scopes stored in agent keys.
 

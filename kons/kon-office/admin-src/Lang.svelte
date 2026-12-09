@@ -4,7 +4,7 @@
   {#key lang} when the language changes.
 -->
 <script lang="ts">
-  import { en, es, setLabels } from "$lib/i18n";
+  import { en, es, setLabels } from "tallao";
   import type { Snippet } from "svelte";
 
   import type { Lang } from "./labels";

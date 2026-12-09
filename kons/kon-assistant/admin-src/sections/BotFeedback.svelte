@@ -3,7 +3,7 @@
   ones are what to teach next. GET /bots/:id/feedback (admins).
 -->
 <script lang="ts">
-  import { Badge, Button, ToggleGroup } from "$lib/components";
+  import { Badge, Button, ToggleGroup } from "tallao";
   import { untrack } from "svelte";
 
   import { seg, type Api } from "../api";

@@ -1,6 +1,6 @@
 <!-- The bell: my notices (assignments, mentions, waiting conversations, closing windows), newest first. -->
 <script lang="ts">
-  import { Button, Popover } from "$lib/components";
+  import { Button, Popover } from "tallao";
 
   import { full, shortTime } from "./format";
   import type { Inbox } from "./store.svelte";

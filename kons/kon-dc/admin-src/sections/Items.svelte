@@ -18,7 +18,7 @@
     Select,
     type DataColumn,
     type JsonSchema,
-  } from "$lib/components";
+  } from "tallao";
 
   import { seg } from "../api";
   import { useApi } from "../context";

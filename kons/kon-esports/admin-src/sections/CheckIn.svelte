@@ -4,7 +4,7 @@
   and the window.
 -->
 <script lang="ts">
-  import { Badge, Button, EmptyState, Field, Gauge, Icon, Input, Stat } from "$lib/components";
+  import { Badge, Button, EmptyState, Field, Gauge, Icon, Input, Stat } from "tallao";
 
   import { useBooth } from "../store.svelte";
   import FormGrid from "../ui/FormGrid.svelte";

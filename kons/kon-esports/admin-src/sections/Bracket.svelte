@@ -3,7 +3,7 @@
   start the selected phase and advance to the next one. A button that cannot act is disabled.
 -->
 <script lang="ts">
-  import { Alert, Badge, Button, ToggleGroup } from "$lib/components";
+  import { Alert, Badge, Button, ToggleGroup } from "tallao";
 
   import { useBooth } from "../store.svelte";
   import Loadable from "../ui/Loadable.svelte";
