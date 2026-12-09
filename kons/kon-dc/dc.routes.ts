@@ -462,6 +462,7 @@ export function dcOperations(ctx: KonContext, options: DcEngineOptions = {}): An
 
       defineOperation({
         id: "member-callback",
+        upstream: "discord",
         method: "GET",
         route: "/member/callback",
         summary: "Back from Discord's login",
@@ -469,7 +470,7 @@ export function dcOperations(ctx: KonContext, options: DcEngineOptions = {}): An
         access: "public",
         input: { query: z.object({ code: z.string().max(200).optional(), state: z.string().max(500).optional(), error: z.string().max(100).optional() }) },
         output: { status: 302 },
-        errors: ["KITSUDEN_E_NOT_FOUND", "KITSUDEN_E_BAD_GATEWAY"],
+        errors: ["KITSUDEN_E_NOT_FOUND"],
         mcp: NO_MCP,
         handle: async ({ query }, { c }) => {
           const s = settingsNow();
@@ -509,6 +510,7 @@ export function dcOperations(ctx: KonContext, options: DcEngineOptions = {}): An
 
       defineOperation({
         id: "member-guild",
+        upstream: "discord",
         method: "GET",
         route: "/member/guilds/:guildId",
         summary: "A server's member page data",
@@ -532,6 +534,7 @@ export function dcOperations(ctx: KonContext, options: DcEngineOptions = {}): An
 
       defineOperation({
         id: "member-buy",
+        upstream: "discord",
         method: "POST",
         route: "/member/guilds/:guildId/buy",
         summary: "Buy from the member page",
@@ -957,6 +960,7 @@ export function dcOperations(ctx: KonContext, options: DcEngineOptions = {}): An
 
     defineOperation({
       id: "list-guild-channels",
+      upstream: "discord",
       method: "GET",
       route: "/guilds/:guildId/channels",
       summary: "Channels of a Discord server",
@@ -976,6 +980,7 @@ export function dcOperations(ctx: KonContext, options: DcEngineOptions = {}): An
 
     defineOperation({
       id: "list-guild-roles",
+      upstream: "discord",
       method: "GET",
       route: "/guilds/:guildId/roles",
       summary: "Roles of a Discord server",
@@ -995,6 +1000,7 @@ export function dcOperations(ctx: KonContext, options: DcEngineOptions = {}): An
 
     defineOperation({
       id: "list-guild-emojis",
+      upstream: "discord",
       method: "GET",
       route: "/guilds/:guildId/emojis",
       summary: "Custom emojis of a Discord server",
@@ -1013,6 +1019,7 @@ export function dcOperations(ctx: KonContext, options: DcEngineOptions = {}): An
 
     defineOperation({
       id: "add-guild-emoji",
+      upstream: "discord",
       method: "POST",
       route: "/guilds/:guildId/emojis",
       summary: "Add a custom emoji to a Discord server",
@@ -1031,6 +1038,7 @@ export function dcOperations(ctx: KonContext, options: DcEngineOptions = {}): An
 
     defineOperation({
       id: "delete-guild-emoji",
+      upstream: "discord",
       method: "DELETE",
       route: "/guilds/:guildId/emojis/:emojiId",
       summary: "Delete a custom emoji from a Discord server",
@@ -1050,6 +1058,7 @@ export function dcOperations(ctx: KonContext, options: DcEngineOptions = {}): An
 
     defineOperation({
       id: "sync-guild-commands",
+      upstream: "discord",
       method: "POST",
       route: "/guilds/:guildId/commands/sync",
       summary: "Push slash commands to a Discord server",
@@ -1244,6 +1253,7 @@ export function dcOperations(ctx: KonContext, options: DcEngineOptions = {}): An
 
     defineOperation({
       id: "propose-guild-changes",
+      upstream: "discord",
       method: "POST",
       route: "/guilds/:guildId/assistant",
       summary: "Ask the server assistant for a proposal",
@@ -1699,6 +1709,7 @@ export function dcOperations(ctx: KonContext, options: DcEngineOptions = {}): An
 
     defineOperation({
       id: "post-panel",
+      upstream: "discord",
       method: "POST",
       route: "/guilds/:guildId/panels",
       summary: "Post a live panel",
@@ -1720,6 +1731,7 @@ export function dcOperations(ctx: KonContext, options: DcEngineOptions = {}): An
 
     defineOperation({
       id: "delete-panel",
+      upstream: "discord",
       method: "DELETE",
       route: "/guilds/:guildId/panels/:messageId",
       summary: "Take a live panel down",
@@ -1739,6 +1751,7 @@ export function dcOperations(ctx: KonContext, options: DcEngineOptions = {}): An
 
     defineOperation({
       id: "refresh-panels",
+      upstream: "discord",
       method: "POST",
       route: "/guilds/:guildId/panels/refresh",
       summary: "Redraw live panels",

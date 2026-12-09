@@ -19,6 +19,7 @@ export const koeEvents: KonEventsDeclaration = {
     "koe:conversation.labeled": { description: "A conversation's labels changed.", payload: { conversationId: "koe conversation id", labels: "array of labels", by: "user id" } },
     "koe:handoff.requested": { description: "The bot (or the contact, or a rule) asked for a person.", payload: { ...conv, teamId: "team id or null", reason: "why" } },
     "koe:message.received": { description: "A contact sent a message.", payload: { messageId: "koe message id", ...conv, channelKind: "channel kind", contactId: "koe contact id", kind: "text, image, voice…", text: "the text, if any", state: "the conversation's state", assigneeId: "user id or null", teamId: "team id or null" } },
+    "koe:media.ready": { description: "A file a contact sent (photo, document, voice note…) was downloaded and stored; kons read it with readMedia().", payload: { mediaId: "koe media id", messageId: "koe message id", ...conv, channelKind: "channel kind", contactId: "koe contact id", kind: "image | document | voice | audio | video | sticker", mime: "MIME type", filename: "the contact's file name, or null", sizeBytes: "number" } },
     "koe:message.sent": { description: "A message went out to the channel.", payload: { messageId: "koe message id", ...conv, kind: "message kind", authorKind: "agent, ai, bot, rule, campaign", authorId: "who" } },
     "koe:message.delivered": { description: "The channel delivered a message.", payload: { messageId: "koe message id", ...conv } },
     "koe:message.read": { description: "The contact read a message.", payload: { messageId: "koe message id", ...conv } },
@@ -44,4 +45,6 @@ export const koeEvents: KonEventsDeclaration = {
     "koe:flow.completed": { description: "A bot flow finished: it handed off, resolved, or reached its end. Carries what it captured.", payload: { conversationId: "koe conversation id", channelId: "koe channel id", flowId: "id", outcome: "handoff | resolved | ended", vars: "the variables the flow captured (email, phone…)" } },
   },
   listens: ["shop:order.paid", "payment:payment.succeeded", "crm:deal.won"],
+  // kon-vlkr reads the documents contacts send (an ID, a receipt) and answers in the conversation.
+  subscribers: { "kon-vlkr": ["koe:media.ready"] },
 };
