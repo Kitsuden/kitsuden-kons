@@ -25,7 +25,10 @@ const KONS = join(ROOT, "kons");
 const check = process.argv.includes("--check");
 
 const SDK_RANGE = "^0.9.5-beta";
-const TESTS = /(^|[\\/])(tests?|__tests__)[\\/]|\.(test|spec)\.[mc]?[jt]s$/;
+// A test: anything under a tests/ (or __tests__/) folder, at any depth, or a *.test.ts / *.spec.ts file.
+const TEST_DIR = /(^|[\\/])(tests?|__tests__)[\\/]/;
+const TEST_FILE = /\.(test|spec)\.[mc]?[jt]s$/;
+const TESTS = { test: (path) => TEST_DIR.test(path) || TEST_FILE.test(path) };
 const SOURCE = /\.(m?ts|svelte)$/;
 const SKIP = new Set(["node_modules", "dist", ".svelte-kit", "gateway"]);
 

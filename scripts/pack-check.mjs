@@ -36,7 +36,10 @@ const HOST = new Set(["@kitsuden/kon-sdk", "@kitsuden/shared"]);
 const CORE_ONLY = /^@kitsuden\/(engine|testing|api)(\/|$)/;
 
 const SOURCE = /\.(m?[jt]s|svelte)$/;
-const TESTS = /(^|\/)(tests?|__tests__)\/|\.(test|spec)\.[mc]?[jt]s$/;
+// A test: anything under a tests/ (or __tests__/) folder, at any depth, or a *.test.ts / *.spec.ts file.
+const TEST_DIR = /(^|\/)(tests?|__tests__)\//;
+const TEST_FILE = /\.(test|spec)\.[mc]?[jt]s$/;
+const TESTS = { test: (path) => TEST_DIR.test(path) || TEST_FILE.test(path) };
 
 /** Every module specifier in a source file: import/export … from, import(), require(), import "x". */
 export function specifiers(code) {
