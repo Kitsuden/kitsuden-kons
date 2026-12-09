@@ -13,7 +13,10 @@
 # (1.0.0-beta.1) goes out under the `beta` dist-tag, any other under `latest`. Provenance is on.
 #
 # Needs the `release` environment with the NPM_TOKEN secret (an npm automation token of the
-# @kitsuden scope), or trusted publishing configured for this workflow on npm.
+# @kitsuden scope), or trusted publishing configured for this workflow on npm. Whoever can push a
+# tag can edit this file on their branch, so the checks here are not the gate: configure the
+# environment to allow only `main` and protected `kon-*@*` tags, with a required reviewer, and add
+# a tag ruleset so only maintainers create `kon-*@*`.
 name: Publish a kon
 
 on:
@@ -56,6 +59,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
 
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
@@ -82,18 +86,16 @@ jobs:
             kon="$INPUT_KON"
             tag_version=""
           fi
-          case "$kon" in
-            kon-*) ;;
-            *) echo "::error::Not a kon id: $kon"; exit 1 ;;
-          esac
-          if ! printf '%s' "$kon" | grep -Eq '^kon-[a-z0-9]+(-[a-z0-9]+)*$'; then
-            echo "::error::Not a kon id: $kon"; exit 1
+          # The whole string, not line by line: grep would pass "kon-wiki" plus a newline and more.
+          if [[ ! "$kon" =~ ^kon-[a-z0-9]+(-[a-z0-9]+)*$ ]]; then
+            echo "::error::Not a kon id"; exit 1
           fi
           if [ ! -f "kons/$kon/package.json" ] || [ ! -f "kons/$kon/kon.json" ]; then
             echo "::error::kons/$kon is not a kon of this repository"; exit 1
           fi
-          pkg_version=$(node -p "require('./kons/$kon/package.json').version")
-          kon_version=$(node -p "require('./kons/$kon/kon.json').version")
+          # Paths reach node through the environment, never inside the script text.
+          pkg_version=$(F="./kons/$kon/package.json" node -p 'require(process.env.F).version')
+          kon_version=$(F="./kons/$kon/kon.json" node -p 'require(process.env.F).version')
           if [ "$pkg_version" != "$kon_version" ]; then
             echo "::error::kons/$kon: package.json says $pkg_version, kon.json says $kon_version"; exit 1
           fi
@@ -109,6 +111,16 @@ jobs:
             echo "version=$pkg_version"
             echo "dist_tag=$dist_tag"
           } >> "$GITHUB_OUTPUT"
+
+      # Only what is on main is published: a tag on an unmerged commit, or a manual run from a
+      # branch, stops here. The same writer could edit this check on their branch, so the real
+      # gate is the `release` environment (main and kon-*@* tags only, a required reviewer).
+      - name: The commit is on main
+        run: |
+          git fetch --no-tags origin main
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::$GITHUB_SHA is not on main: merge it first"; exit 1
+          fi
 
       - name: What npm would publish works on its own
         env:

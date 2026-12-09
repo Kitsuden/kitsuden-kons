@@ -58,7 +58,9 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  # The event in the name: publish.yml calls this workflow, and a push to main must not cancel
+  # the CI of a publish run from main.
+  group: ci-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 env:

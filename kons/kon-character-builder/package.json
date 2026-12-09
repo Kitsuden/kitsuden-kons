@@ -33,7 +33,6 @@
     "typescript": "^5.7.0"
   },
   "peerDependencies": {
-    "@kitsuden/kon-formulas": "workspace:*",
     "@kitsuden/kon-sdk": "^0.9.5-beta",
     "@kitsuden/shared": "^0.9.5-beta",
     "drizzle-orm": "^0.45.0",
