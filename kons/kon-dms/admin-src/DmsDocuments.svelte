@@ -20,7 +20,7 @@
   through tallao's ThemeScope (ui/View.svelte), which also holds the Toaster the sections report to.
 -->
 <script lang="ts">
-  import { Tabs, type TabItem } from "$lib/components";
+  import { Tabs, type TabItem } from "tallao";
   import { untrack } from "svelte";
 
   import { createApi } from "./api";

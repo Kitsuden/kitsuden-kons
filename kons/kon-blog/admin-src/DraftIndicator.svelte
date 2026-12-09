@@ -4,7 +4,7 @@
   with Restore (the editor applies what is restored), and Delete all.
 -->
 <script lang="ts">
-  import { Button, Popover } from "$lib/components";
+  import { Button, Popover } from "tallao";
 
   import { autosaveStore } from "./autosave.svelte";
   import { confirmDialog } from "./ui/confirm.svelte";

@@ -1,6 +1,6 @@
 <!-- "New document": the first details of a document. Its content goes in versions, after it exists. -->
 <script lang="ts">
-  import { Button, Dialog, Field, Input, Select, Textarea } from "$lib/components";
+  import { Button, Dialog, Field, Input, Select, Textarea } from "tallao";
 
   import type { Api } from "../api";
   import { DOC_TYPES, folderOptions, splitList, VISIBILITIES } from "../format";

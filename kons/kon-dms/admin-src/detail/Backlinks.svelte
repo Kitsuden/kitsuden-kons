@@ -1,6 +1,6 @@
 <!-- The documents whose published content links to this one ([[CODE]] or [[slug]]); each opens here. -->
 <script lang="ts">
-  import { EmptyState } from "$lib/components";
+  import { EmptyState } from "tallao";
   import { untrack } from "svelte";
 
   import { seg, type Api } from "../api";

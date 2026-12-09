@@ -7,7 +7,7 @@
   the search runs on the SERVER: filtering the 50 loaded here would never find an older image.
 -->
 <script lang="ts">
-  import { Alert, Button, Dialog, EmptyState, SearchInput, Spinner } from "$lib/components";
+  import { Alert, Button, Dialog, EmptyState, SearchInput, Spinner } from "tallao";
   import { untrack } from "svelte";
 
   import type { Api } from "./api";

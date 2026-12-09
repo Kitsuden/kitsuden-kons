@@ -17,7 +17,7 @@
   REST routes (/api/directory/…) with the browser's cookies, never a token.
 -->
 <script lang="ts">
-  import { Avatar, Button, Dialog, EmptyState, Field, Icon, Input, SearchInput, Select } from "$lib/components";
+  import { Avatar, Button, Dialog, EmptyState, Field, Icon, Input, SearchInput, Select } from "tallao";
   import { untrack } from "svelte";
   import { SvelteSet } from "svelte/reactivity";
 

@@ -4,7 +4,7 @@
   start of its source is shown as text.
 -->
 <script lang="ts">
-  import { Button, Dialog, EmptyState, Field, Input, Textarea } from "$lib/components";
+  import { Button, Dialog, EmptyState, Field, Input, Textarea } from "tallao";
   import { untrack } from "svelte";
 
   import { seg, type Api } from "../api";

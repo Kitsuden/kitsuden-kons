@@ -27,7 +27,7 @@
     TableRow,
     Tabs,
     type TabItem,
-  } from "$lib/components";
+  } from "tallao";
   import { untrack } from "svelte";
 
   import { createApi } from "./api";

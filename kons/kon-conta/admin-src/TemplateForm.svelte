@@ -18,7 +18,7 @@
   routes (`/api/conta`) with the browser's cookies.
 -->
 <script lang="ts">
-  import { Button, Field, Input, Textarea } from "$lib/components";
+  import { Button, Field, Input, Textarea } from "tallao";
   import { untrack } from "svelte";
 
   import { createApi, seg } from "./api";

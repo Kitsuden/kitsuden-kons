@@ -3,7 +3,7 @@
   has no route to edit or delete one.
 -->
 <script lang="ts">
-  import { Badge, Button, DataTable, Dialog, EmptyState, Field, Input, type DataColumn } from "$lib/components";
+  import { Badge, Button, DataTable, Dialog, EmptyState, Field, Input, type DataColumn } from "tallao";
   import { untrack } from "svelte";
 
   import type { Api } from "../api";

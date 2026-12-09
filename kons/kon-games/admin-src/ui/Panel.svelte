@@ -4,7 +4,7 @@
   `footer` is where a form's SaveBar goes.
 -->
 <script lang="ts">
-  import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "$lib/components";
+  import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "tallao";
   import type { Snippet } from "svelte";
 
   const {

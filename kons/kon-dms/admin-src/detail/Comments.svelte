@@ -1,6 +1,6 @@
 <!-- Comments on the document, with their replies: post, reply, resolve, delete (deleting asks first). -->
 <script lang="ts">
-  import { Badge, Button, EmptyState, Field, Textarea } from "$lib/components";
+  import { Badge, Button, EmptyState, Field, Textarea } from "tallao";
   import { untrack } from "svelte";
 
   import { seg, type Api } from "../api";

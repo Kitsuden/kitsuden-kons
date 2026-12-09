@@ -1,6 +1,6 @@
 <!-- The counts above the documents: what there is, what is published and what waits for a review. -->
 <script lang="ts">
-  import { Stat } from "$lib/components";
+  import { Stat } from "tallao";
 
   import type { Stats } from "../types";
 

@@ -3,7 +3,7 @@
   it or asks for changes, an approved version is published. Each version's files open under it.
 -->
 <script lang="ts">
-  import { Badge, Button, Dialog, EmptyState, Field, Input, Select, Textarea } from "$lib/components";
+  import { Badge, Button, Dialog, EmptyState, Field, Input, Select, Textarea } from "tallao";
   import { untrack } from "svelte";
 
   import { seg, type Api } from "../api";

@@ -9,7 +9,7 @@
   does not paint. They are listed by type and order, and the site renders them.
 -->
 <script lang="ts">
-  import { ToggleGroup } from "$lib/components";
+  import { ToggleGroup } from "tallao";
 
   const {
     title = "",

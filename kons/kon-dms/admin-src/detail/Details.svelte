@@ -5,7 +5,7 @@
   the form does not show them.
 -->
 <script lang="ts">
-  import { Checkbox, Field, Input, SaveBar, Select, Textarea } from "$lib/components";
+  import { Checkbox, Field, Input, SaveBar, Select, Textarea } from "tallao";
   import { untrack } from "svelte";
 
   import { seg, type Api } from "../api";

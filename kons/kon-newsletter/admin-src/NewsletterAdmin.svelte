@@ -48,7 +48,7 @@
     Tabs,
     Textarea,
     type DataColumn,
-  } from "$lib/components";
+  } from "tallao";
   import { untrack } from "svelte";
 
   import { createApi, seg } from "./api";

@@ -3,7 +3,7 @@
   version that can still change takes new ones. Both routes are admin-only in the kon's gates.
 -->
 <script lang="ts">
-  import { Button, EmptyState } from "$lib/components";
+  import { Button, EmptyState } from "tallao";
   import { untrack } from "svelte";
 
   import { seg, type Api } from "../api";

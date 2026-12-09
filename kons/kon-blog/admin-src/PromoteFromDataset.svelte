@@ -7,7 +7,7 @@
   installation with no datasets (the core's lesson), so a plain flag guards it.
 -->
 <script lang="ts">
-  import { Alert, Badge, Button, Dialog, EmptyState, SearchInput, Spinner } from "$lib/components";
+  import { Alert, Badge, Button, Dialog, EmptyState, SearchInput, Spinner } from "tallao";
   import { untrack } from "svelte";
 
   import type { Api } from "./api";

@@ -1,6 +1,6 @@
 <!-- What happened to the document: views, changes, uploads, reviews. The kon shows it to its owner, authors and admins. -->
 <script lang="ts">
-  import { EmptyState } from "$lib/components";
+  import { EmptyState } from "tallao";
   import { untrack } from "svelte";
 
   import type { Api } from "../api";

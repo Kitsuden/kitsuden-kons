@@ -8,8 +8,8 @@
   fetched (pages of 100, the route's cap, up to ten) and search, filters and sort happen here.
 -->
 <script lang="ts">
-  import { Badge, Button, DataTable, EmptyState, SearchInput, SelectionBar } from "$lib/components";
-  import type { DataColumn } from "$lib/components";
+  import { Badge, Button, DataTable, EmptyState, SearchInput, SelectionBar } from "tallao";
+  import type { DataColumn } from "tallao";
   import { untrack } from "svelte";
 
   import type { Api } from "./api";

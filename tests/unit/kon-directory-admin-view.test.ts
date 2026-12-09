@@ -329,7 +329,6 @@ describe("kon-directory org chart view", () => {
     const sources: string[] = [];
     const walk = (dir: string) => {
       for (const entry of readdirSync(dir, { withFileTypes: true })) {
-        if (dir === ADMIN_SRC && entry.name === "tallao") continue;
         const path = join(dir, entry.name);
         if (entry.isDirectory()) walk(path);
         else if (/\.(svelte|ts)$/.test(entry.name)) sources.push(readFileSync(path, "utf8"));

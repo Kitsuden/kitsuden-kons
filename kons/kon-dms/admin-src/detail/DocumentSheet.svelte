@@ -7,7 +7,7 @@
   is in the editor too.
 -->
 <script lang="ts">
-  import { Badge, Button, Sheet, Tabs, type TabItem } from "$lib/components";
+  import { Badge, Button, Sheet, Tabs, type TabItem } from "tallao";
   import { untrack } from "svelte";
 
   import { seg, type Api } from "../api";

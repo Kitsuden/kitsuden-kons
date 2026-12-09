@@ -19,7 +19,7 @@
   tallao's ThemeScope (ui/View.svelte), which also holds the Toaster every result goes to.
 -->
 <script lang="ts">
-  import { Button, Skeleton, Stat, Tabs } from "$lib/components";
+  import { Button, Skeleton, Stat, Tabs } from "tallao";
 
   import { createApi } from "./api";
   import type { GamePage, List } from "./types";

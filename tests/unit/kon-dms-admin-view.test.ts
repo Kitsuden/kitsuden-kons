@@ -81,12 +81,11 @@ if (typeof Element.prototype.animate !== "function") {
 const ROOT = resolve(__dirname, "../..");
 const ADMIN_SRC = resolve(ROOT, "kons/kon-dms/admin-src");
 
-/** The view's own sources; the synced copy of tallao (`admin-src/tallao/`) is the kit, not this view. */
+/** The view's own sources. */
 function viewSources(): string {
   const files: string[] = [];
   const walk = (dir: string) => {
     for (const entry of readdirSync(dir, { withFileTypes: true })) {
-      if (dir === ADMIN_SRC && entry.name === "tallao") continue;
       const path = join(dir, entry.name);
       if (entry.isDirectory()) walk(path);
       else if (/\.(svelte|ts)$/.test(entry.name)) files.push(readFileSync(path, "utf8"));

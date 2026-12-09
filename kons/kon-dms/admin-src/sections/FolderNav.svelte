@@ -1,6 +1,6 @@
 <!-- The folders beside the documents: choosing one filters the list. Folders with children fold. -->
 <script lang="ts">
-  import { Button, Icon } from "$lib/components";
+  import { Button, Icon } from "tallao";
 
   import { folderIcon } from "../format";
   import type { Folder } from "../types";

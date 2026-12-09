@@ -11,7 +11,7 @@
   uploads them and inserts them back through `insertImage` at the cursor.
 -->
 <script lang="ts">
-  import { Textarea } from "$lib/components";
+  import { Textarea } from "tallao";
   import { untrack } from "svelte";
 
   import { imagesOf } from "../media";

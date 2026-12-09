@@ -1,6 +1,6 @@
 <!-- The caller's unread workflow notifications: review requested, approved, changes requested, published. -->
 <script lang="ts">
-  import { Badge, Button, Pagination } from "$lib/components";
+  import { Badge, Button, Pagination } from "tallao";
   import { untrack } from "svelte";
 
   import { seg, type Api } from "../api";

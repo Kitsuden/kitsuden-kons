@@ -7,7 +7,7 @@
   admin): it is content an author wrote, never put into the admin's own page.
 -->
 <script lang="ts">
-  import { Alert, Badge, Button, Field, Input, Select, Textarea } from "$lib/components";
+  import { Alert, Badge, Button, Field, Input, Select, Textarea } from "tallao";
   import { tick, untrack } from "svelte";
 
   import { seg, type Api } from "../api";

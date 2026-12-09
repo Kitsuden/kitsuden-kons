@@ -1,6 +1,6 @@
 <!-- The counts of the documents the caller can read, and how they split by type. -->
 <script lang="ts">
-  import { Stat } from "$lib/components";
+  import { Stat } from "tallao";
 
   import { typeLabel } from "../format";
   import type { Stats } from "../types";

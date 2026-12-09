@@ -8,7 +8,7 @@
   through `insertImage` at the cursor, which is remembered BEFORE the library opens.
 -->
 <script lang="ts">
-  import { Button, Icon, Textarea } from "$lib/components";
+  import { Button, Icon, Textarea } from "tallao";
   import { untrack } from "svelte";
 
   import { imagesOf } from "../media";

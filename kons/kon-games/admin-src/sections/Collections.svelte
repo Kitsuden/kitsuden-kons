@@ -4,7 +4,7 @@
   collection holds are not edited from this view.
 -->
 <script lang="ts">
-  import { Badge, Button, DataTable, Dialog, EmptyState, Field, Input, NumberInput, type DataColumn } from "$lib/components";
+  import { Badge, Button, DataTable, Dialog, EmptyState, Field, Input, NumberInput, type DataColumn } from "tallao";
   import { untrack } from "svelte";
 
   import { seg, type Api } from "../api";

@@ -1,6 +1,6 @@
 <!-- The folder tree: each folder with its description, how many documents it holds and its colour. -->
 <script lang="ts">
-  import { Badge, Button } from "$lib/components";
+  import { Badge, Button } from "tallao";
 
   import { flatten, folderIcon, plural } from "../format";
   import type { Folder } from "../types";

@@ -1,6 +1,6 @@
 <!-- "New folder": name, description, icon, colour and the folder it hangs from. Admins create folders. -->
 <script lang="ts">
-  import { Button, Dialog, Field, Input, Select, Textarea } from "$lib/components";
+  import { Button, Dialog, Field, Input, Select, Textarea } from "tallao";
 
   import type { Api } from "../api";
   import { folderOptions } from "../format";

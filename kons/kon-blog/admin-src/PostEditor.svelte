@@ -39,7 +39,7 @@
     Toggle,
     ToggleGroup,
     type TabItem,
-  } from "$lib/components";
+  } from "tallao";
   import { onDestroy, onMount, untrack } from "svelte";
 
   import { ApiError, seg, type Api } from "./api";
