@@ -15,7 +15,7 @@
  * looking may already read over REST. Version and tables come from kon.json.
  */
 
-import { defineKonSdk } from "@kitsuden/engine";
+import { defineKonSdk } from "@kitsuden/kon-sdk";
 import type { KonContext, KonDefinition } from "@kitsuden/shared";
 
 import manifest from "./kon.json" with { type: "json" };

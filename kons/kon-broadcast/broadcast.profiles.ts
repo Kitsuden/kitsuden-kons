@@ -28,7 +28,7 @@
  * artifact mechanism.
  */
 
-import { z, type ZodType } from "@kitsuden/engine/zod";
+import { z, type ZodType } from "@kitsuden/kon-sdk/zod";
 
 // ── Contract ─────────────────────────────────────────────────────────────────
 

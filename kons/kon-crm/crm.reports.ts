@@ -14,9 +14,9 @@
  * only their assigned deals gets a funnel of their deals.
  */
 
-import { AppError } from "@kitsuden/engine";
+import { AppError } from "@kitsuden/kon-sdk";
 import { sql } from "drizzle-orm";
-import { z } from "@kitsuden/engine/zod";
+import { z } from "@kitsuden/kon-sdk/zod";
 
 import { dbDe } from "./crm.context";
 import type { CrmDb } from "./crm.db";

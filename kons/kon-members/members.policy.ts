@@ -14,7 +14,7 @@
  * Mixing them would end up giving a member permission to list the other
  * members — that is, the entire email list.
  */
-import { definePolicy, isEffectiveAdmin, isEffectiveStaff, type AuthzUser } from "@kitsuden/engine";
+import { definePolicy, isEffectiveAdmin, isEffectiveStaff, type AuthzUser } from "@kitsuden/kon-sdk";
 
 /**
  * EFFECTIVE team and management: the human role, or an agent with the whole kon

@@ -7,7 +7,7 @@
  * on a public page and is often embedded— and writing them requires a role. A
  * badly placed marker is seen by everyone at once.
  */
-import { definePolicy } from "@kitsuden/engine";
+import { definePolicy } from "@kitsuden/kon-sdk";
 
 export function registerMapsPolicy(): void {
   definePolicy<{ id: string }>("maps", {

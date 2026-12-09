@@ -28,7 +28,7 @@
  * (payments.orders.ts), loaded at runtime by kon-ecommerce. Stripe and Lemon Squeezy implement it.
  */
 
-import { defineKonSdk } from "@kitsuden/engine";
+import { defineKonSdk } from "@kitsuden/kon-sdk";
 import type { KonContext, KonDefinition } from "@kitsuden/shared";
 import type { Hono } from "hono";
 

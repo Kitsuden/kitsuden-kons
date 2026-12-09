@@ -20,7 +20,7 @@ import {
   operationsRouter,
   type AuthzUser,
   type AnyOperation,
-} from "@kitsuden/engine";
+} from "@kitsuden/kon-sdk";
 import {
   readReservedSegments,
   invalidGameSlugReason,
@@ -49,7 +49,7 @@ import {
   type AnyColumn,
 } from "drizzle-orm";
 import type { Context, Hono, MiddlewareHandler } from "hono";
-import { z } from "@kitsuden/engine/zod";
+import { z } from "@kitsuden/kon-sdk/zod";
 
 // Registers the "game" policy (side-effect).
 import "./games.policy";

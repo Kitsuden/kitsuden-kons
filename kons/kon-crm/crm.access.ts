@@ -24,10 +24,10 @@
  * goes through, REST or MCP. No list in this kon filters or sorts by amount; a new one must check `money`.
  */
 
-import { AppError } from "@kitsuden/engine";
+import { AppError } from "@kitsuden/kon-sdk";
 import { and, eq, sql } from "drizzle-orm";
 import type { Context } from "hono";
-import { z } from "@kitsuden/engine/zod";
+import { z } from "@kitsuden/kon-sdk/zod";
 
 import { dbDe, userOf } from "./crm.context";
 import type { CrmDb } from "./crm.db";

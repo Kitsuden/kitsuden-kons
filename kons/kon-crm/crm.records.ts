@@ -10,10 +10,10 @@
  * them its value one guess at a time, so it is refused with 403, like reading it.
  */
 
-import { AppError } from "@kitsuden/engine";
+import { AppError } from "@kitsuden/kon-sdk";
 import { and, desc, eq, ilike, sql, type AnyColumn, type SQL } from "drizzle-orm";
 import type { Context } from "hono";
-import { z } from "@kitsuden/engine/zod";
+import { z } from "@kitsuden/kon-sdk/zod";
 
 import { accessOf, hiddenFieldKeys } from "./crm.access";
 import { dbDe } from "./crm.context";

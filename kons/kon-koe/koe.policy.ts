@@ -14,7 +14,7 @@
  * with its fine scope `kon:koe:<operation>`: that scope opens its own operation only (the host's scope check),
  * never the rest of the inbox through this policy.
  */
-import { actsAsUserIn, AppError, definePolicy, isEffectiveAdmin, type AuthzUser } from "@kitsuden/engine";
+import { actsAsUserIn, AppError, definePolicy, isEffectiveAdmin, type AuthzUser } from "@kitsuden/kon-sdk";
 import { eq } from "drizzle-orm";
 
 import type { Db } from "./koe.common";

@@ -25,7 +25,7 @@
  */
 
 import type { GameProfile } from "../broadcast.profiles";
-import { z } from "@kitsuden/engine/zod";
+import { z } from "@kitsuden/kon-sdk/zod";
 
 /** A team member. */
 const teamMember = z.object({

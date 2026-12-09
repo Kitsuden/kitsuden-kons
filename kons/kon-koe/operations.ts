@@ -7,10 +7,10 @@
  * same registry (index.ts lists them).
  */
 
-import { defineOperation, type AnyOperation } from "@kitsuden/engine";
+import { defineOperation, type AnyOperation } from "@kitsuden/kon-sdk";
 import type { KonContext, KonOperation, OperationContext, ValidatedInput } from "@kitsuden/shared";
 import type { Context } from "hono";
-import { z } from "@kitsuden/engine/zod";
+import { z } from "@kitsuden/kon-sdk/zod";
 
 export type Declaration = Omit<KonOperation, "method" | "route" | "handle">;
 

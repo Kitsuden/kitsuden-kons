@@ -17,8 +17,8 @@
  * seat before taking it).
  */
 
-import { AppError, defineOperation, operationsRouter, type AnyOperation } from "@kitsuden/engine";
-import { z } from "@kitsuden/engine/zod";
+import { AppError, defineOperation, operationsRouter, type AnyOperation } from "@kitsuden/kon-sdk";
+import { z } from "@kitsuden/kon-sdk/zod";
 import type { KonContext } from "@kitsuden/shared";
 import { asc, eq, sql } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";

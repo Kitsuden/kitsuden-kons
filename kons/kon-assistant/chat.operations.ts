@@ -11,12 +11,12 @@
 
 import { createHash } from "node:crypto";
 
-import { AppError, asSystem, type AnyOperation } from "@kitsuden/engine";
+import { AppError, asSystem, type AnyOperation } from "@kitsuden/kon-sdk";
 import type { KonContext } from "@kitsuden/shared";
 import { createId } from "@paralleldrive/cuid2";
 import { and, desc, eq, gte, isNotNull, isNull, sql } from "drizzle-orm";
 import type { Context } from "hono";
-import { z } from "@kitsuden/engine/zod";
+import { z } from "@kitsuden/kon-sdk/zod";
 
 import { CHANNEL_TOOLSET, channelUsageByDay } from "./chat.channel";
 import { addDocument, forgetInCore, reindexBot, textOfFile } from "./chat.knowledge";

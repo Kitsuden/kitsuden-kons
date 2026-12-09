@@ -37,7 +37,7 @@
  * With none of those kons installed nothing is ever emitted, and this is a set of idle listeners.
  */
 
-import { link } from "@kitsuden/engine";
+import { link } from "@kitsuden/kon-sdk";
 import type { KonContext } from "@kitsuden/shared";
 import { eq } from "drizzle-orm";
 
@@ -270,7 +270,7 @@ export async function onInboxEvent(db: CrmDb, payload: unknown): Promise<Connect
 
 /** The contact an order was already linked to (`ordered_by`), if the CRM heard of that order. */
 export async function contactOfOrder(db: CrmDb, orderId: string): Promise<string | null> {
-  const { neighbors } = await import("@kitsuden/engine");
+  const { neighbors } = await import("@kitsuden/kon-sdk");
   const rows = await neighbors({ type: LINK_TYPE.order, id: orderId }, { relation: "ordered_by", type: LINK_TYPE.contact, limit: 1 }, db);
   const id = rows[0]?.id ?? null;
   if (!id) return null;

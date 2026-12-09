@@ -5,7 +5,7 @@
  * quizzes, progress, learning paths and certificates.
  */
 
-import { defineKonSdk } from "@kitsuden/engine";
+import { defineKonSdk } from "@kitsuden/kon-sdk";
 import type { KonContext } from "@kitsuden/shared";
 
 import { academyOperations } from "../academy-lms.routes";

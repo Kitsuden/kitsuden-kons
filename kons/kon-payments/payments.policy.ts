@@ -9,7 +9,7 @@
  * managing a customer's billing is done in the provider's panel,
  * not by impersonating them here.
  */
-import { actsAsUserIn, type AuthzUser, definePolicy, isEffectiveStaff } from "@kitsuden/engine";
+import { actsAsUserIn, type AuthzUser, definePolicy, isEffectiveStaff } from "@kitsuden/kon-sdk";
 
 export interface PaymentResource {
   userId?: string | null;

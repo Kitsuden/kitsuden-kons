@@ -18,7 +18,7 @@
  * with `can()` on the loaded document, and the database's RLS.
  */
 
-import { defineOperation, type AnyOperation } from "@kitsuden/engine";
+import { defineOperation, type AnyOperation } from "@kitsuden/kon-sdk";
 import type { OperationContext, ValidatedInput, KonOperation } from "@kitsuden/shared";
 import type { Context } from "hono";
 

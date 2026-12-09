@@ -8,7 +8,7 @@
  * token. They are opened as late as possible and never returned by an operation.
  */
 
-import { AppError, asSystem } from "@kitsuden/engine";
+import { AppError, asSystem } from "@kitsuden/kon-sdk";
 import type { KonContext, SealedSecret } from "@kitsuden/shared";
 import { and, eq } from "drizzle-orm";
 

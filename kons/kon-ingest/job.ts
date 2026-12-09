@@ -11,7 +11,7 @@ import {
   PermanentError,
   queue,
   type QueueJob,
-} from "@kitsuden/engine";
+} from "@kitsuden/kon-sdk";
 import type { KonContext } from "@kitsuden/shared";
 import { eq } from "drizzle-orm";
 

@@ -14,7 +14,7 @@
  * require touching the worker.
  */
 
-import { button, heading, layout, paragraph, type Mailable, type Mailer } from "@kitsuden/engine";
+import { button, heading, layout, paragraph, type Mailable, type Mailer } from "@kitsuden/kon-sdk";
 
 /** Notice to the production team that a set is ready to go on air. */
 export interface BroadcastMatchScheduledData {

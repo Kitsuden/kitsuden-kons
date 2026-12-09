@@ -19,7 +19,7 @@
  * `<script>` arrives as text.
  */
 
-import { button, heading, layout, mail, panel, paragraph, type Mailable } from "@kitsuden/engine";
+import { button, heading, layout, mail, panel, paragraph, type Mailable } from "@kitsuden/kon-sdk";
 
 export interface MailLine {
   name: string;

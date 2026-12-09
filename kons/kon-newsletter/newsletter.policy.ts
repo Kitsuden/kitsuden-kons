@@ -11,7 +11,7 @@
  * operation declares it in its `permission`.
  */
 
-import { definePolicy, isEffectiveAdmin } from "@kitsuden/engine";
+import { definePolicy, isEffectiveAdmin } from "@kitsuden/kon-sdk";
 
 /**
  * Exported so it can be re-registered: the policy registry is a

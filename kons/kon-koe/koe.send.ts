@@ -24,7 +24,7 @@
  * koe recorded it, the retry sends it again. The window is milliseconds; the queue's lease makes it rare.
  */
 
-import { AppError, asSystem, PermanentError, queue, type QueueJob } from "@kitsuden/engine";
+import { AppError, asSystem, PermanentError, queue, type QueueJob } from "@kitsuden/kon-sdk";
 import type { KonContext } from "@kitsuden/shared";
 import { and, eq } from "drizzle-orm";
 

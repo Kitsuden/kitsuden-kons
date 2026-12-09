@@ -7,7 +7,7 @@
  * "update with more permissions" — they belong to whoever runs the site, never to the author.
  * If they were the same action, anyone could feature themselves.
  */
-import { actsAsUserIn, type AuthzUser, definePolicy } from "@kitsuden/engine";
+import { actsAsUserIn, type AuthzUser, definePolicy } from "@kitsuden/kon-sdk";
 
 export interface DeckshowResource {
   id: string;

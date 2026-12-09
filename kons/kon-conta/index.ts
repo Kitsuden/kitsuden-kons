@@ -1,4 +1,4 @@
-import { defineKonSdk, messageOf } from "@kitsuden/engine";
+import { defineKonSdk, messageOf } from "@kitsuden/kon-sdk";
 import type { KonContext, KonDefinition } from "@kitsuden/shared";
 import { sql } from "drizzle-orm";
 import type { Hono } from "hono";

@@ -31,7 +31,7 @@
  * it names (chat.channel.ts). The bot keeps its knowledge, limits and budget here; koe keeps the conversation.
  */
 
-import { asSystem, defineKonSdk, operationsRouter, queue, type AnyOperation, type QueueJob } from "@kitsuden/engine";
+import { asSystem, defineKonSdk, operationsRouter, queue, type AnyOperation, type QueueJob } from "@kitsuden/kon-sdk";
 import type { KonContext } from "@kitsuden/shared";
 import { sql } from "drizzle-orm";
 import type { Hono } from "hono";

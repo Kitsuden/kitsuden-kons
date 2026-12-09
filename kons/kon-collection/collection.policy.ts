@@ -11,7 +11,7 @@
  * An admin can see them for support and to delete them if someone asks; not
  * to show them on any page.
  */
-import { actsAsUserIn, type AuthzUser, definePolicy } from "@kitsuden/engine";
+import { actsAsUserIn, type AuthzUser, definePolicy } from "@kitsuden/kon-sdk";
 
 export interface CollectionResource {
   userId?: string | null;

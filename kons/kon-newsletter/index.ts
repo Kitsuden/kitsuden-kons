@@ -46,7 +46,7 @@
  *   NEWSLETTER_AUTO_SEND=true → publish a post and the campaign goes out by itself.
  */
 
-import { defineKonSdk, mail, type MailDriver } from "@kitsuden/engine";
+import { defineKonSdk, mail, type MailDriver } from "@kitsuden/kon-sdk";
 import type { KonContext, KonDefinition } from "@kitsuden/shared";
 import { and, eq, isNotNull, lte } from "drizzle-orm";
 import type { Hono } from "hono";

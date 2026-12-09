@@ -13,7 +13,7 @@
  * lose everything on a single failed call.
  */
 
-import { queue } from "@kitsuden/engine";
+import { queue } from "@kitsuden/kon-sdk";
 import type { KonContext } from "@kitsuden/shared";
 import { and, desc, eq, inArray, lt, sql } from "drizzle-orm";
 

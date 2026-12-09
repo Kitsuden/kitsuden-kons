@@ -6,10 +6,10 @@
  * records sees only their own work without this file having to know.
  */
 
-import { AppError, can } from "@kitsuden/engine";
+import { AppError, can } from "@kitsuden/kon-sdk";
 import { createId } from "@paralleldrive/cuid2";
 import { and, asc, desc, eq, gte, ilike, inArray, isNotNull, isNull, lte, sql } from "drizzle-orm";
-import { z } from "@kitsuden/engine/zod";
+import { z } from "@kitsuden/kon-sdk/zod";
 
 import { accessOf, hiddenFieldKeys, isMoneyKey } from "./crm.access";
 import { likePattern } from "./crm.records";

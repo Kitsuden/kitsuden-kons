@@ -19,7 +19,7 @@
  * (`content:edit`) is not enough, just as today in the prefix rule.
  */
 
-import { definePolicy, type AuthzUser } from "@kitsuden/engine";
+import { definePolicy, type AuthzUser } from "@kitsuden/kon-sdk";
 
 function isStaff(user: AuthzUser | null): boolean {
   return user?.role === "admin" || user?.role === "editor";

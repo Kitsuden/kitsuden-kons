@@ -6,7 +6,7 @@
  * through the ordinary routes (PUT /guilds/:g/modules/:m, POST /blueprints/generate), so the
  * same permissions, plan checks and audit apply as when they click.
  */
-import { z } from "@kitsuden/engine/zod";
+import { z } from "@kitsuden/kon-sdk/zod";
 
 /** A module as the assistant is told about it. */
 export interface AssistantModule {

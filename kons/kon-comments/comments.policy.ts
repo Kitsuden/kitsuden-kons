@@ -11,7 +11,7 @@
  * who could rewrite someone else's comment could put words in another's mouth.
  * That is what `moderate` is for, which changes the STATE without touching the text.
  */
-import { definePolicy, type AuthzUser } from "@kitsuden/engine";
+import { definePolicy, type AuthzUser } from "@kitsuden/kon-sdk";
 
 export interface CommentResource {
   id?: string;

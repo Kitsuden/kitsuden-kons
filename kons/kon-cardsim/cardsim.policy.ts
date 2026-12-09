@@ -9,7 +9,7 @@
  * you can see. Confusing them would lead to sending the whole deck to someone who has
  * read permission.
  */
-import { actsAsUserIn, type AuthzUser, definePolicy } from "@kitsuden/engine";
+import { actsAsUserIn, type AuthzUser, definePolicy } from "@kitsuden/kon-sdk";
 
 export interface CardsimResource {
   id: string;

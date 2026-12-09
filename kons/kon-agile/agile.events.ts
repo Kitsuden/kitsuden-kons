@@ -18,8 +18,8 @@
  * request's transaction and stay the record.
  */
 
-import { heading, layout, mail, paragraph, type Mailable, type AnyOperation } from "@kitsuden/engine";
-import { z } from "@kitsuden/engine/zod";
+import { heading, layout, mail, paragraph, type Mailable, type AnyOperation } from "@kitsuden/kon-sdk";
+import { z } from "@kitsuden/kon-sdk/zod";
 
 import { declareOp, registry } from "./operations";
 

@@ -13,7 +13,7 @@
  * refused, or Odoo answered "no" for a reason that will be the same next time.
  */
 
-import { PermanentError, queue, type QueueJob } from "@kitsuden/engine";
+import { PermanentError, queue, type QueueJob } from "@kitsuden/kon-sdk";
 import type { KonContext } from "@kitsuden/shared";
 import { lt } from "drizzle-orm";
 

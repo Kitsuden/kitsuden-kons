@@ -87,6 +87,8 @@
   ],
   "license": "MIT",
   "peerDependencies": {
+    "@kitsuden/kon-sdk": "^0.9.5-beta",
+    "@kitsuden/shared": "^0.9.5-beta",
     "drizzle-orm": "^0.45.0",
     "hono": "^4.7.0",
     "zod": "^4.6.7"
@@ -95,7 +97,8 @@
     "type": "kon",
     "id": "kon-dc",
     "core": false,
-    "defaultEnabled": false
+    "defaultEnabled": false,
+    "host": "Provided by the Kitsuden server: @kitsuden/kon-sdk (and @kitsuden/shared), hono, drizzle-orm, zod (compatibility = \"sdk\" in kon.json)"
   },
   "dependencies": {
     "re2js": "2.10.0"

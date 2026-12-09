@@ -26,7 +26,7 @@
  * when it is enabled. Its absence is a mode of use, not a failure.
  */
 
-import { withSavepoint } from "@kitsuden/engine";
+import { withSavepoint } from "@kitsuden/kon-sdk";
 
 /** One side of the pairing, as the bracket knows it. */
 export interface BracketSeat {

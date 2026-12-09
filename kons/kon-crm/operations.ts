@@ -35,10 +35,10 @@
  * auth-guard.ts) still sits in front of the router.
  */
 
-import { authorize, defineOperation, type AnyOperation } from "@kitsuden/engine";
+import { authorize, defineOperation, type AnyOperation } from "@kitsuden/kon-sdk";
 import type { OperationContext, ValidatedInput, KonOperation } from "@kitsuden/shared";
 import type { Context, MiddlewareHandler } from "hono";
-import { z } from "@kitsuden/engine/zod";
+import { z } from "@kitsuden/kon-sdk/zod";
 
 import { applyAccess, checkWrite } from "./crm.access";
 import type { CrmDb } from "./crm.db";

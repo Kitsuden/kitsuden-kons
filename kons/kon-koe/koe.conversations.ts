@@ -12,7 +12,7 @@
  * so and below their `max_concurrent`.
  */
 
-import { AppError } from "@kitsuden/engine";
+import { AppError } from "@kitsuden/kon-sdk";
 import type { KonContext } from "@kitsuden/shared";
 import { and, asc, eq, inArray, ne, sql } from "drizzle-orm";
 

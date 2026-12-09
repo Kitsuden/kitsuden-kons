@@ -15,7 +15,7 @@
  * opens the whole kon (`lore:*`, `kon:lore:*`, `admin`). An agent scoped to one operation
  * (`kon:lore:create-entity`) gets that operation through its fine scope, not through here.
  */
-import { definePolicy, isEffectiveAdmin, isEffectiveStaff, type AuthzUser } from "@kitsuden/engine";
+import { definePolicy, isEffectiveAdmin, isEffectiveStaff, type AuthzUser } from "@kitsuden/kon-sdk";
 
 export const LORE = "lore";
 export const LORE_WORLD = "lore-world";

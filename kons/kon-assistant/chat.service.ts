@@ -36,11 +36,11 @@
  *     the bot's own agent with no tools and kept on the conversation (`summary`), and sent as context.
  */
 
-import { AppError, asSystem, ErrorCode, PermanentError, type QueueJob } from "@kitsuden/engine";
+import { AppError, asSystem, ErrorCode, PermanentError, type QueueJob } from "@kitsuden/kon-sdk";
 import type { KonAgentEvent, KonAgentRun, KonContext } from "@kitsuden/shared";
 import { createId } from "@paralleldrive/cuid2";
 import { and, asc, desc, eq, gt, gte, lte, ne, sql } from "drizzle-orm";
-import { z } from "@kitsuden/engine/zod";
+import { z } from "@kitsuden/kon-sdk/zod";
 
 import { contextOf, search } from "./chat.knowledge";
 import { chatBots, chatChannelTurns, chatConversations, chatMessages, type Blocked, type MessagePart } from "./chat.schema";

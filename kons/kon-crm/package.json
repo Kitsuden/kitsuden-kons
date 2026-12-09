@@ -87,8 +87,10 @@
     "@paralleldrive/cuid2": "^3.3.0"
   },
   "peerDependencies": {
-    "hono": "^4.7.0",
+    "@kitsuden/kon-sdk": "^0.9.5-beta",
+    "@kitsuden/shared": "^0.9.5-beta",
     "drizzle-orm": "^0.45.0",
+    "hono": "^4.7.0",
     "zod": "^4.6.7"
   },
   "kitsuden": {
@@ -99,7 +101,7 @@
     "core": false,
     "defaultEnabled": false,
     "minVersion": "0.8.0",
-    "host": "Provided by the Kitsuden host: @kitsuden/shared, @kitsuden/engine (compatibility = \"sdk\" in kon.json)"
+    "host": "Provided by the Kitsuden server: @kitsuden/kon-sdk (and @kitsuden/shared), hono, drizzle-orm, zod (compatibility = \"sdk\" in kon.json)"
   },
   "repository": {
     "type": "git",

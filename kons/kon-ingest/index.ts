@@ -22,9 +22,9 @@ import {
   queue,
   registerModelPolicies,
   type AnyOperation,
-} from "@kitsuden/engine";
+} from "@kitsuden/kon-sdk";
 import { defineOperation, type KonContext, type KonDefinition } from "@kitsuden/shared";
-import { z } from "@kitsuden/engine/zod";
+import { z } from "@kitsuden/kon-sdk/zod";
 
 import manifest from "./kon.json" with { type: "json" };
 

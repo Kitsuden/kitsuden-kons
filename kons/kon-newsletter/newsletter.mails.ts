@@ -9,7 +9,7 @@
  * database, not from a template. See `renderCampaignMessage` in the service.
  */
 
-import { button, heading, layout, panel, paragraph, type Mailable } from "@kitsuden/engine";
+import { button, heading, layout, panel, paragraph, type Mailable } from "@kitsuden/kon-sdk";
 
 import { unsubscribeHeaders } from "./newsletter.types";
 

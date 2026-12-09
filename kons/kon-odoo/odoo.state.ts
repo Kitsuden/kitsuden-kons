@@ -3,7 +3,7 @@
  * ============================================================================
  */
 
-import { AppError } from "@kitsuden/engine";
+import { AppError } from "@kitsuden/kon-sdk";
 import type { KonContext } from "@kitsuden/shared";
 import { eq } from "drizzle-orm";
 

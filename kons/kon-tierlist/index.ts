@@ -22,10 +22,10 @@ import {
   operationsRouter,
   type AuthzUser,
   type AnyOperation,
-} from "@kitsuden/engine";
+} from "@kitsuden/kon-sdk";
 import { datasetImageUrl, readDatasetCatalog, type KonContext } from "@kitsuden/shared";
 import type { Hono } from "hono";
-import { z } from "@kitsuden/engine/zod";
+import { z } from "@kitsuden/kon-sdk/zod";
 
 import "./tierlist.policy.js";
 import {

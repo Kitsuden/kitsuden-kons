@@ -17,7 +17,7 @@
 
 import { createPrivateKey, generateKeyPairSync, sign as signData, type KeyObject } from "node:crypto";
 
-import { asSystem, PermanentError, type QueueJob } from "@kitsuden/engine";
+import { asSystem, PermanentError, type QueueJob } from "@kitsuden/kon-sdk";
 import type { KonContext, SealedSecret } from "@kitsuden/shared";
 import { and, eq, inArray, lt, or, isNull } from "drizzle-orm";
 

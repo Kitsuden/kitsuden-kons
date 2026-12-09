@@ -16,7 +16,7 @@
  * link previewer in the mail client and burns the single-use token.
  */
 
-import { button, heading, layout, mail, panel, paragraph, type Mailable } from "@kitsuden/engine";
+import { button, heading, layout, mail, panel, paragraph, type Mailable } from "@kitsuden/kon-sdk";
 
 export interface SigninData {
   to: string;

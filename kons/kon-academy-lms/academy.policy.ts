@@ -25,7 +25,7 @@
  *   · actAsUser — the "any account" routes (see my courses,
  *                   complete topics, answer quizzes…). See the action.
  */
-import { actsAsUserIn, agentCanInKon, type AuthzUser, definePolicy } from "@kitsuden/engine";
+import { actsAsUserIn, agentCanInKon, type AuthzUser, definePolicy } from "@kitsuden/kon-sdk";
 
 export type AcademyRole = "administrator" | "supervisor" | "student";
 

@@ -13,10 +13,10 @@
 
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 
-import { AppError, asSystem } from "@kitsuden/engine";
+import { AppError, asSystem } from "@kitsuden/kon-sdk";
 import { createId } from "@paralleldrive/cuid2";
 import { and, asc, desc, eq, gt, inArray, isNull, or } from "drizzle-orm";
-import { z } from "@kitsuden/engine/zod";
+import { z } from "@kitsuden/kon-sdk/zod";
 
 import { dbDe, userOf } from "./crm.context";
 import type { CrmDb } from "./crm.db";

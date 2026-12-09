@@ -25,7 +25,7 @@
 
 import { randomInt } from "node:crypto";
 
-import { z } from "@kitsuden/engine/zod";
+import { z } from "@kitsuden/kon-sdk/zod";
 
 import { INTENTS, Snowflake } from "./dc.contract";
 import { clip, customId, defineDcModule, hasPermissions, messageOf, permissionBits, registerDcModule, type DcEvent, type DcModule, type ModuleRuntime, type Reply } from "./dc.modules";

@@ -7,7 +7,7 @@
  * MIGRATED: Now uses Dependency Injection via KonContext
  */
 
-import { defineKonSdk } from "@kitsuden/engine";
+import { defineKonSdk } from "@kitsuden/kon-sdk";
 import type { KonContext, KonDefinition } from "@kitsuden/shared";
 import { Hono } from "hono";
 
