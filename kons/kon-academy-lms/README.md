@@ -93,8 +93,14 @@ spend ceiling apply.
 the question's author or the team marks the answer that solved it, and the team hides what should
 not be there. A ranking, OFF by default, lists only the learners who joined it, under the name
 they chose (100 points per course completed, 10 per quiz passed). The kon now records each
-module a learner completes (`module_progress`) and emits `academy-lms:module.completed` once, which
-kon-badges listens to.
+module a learner completes (`module_progress`) and emits `academy-lms:module.completed` once.
+
+**Also new in 1.4.0: badges.** An administrator keeps a catalog of badges; each one is earned by
+hand or by a rule on an academy event: `{ event, match, subject }`, for example one badge per
+module (`module.completed` with `subject: "moduleId"`) or for one course (`course.completed`
+with `match: { "courseId": "…" }`). Awards are made once per badge, person and subject, after the
+request that earned them committed, and emit `academy-lms:badge.awarded`. A learner reads their
+own; erasing a learner deletes theirs.
 
 **Also new in 1.4.0: a person's data.** A learner downloads every academy row of theirs
 (`GET /me/data-export`); an administrator downloads or erases anyone's. Erasure keeps certificates
@@ -289,6 +295,20 @@ when the model's answer is not usable (nothing written) and 422 when a core filt
 | `PUT /api/academy/ranking/me` | signed in | Join under `displayName`, or rename |
 | `DELETE /api/academy/ranking/me` | signed in | Leave the ranking |
 
+### Badges (since 1.4.0)
+
+| Route | Who | What it does |
+| --- | --- | --- |
+| `GET /api/academy/badges` | anyone | The active badges, without their rules |
+| `GET /api/academy/badges/all` | administrator | Every badge with its rule and how many earned it |
+| `POST /api/academy/badges` | administrator | Create a badge, with or without a rule; 409 if the key exists |
+| `PUT /api/academy/badges/:id` | administrator | Change it by key, or switch it off (`active: false`) |
+| `DELETE /api/academy/badges/:id` | administrator | Delete it and its awards |
+| `GET /api/academy/me/badges` | signed in | My badges, newest first |
+| `GET /api/academy/people/:id/badges` | administrator | A person's badges |
+| `POST /api/academy/badge-awards` | administrator | Award by hand, once per `subject`; 200 with `already: true` if it was |
+| `DELETE /api/academy/badge-awards/:id` | administrator | Revoke an award |
+
 ### A person's data (since 1.4.0)
 
 | Route | Who | What it does |
@@ -389,7 +409,7 @@ creates it.
 
 | Actor | What it may do |
 | --- | --- |
-| Anonymous | Verify a certificate code and read the credential issuer only (401 elsewhere) |
+| Anonymous | Verify a certificate code, read the credential issuer and the badge catalog only (401 elsewhere) |
 | Account without a profile, or `student` | Its assigned courses, progress, quizzes, surveys, certificates; groups it belongs to |
 | `supervisor` | Manager routes: assignments, reports, exports, profiles list; only the learners and groups it supervises |
 | `administrator`, or global `admin` account | Everything, including content, groups, profiles and deletes |
@@ -457,6 +477,7 @@ Details for agents: [AGENTS.md](AGENTS.md).
 | `tests/unit/kon-academy-lms-pagination.test.ts` | Pages of my courses, assignments and profiles (`limit`, `offset`, `hasMore`, `total`) |
 | `tests/unit/kon-academy-lms-ai.test.ts` | 1.4.0 AI with a double of the core's agent engine: settings, drafts and their origin, inactive in published courses, 502 on unusable answers, scene check, translation, grade proposals, consent, what reaches the model, quotas, row security of the new tables |
 | `tests/unit/kon-academy-lms-community.test.ts` | 1.4.0 questions per topic and moderation, module completion once, the opt-in ranking, row security of 0013, erasure in threads |
+| `tests/unit/kon-academy-lms-badges.test.ts` | 1.4.0 badge catalog, rules on academy events once per subject, awards by hand, owner-only reads, erasure |
 | `tests/unit/kon-academy-lms-privacy.test.ts` | 1.4.0 export of one's own data and anyone's by an administrator, erasure with anonymized certificates and surveys |
 | `tests/unit/kon-academy-lms-catalog.test.ts` | 1.4.0 open catalog, enrol and leave, scene topics without answers for learners, scene grading and completion, row security of `scene_results` |
 | `tests/unit/kon-academy-lms-learning.test.ts` | 1.3.0 end to end: quiz window and feedback, flashcards, drafts and versions, certificate states and signed credentials, tasks, grades and appeals, placement, reminders, row security of the new tables; SM-2 and credential services |

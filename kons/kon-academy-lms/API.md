@@ -51,6 +51,8 @@ is in [README.md](README.md#http-api).
 | `topic_posts` | Questions (`parent_id` null) and answers about a topic: `author_name` (copy), `by_team`, `status` (`visible`/`hidden`), `accepted` |
 | `academy_community_settings` | One row (`id = 'academy'`): `questions_enabled`, `ranking_enabled` |
 | `ranking_entries` | `user_id`, `display_name`: who joined the ranking |
+| `academy_badges` | The badge catalog: `key`, `name`, `description`, `image`, `color`, `rule` (`{ event, match, subject }`), `active` |
+| `academy_badge_awards` | Who earned what: `badge_id`, `user_id`, `subject`, `source` (`rule` or `manual`), `event`, `reason`, `awarded_by` |
 | `scene_results` | Replies to a scene topic's quiz: `score_percent`, `passed`, `answers` (indexes) |
 | `ai_consents` | A learner's consent: `granted`, `granted_at`, `withdrawn_at` |
 | `ai_usage` | Model calls per `day` and `subject` (a learner id, or `*academy*`) |

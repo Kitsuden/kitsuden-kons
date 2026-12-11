@@ -1353,14 +1353,13 @@
   "GET /api/academy/ranking": "user",
   "PUT /api/academy/ranking/me": "user",
   "DELETE /api/academy/ranking/me": "user",
-  "GET /api/badges/badges": "public",
-  "GET /api/badges/badges/:key": "public",
-  "POST /api/badges/badges": "admin",
-  "PATCH /api/badges/badges/:key": "admin",
-  "DELETE /api/badges/badges/:key": "admin",
-  "GET /api/badges/me/awards": "user",
-  "POST /api/badges/awards": "admin",
-  "DELETE /api/badges/awards/:id": "admin",
-  "GET /api/badges/users/:userId/awards": "admin",
-  "DELETE /api/badges/users/:userId/awards": "admin"
+  "GET /api/academy/badges": "public",
+  "GET /api/academy/badges/all": "admin",
+  "POST /api/academy/badges": "admin",
+  "PUT /api/academy/badges/:id": "admin",
+  "DELETE /api/academy/badges/:id": "admin",
+  "GET /api/academy/me/badges": "user",
+  "GET /api/academy/people/:id/badges": "admin",
+  "POST /api/academy/badge-awards": "admin",
+  "DELETE /api/academy/badge-awards/:id": "admin"
 }

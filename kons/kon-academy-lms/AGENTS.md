@@ -85,6 +85,7 @@ is decided by the academy role in `training_user_profiles`, not the site role. H
 | `routes/tasks.ts` | Open tasks, submissions, grading, appeals |
 | `routes/ai.ts` | Generate with AI: settings, consent, author drafts, cards and glossary, tutor, practice, explanations; `sceneProblem` |
 | `routes/community.ts` | Questions per topic, moderation, the opt-in ranking |
+| `routes/badges.ts`, `services/badges.ts` | The badge catalog and awards; rules on the academy's own events (`listenToBadgeEvents`, started in `onStartup`) |
 | `routes/privacy.ts` | A person's data: export (own and by an administrator) and erasure (`eraseLearner`); `OWNED` lists every per-person table; `listenToAccountDeletion` erases on the core's `auth:user.deleted` |
 | `routes/catalog.ts` | Open catalog, enrol and leave, scene answers |
 | `services/scene.ts` | `sceneProblem`, `sceneForLearner`, `gradeScene` |
@@ -100,7 +101,7 @@ is decided by the academy role in `training_user_profiles`, not the site role. H
 | `services/excel.service.ts` | `.xlsx` exports with `exceljs` |
 | `services/media.service.ts` | File validation, YouTube and video URL helpers, kon-media URLs |
 | `services/user-sync.service.ts` | External user validation, CSV parsing, role mapping, `syncUsers` (writes profiles through a `SyncStore`) |
-| `migrations/` | SQL 0000-0013 and `history.json` |
+| `migrations/` | SQL 0000-0014 and `history.json` |
 | `tests/academy-lms.test.ts` | Bun tests of the services |
 | `tests/run-tests.sh`, `tests/youtube-examples.md` | Manual smoke test and YouTube examples |
 | `README.md`, `SETUP.md`, `API.md` | Human docs |
@@ -175,6 +176,9 @@ is decided by the academy role in `training_user_profiles`, not the site role. H
   records it. Same guard.
 - **A new per-person table goes in `OWNED` of `routes/privacy.ts`**, or export and erasure miss
   it. Guard: `tests/unit/kon-academy-lms-privacy.test.ts`.
+- **Badges are awarded after the commit, once.** Rules run in `listenToBadgeEvents` on the
+  delivered event (never inside the request), and `academy_badge_awards` is unique per badge,
+  person and subject. A rule names only `BADGE_EVENTS`. Guard: `tests/unit/kon-academy-lms-badges.test.ts`.
 - **No `Promise.all` on the request transaction**; use `inSeries`.
 - **No relational `db.query.*` reads**: the host's Drizzle instance does not know this kon's
   relations. Guard: `tests/unit/academy-without-relational-api.test.ts`.
@@ -208,6 +212,7 @@ pnpm vitest run tests/unit/kon-academy-lms-pagination.test.ts      # pages of th
 pnpm vitest run tests/unit/kon-academy-lms-learning.test.ts        # 1.3.0 features and RLS of 0010
 pnpm vitest run tests/unit/kon-academy-lms-ai.test.ts              # 1.4.0 AI, consent, quotas and RLS of 0011
 pnpm vitest run tests/unit/kon-academy-lms-community.test.ts       # 1.4.0 questions, ranking, module completion, RLS of 0013
+pnpm vitest run tests/unit/kon-academy-lms-badges.test.ts          # 1.4.0 badges: catalog, rules, awards, RLS of 0014
 pnpm vitest run tests/unit/kon-academy-lms-privacy.test.ts         # 1.4.0 export and erasure of a person's data
 pnpm vitest run tests/unit/kon-academy-lms-catalog.test.ts         # 1.4.0 catalog, enrolment, scene topics, RLS of 0012
 pnpm test:bun                                                      # after touching services/

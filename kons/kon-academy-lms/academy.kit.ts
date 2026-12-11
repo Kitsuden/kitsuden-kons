@@ -49,6 +49,8 @@ import { canonicalJson, certificateHash } from "./services/credential";
 export const ACADEMY_EVENTS = {
   assignmentCreated: "academy-lms:assignment.created",
   learnerErased: "academy-lms:learner.erased",
+  badgeAwarded: "academy-lms:badge.awarded",
+  badgeRevoked: "academy-lms:badge.revoked",
   quizPassed: "academy-lms:quiz.passed",
   moduleCompleted: "academy-lms:module.completed",
   courseCompleted: "academy-lms:course.completed",

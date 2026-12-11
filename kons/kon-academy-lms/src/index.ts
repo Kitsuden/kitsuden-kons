@@ -12,6 +12,7 @@ import { academyOperations } from "../academy-lms.routes";
 import { KON_ID } from "../operations";
 import { academySchedules } from "../academy.schedules";
 import { listenToAccountDeletion } from "../routes/privacy";
+import { listenToBadgeEvents } from "../services/badges";
 // The schema is re-exported below so that whoever imports the kon gets the
 // tables without knowing the internal path.
 import {
@@ -56,6 +57,8 @@ import {
   topicPostTable,
   communitySettingsTable,
   rankingEntryTable,
+  badgeTable,
+  badgeAwardTable,
   trainingRoleEnum,
   courseTypeEnum,
   assignmentMethodEnum,
@@ -103,6 +106,8 @@ const definition = defineKonSdk({
     onStartup: async (ctx) => {
       // An account the core deletes takes its academy data with it (routes/privacy.ts).
       listenToAccountDeletion(ctx);
+      // Badges earned by rules on the academy's own events (services/badges.ts).
+      listenToBadgeEvents(ctx);
 
       /**
        * Tables are NOT created here. They are created by the kon's migrations.
@@ -216,6 +221,8 @@ export {
   topicPostTable,
   communitySettingsTable,
   rankingEntryTable,
+  badgeTable,
+  badgeAwardTable,
   trainingRoleEnum,
   courseTypeEnum,
   assignmentMethodEnum,

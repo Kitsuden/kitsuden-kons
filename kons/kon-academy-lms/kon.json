@@ -133,20 +133,29 @@
         }
       },
       "academy-lms:learner.erased": {
-        "description": "An academy administrator erased a person's academy data (certificates and surveys stay, anonymized). Other kons may erase theirs.",
+        "description": "A person's academy data was erased, by an academy administrator or because the core deleted the account (certificates and surveys stay, anonymized). Other kons may erase theirs.",
         "payload": {
           "userId": "the erased account id"
         }
+      },
+      "academy-lms:badge.awarded": {
+        "description": "A learner earned a badge, by a rule on an academy event or by hand.",
+        "payload": {
+          "badgeId": "badge id",
+          "key": "badge key",
+          "userId": "learner id",
+          "subject": "what tells awards of one badge apart ('' when earned once)",
+          "source": "rule or manual"
+        }
+      },
+      "academy-lms:badge.revoked": {
+        "description": "An academy administrator took a badge award back.",
+        "payload": {
+          "badgeId": "badge id",
+          "userId": "learner id",
+          "subject": "the award's subject"
+        }
       }
-    },
-    "subscribers": {
-      "kon-badges": [
-        "academy-lms:module.completed",
-        "academy-lms:course.completed",
-        "academy-lms:quiz.passed",
-        "academy-lms:certificate.issued",
-        "academy-lms:learner.erased"
-      ]
     }
   },
   "exports": {
@@ -381,6 +390,8 @@
     "scene_results",
     "topic_posts",
     "academy_community_settings",
-    "ranking_entries"
+    "ranking_entries",
+    "academy_badges",
+    "academy_badge_awards"
   ]
 }

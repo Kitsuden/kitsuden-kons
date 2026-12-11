@@ -874,3 +874,38 @@ export const rankingEntryTable = pgTable("ranking_entries", {
 });
 
 export type TopicPost = typeof topicPostTable.$inferSelect;
+
+/**
+ * Badges (1.4.0, migration 0014). The catalog is public; a badge's `rule` names an academy event
+ * that earns it (`services/badges.ts`). Awards are personal: the owner reads their own.
+ */
+export const badgeTable = pgTable("academy_badges", {
+  id: text("id").primaryKey().$defaultFn(createId),
+  key: text("key").notNull(),
+  name: text("name").notNull(),
+  description: text("description").notNull().default(""),
+  image: text("image"),
+  color: text("color"),
+  rule: jsonb("rule").$type<{ event: string; match?: Record<string, string>; subject?: string } | null>(),
+  active: boolean("active").notNull().default(true),
+  createdBy: text("created_by"),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+export const badgeAwardTable = pgTable("academy_badge_awards", {
+  id: text("id").primaryKey().$defaultFn(createId),
+  badgeId: text("badge_id")
+    .notNull()
+    .references(() => badgeTable.id, { onDelete: "cascade" }),
+  userId: text("user_id").notNull(),
+  subject: text("subject").notNull().default(""),
+  source: text("source").notNull(),
+  event: text("event"),
+  reason: text("reason"),
+  awardedBy: text("awarded_by"),
+  awardedAt: timestamp("awarded_at").defaultNow(),
+});
+
+export type Badge = typeof badgeTable.$inferSelect;
+export type BadgeAward = typeof badgeAwardTable.$inferSelect;

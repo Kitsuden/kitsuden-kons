@@ -93,6 +93,7 @@ import { registerCertificateStateRoutes } from "./routes/certificate-state";
 import { registerFlashcardRoutes } from "./routes/flashcards";
 import { registerAiRoutes } from "./routes/ai";
 import { registerCatalogRoutes } from "./routes/catalog";
+import { registerBadgeRoutes } from "./routes/badges";
 import { registerCommunityRoutes } from "./routes/community";
 import { registerPrivacyRoutes } from "./routes/privacy";
 import { sceneForLearner, sceneProblem, sceneQuizOf } from "./services/scene";
@@ -5523,6 +5524,7 @@ export function academyOperations(ctx: KonContext): AnyOperation[] {
   registerCatalogRoutes(app, kit);
   registerPrivacyRoutes(app, kit);
   registerCommunityRoutes(app, kit);
+  registerBadgeRoutes(app, kit);
 
   return app.ops;
 }

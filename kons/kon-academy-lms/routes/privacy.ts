@@ -29,6 +29,7 @@ import {
   aiLearnerItemTable,
   aiUsageTable,
   assignmentTable,
+  badgeAwardTable,
   certificateTable,
   courseProgressTable,
   feedbackTable,
@@ -172,6 +173,7 @@ const OWNED: Array<{ name: string; table: any; column: any }> = [
   { name: "ai_learner_items", table: aiLearnerItemTable, column: aiLearnerItemTable.userId },
   { name: "ai_usage", table: aiUsageTable, column: aiUsageTable.subject },
   { name: "ranking_entries", table: rankingEntryTable, column: rankingEntryTable.userId },
+  { name: "academy_badge_awards", table: badgeAwardTable, column: badgeAwardTable.userId },
   // Last: a question of theirs that others answered was anonymized first and is no longer theirs.
   { name: "topic_posts", table: topicPostTable, column: topicPostTable.userId },
 ];

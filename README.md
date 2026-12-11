@@ -107,7 +107,6 @@ use a kon has had, not how many features it has:
 | `kon-newsletter` | beta | 1.2.2 | 1 | `/api/newsletter` | Members, double opt-in, segments and campaigns. Delivery delegated to Resend, Mailgun, Postal or any SMTP |
 | `kon-wiki` | beta | 1.4.0 | 1 | `/api/wiki` | Wikis with history, one per game (/<game>/wiki/): immutable revisions, diff, revert, [[wiki]] links with… |
 | `kon-assistant` | experimental | 2.0.0 | 1 | `/api/assistant` | The conversational face of the core's agents: team assistants with tool groups, public website bots with an… |
-| `kon-badges` | experimental | 0.1.0 | 1 | `/api/badges` | Badges any kon can award: a catalog, awards by hand or by rules on other kons' events (an academy module… |
 | `kon-dc` | experimental | 0.6.0 | 1 | `/api/dc` | Discord bots built from declarative blueprints: modules you switch on per server, slash commands over HTTP… |
 | `kon-lore` | experimental | 0.1.0 | 1 | `/api/lore` | Worldbuilding data: typed entities (characters, places, factions, items, events) linked to kon-wiki pages and… |
 
