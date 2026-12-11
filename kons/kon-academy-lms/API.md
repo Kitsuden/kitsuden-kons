@@ -39,6 +39,32 @@ is in [README.md](README.md#http-api).
 | `satisfaction_surveys` | Course surveys (`presenter` rating 1-5, `recommendation` text) |
 | `certificates` | Issued certificates |
 | `academy_activity_log` | Activity log |
+| `course_versions` | Published versions of a course (`snapshot` jsonb, `content_hash`) |
+| `academy_issuer_keys` | Credential signing key (public Multikey, sealed private key) |
+| `flashcard_reviews` | SM-2 state per learner and question (`ease_factor`, `interval_days`, `repetitions`, `due_at`) |
+| `review_days` | Days (UTC) a learner reviewed flashcards |
+| `open_tasks` | Open-answer tasks of a module (`prompt`, `rubric`, `min_passing_score`) |
+| `task_submissions` | Answers to a task, their grade and any agent proposal |
+| `grade_appeals` | Appeals of a submission or a quiz result |
+| `course_cards` | Cards (`kind: card`) and glossary terms (`term`) of a course: `front`, `back`, `status` (`draft`, `published`), `origin` |
+| `academy_ai_settings` | One row (`id = 'academy'`): `author_agent_id`, `tutor_agent_id`, `learner_features`, `learner_daily_limit` (20), `academy_daily_limit` (500) |
+| `topic_posts` | Questions (`parent_id` null) and answers about a topic: `author_name` (copy), `by_team`, `status` (`visible`/`hidden`), `accepted` |
+| `academy_community_settings` | One row (`id = 'academy'`): `questions_enabled`, `ranking_enabled` |
+| `ranking_entries` | `user_id`, `display_name`: who joined the ranking |
+| `scene_results` | Replies to a scene topic's quiz: `score_percent`, `passed`, `answers` (indexes) |
+| `ai_consents` | A learner's consent: `granted`, `granted_at`, `withdrawn_at` |
+| `ai_usage` | Model calls per `day` and `subject` (a learner id, or `*academy*`) |
+| `ai_learner_items` | What the AI made for a learner: `kind` (`tutor`, `practice`, `explanation`), `content` jsonb |
+
+**Origin (since 1.4.0).** `courses`, `course_modules`, `topics`, `quizzes`, `questions` and
+`course_cards` carry `origin` (`person`, `ai`) and `generated` (`agentId`, `provider`, `model`,
+`traceId`, `at`) for AI rows. `courses` adds `language` (BCP 47) and `translated_from`; `topics` adds
+`kind` (`text`, `scene`) and `scene` (a tallao-stage scene, format v1); `task_submissions` adds
+`proposed_origin` and `proposed_generated`.
+
+**Catalog (since 1.4.0).** `courses.enrollment` is `assigned` (default) or `open`; `assignments.self_enrolled`
+marks an enrolment the learner made. A scene's `quiz` is a list of `{question, options[], answer, explain?}`
+(`answer` is the index of the right option); learners receive it without `answer` and `explain`.
 
 ## Topic body
 
@@ -46,17 +72,60 @@ is in [README.md](README.md#http-api).
 optionally `videoLocal`, `imageId`, `documentId` (kon-media references), `videoYoutube` and
 `externalVideo`. Examples with YouTube: [tests/youtube-examples.md](tests/youtube-examples.md).
 
+## Courses
+
+`status` is `draft` or `published`. `POST /courses` creates a draft; it also takes
+`certificateValidityDays` (1-36500, or null: never expires) and `allowPlacement`.
+`POST /courses/:id/publish` answers 422 with `{ checklist: { ready, blockers, warnings } }` when
+something blocks, else `{ version, newVersion, contentHash, checklist }`. Blockers: no title or
+description, the course deactivated, no active module, an empty module, a topic with no content, a
+quiz with no question, a question without two options or without exactly one correct option, a
+task whose rubric has no points.
+
 ## Quizzes
 
+Quiz fields: `attemptsPerWindow` (1-20, default 3), `attemptWindowMinutes` (1-10080, default 60),
+`feedbackMode` (`questions`, default, or `score`), `shuffleOptions` (default true). Question
+field: `explanation` (up to 5000 characters).
+
 `POST /api/academy/quizzes/:id/answer` takes `{ "answers": { "<questionId>": "<optionId>" } }` and
-returns the score, whether it passed and the attempts left. At most 5 attempts (429 after); a
-passed quiz cannot be retaken (409). An option of another question does not score.
+returns `result`: `id`, `score`, `maxScore`, `percent`, `passed`, `minScore`, `attemptsLeft` in
+the current window, `attemptWindowMinutes`, `questions` (per question `questionId`, `correct` and
+`explanation`, never which option is right; absent with `feedbackMode: "score"`) and, when
+placement completed topics, `placedTopics`. When the window is spent: 429 with `Retry-After` and `retryAfterSeconds`. A passed quiz
+cannot be retaken (409). An option of another question does not score.
+
+## Flashcards
+
+A card is a question of a quiz you passed: `{ questionId, quizId, courseId, front, back: { answer,
+explanation }, state }`. `POST /flashcards/:id/review` takes `{ "quality": 0-5 }`: below 3 the
+card starts again tomorrow; otherwise the interval grows (1 day, 6 days, then times the ease
+factor, at most 3650 days). The streak counts consecutive UTC days with a review.
+
+## Open tasks and appeals
+
+A rubric is a list of 1-20 criteria `{ id, title, description?, maxPoints }`. A grade gives points
+for every criterion: `{ "scores": { "<criterion id>": points }, "feedback"? }`; the score is the
+percentage of the total, and the submission passes at the task's `minPassingScore`. An appeal takes
+either `submissionId` or `quizResultId`, and a `reason`. Resolving takes `decision` (`accepted` or
+`rejected`), `resolution`, and for an accepted task appeal the new `scores`; an accepted quiz
+appeal passes the result.
 
 ## Certificates
 
 Codes have the form `CERT-XXXXXXXX-XXXXXXXX-XXXXXXXXXXXX` and are not predictable.
 `GET /api/academy/certificates/verify/:code` needs no session: 400 for a malformed code, 404 for
-an unknown one. The PDF is generated with `pdfkit`, colored with the course's `coverColor`.
+an unknown one, else `{ valid, status, certificate }` with `status` `valid`, `revoked`, `expired`
+or `replaced` (an old code of a certificate issued anew). The PDF is generated with `pdfkit`,
+colored with the course's `coverColor`, and its response carries `X-Certificate-SHA256`.
+
+`contentHash` is the SHA-256 of the canonical JSON (RFC 8785) of
+`{ code, userId, userName, courseId, courseName, courseVersion, completedAt, issuedAt, expiresAt }`.
+
+`GET /api/academy/credentials/:code` returns an Open Badges 3.0 `OpenBadgeCredential` with a
+`DataIntegrityProof` (`cryptosuite: "eddsa-jcs-2022"`). The issuer id is a `did:key` of the
+academy's Ed25519 key; the proof's `verificationMethod` is that DID with its fragment. The
+credential's `evidence` carries the `contentHash`.
 
 ## Excel exports
 
@@ -83,6 +152,9 @@ is the row's `role` when it is an academy role (`administrator`, `supervisor`, `
 `config.roleMapping` maps it, else `student`. `config.createNewUsers: false` skips accounts
 without a profile and `config.updateExisting: false` skips those with one. The JSON route answers
 400 and writes nothing if any row is invalid; the CSV route skips invalid rows and reports them.
+The CSV follows RFC 4180: a field in double quotes may hold commas, line breaks and doubled
+quotes. A row with more fields than the header, or an unclosed quote, rejects the whole file
+(400), so a value never lands in another column.
 The response carries `result: { successful, failed, created, updated, errors }`.
 `GET /api/academy/sync/role-mapping` returns the example mapping (`exampleRoleMapping` in
 `services/user-sync.service.ts`) and the academy roles.

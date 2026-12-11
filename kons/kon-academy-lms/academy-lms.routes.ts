@@ -28,7 +28,7 @@ import {
   type AnyOperation,
 } from "@kitsuden/engine";
 import type { KonContext } from "@kitsuden/shared";
-import { eq, and, desc, asc, inArray, sql, count, avg, sum, gt } from "drizzle-orm";
+import { eq, and, desc, asc, inArray, isNull, sql, count, avg, sum, gt } from "drizzle-orm";
 import type { Hono, MiddlewareHandler } from "hono";
 import { z } from "@kitsuden/engine/zod";
 
@@ -56,6 +56,7 @@ import {
   optionTable,
   courseProgressTable,
   topicProgressTable,
+  sceneResultTable,
   quizResultTable,
   userAnswerTable,
   assignmentTable,
@@ -87,6 +88,16 @@ import type {
   Topic,
 } from "./academy-lms.schema";
 import { withRelation, first, all } from "./academy.queries";
+import { academyKit, ACADEMY_EVENTS, isPublished } from "./academy.kit";
+import { registerCertificateStateRoutes } from "./routes/certificate-state";
+import { registerFlashcardRoutes } from "./routes/flashcards";
+import { registerAiRoutes } from "./routes/ai";
+import { registerCatalogRoutes } from "./routes/catalog";
+import { registerCommunityRoutes } from "./routes/community";
+import { registerPrivacyRoutes } from "./routes/privacy";
+import { sceneForLearner, sceneProblem, sceneQuizOf } from "./services/scene";
+import { registerTaskRoutes } from "./routes/tasks";
+import { registerVersionRoutes } from "./routes/versions";
 import type { AcademyDb } from "./academy.db";
 import {
   Row,
@@ -156,6 +167,12 @@ function moduleOfTopic(topic: { module: unknown }): { id: string; course: { id: 
 }
 
 /** What `POST /sync/users` receives. The shape of each user is given by its 400. */
+/** Bulk assignment caps: each id costs a query inside one transaction. */
+const MAX_BULK_COURSES = 100;
+const MAX_BULK_TARGETS = 1000;
+const MAX_BULK_GROUPS = 100;
+const unique = (ids: string[]) => Array.from(new Set(ids));
+
 const SyncUsers = z
   .object({
     users: z
@@ -201,331 +218,22 @@ export function academyOperations(ctx: KonContext): AnyOperation[] {
   const app = registry();
   const { db } = ctx;
 
-  // Helper to get db instance
-  const dbInstance = db.instance as AcademyDb;
-  /** As the system, inside the request's RLS transaction (see KonDatabase). */
-  const asSystem = db.asSystem ?? (<T>(fn: () => Promise<T>) => fn());
-
-  // ============================================
-  // AUTHORIZATION (academy.policy.ts)
-  // ============================================
-
-  /** Role in the academy, only if the profile exists and is active. */
-  async function academyRoleOf(userId: string): Promise<AcademyRole | null> {
-    const [profile] = await dbInstance
-      .select({
-        role: userProfileTable.trainingRole,
-        active: userProfileTable.active,
-      })
-      .from(userProfileTable)
-      .where(eq(userProfileTable.userId, userId))
-      .limit(1);
-    return profile?.active ? profile.role : null;
-  }
-
-  /** The session user with their academy role. 401 if there is no session. */
-  async function actorOf(c: KonRouteContext): Promise<AcademyActor> {
-    const user = requireUser(c);
-    return { ...user, academyRole: await academyRoleOf(user.id) } as AcademyActor;
-  }
-
-  /**
-   * Since 2026-10-25 (audit) course content and group members are
-   * admin-only: they are global and the supervisor was changing them for
-   * everyone. The supervisor manages THEIR groups (assignments and the data
-   * of their students, see `outsideTheirGroups` and migration 0004).
-   *
-   * This used to be a custom `requireRole(roles)` (the host's looked at the
-   * GLOBAL role: nobody is a "supervisor" there, so everything returned 403,
-   * even for the admin). Now it is each operation's `permission` —`MANAGE`
-   * where the list included "supervisor", `ADMINISTER` where it did not— and
-   * the SDK checks it before reading the body, as before.
-   *
-   * What the policy needs is the role IN THE ACADEMY, which is not in the
-   * session: this middleware (the operation's `before`, which runs after
-   * authentication and before the permission) adds it to the request's user.
-   */
-  const withAcademyRole: MiddlewareHandler = async (c, next) => {
-    const user = (c.get as (k: string) => unknown)("user") as { id?: string } | undefined;
-    if (user?.id) {
-      (c.set as (k: string, v: unknown) => void)("user", {
-        ...user,
-        academyRole: await academyRoleOf(user.id),
-      });
-    }
-    await next();
-  };
-
-  /**
-   * Can this actor assign these students and groups? The admin, anyone; the
-   * supervisor, only the students and groups they supervise (audit
-   * 2026-10-25: they used to assign anyone). The rule lives in Postgres
-   * (`academy_supervises_*`, migration 0004) so the application and RLS say
-   * the same thing. Returns the rejection reason, or `null`.
-   */
-  async function outsideTheirGroups(
-    actor: AcademyActor,
-    target: { userIds?: (string | null | undefined)[]; groupIds?: (string | null | undefined)[] }
-  ): Promise<string | null> {
-    // A managing agent has no groups: its scope covers every learner (academy.policy.ts).
-    if (administersAcademy(actor) || agentManagesAcademy(actor)) return null;
-    for (const groupId of target.groupIds ?? []) {
-      if (!groupId) continue;
-      const r = (await dbInstance.execute(
-        sql`SELECT academy_supervises_group(${groupId}) AS ok`
-      )) as unknown as {
-        rows: { ok: boolean }[];
-      };
-      if (!r.rows[0]?.ok) return "You can only assign to groups you supervise";
-    }
-    for (const userId of target.userIds ?? []) {
-      if (!userId) continue;
-      const r = (await dbInstance.execute(
-        sql`SELECT academy_supervises_user(${userId}) AS ok`
-      )) as unknown as {
-        rows: { ok: boolean }[];
-      };
-      if (!r.rows[0]?.ok) return "You can only assign to students of the groups you supervise";
-    }
-    return null;
-  }
-
-  /** Courses assigned to the user: directly or through their groups. */
-  async function assignedCourses(userId: string): Promise<string[]> {
-    const direct = await dbInstance
-      .select({ courseId: assignmentTable.courseId })
-      .from(assignmentTable)
-      .where(eq(assignmentTable.userId, userId));
-    const byGroup = await dbInstance
-      .select({ courseId: assignmentTable.courseId })
-      .from(assignmentTable)
-      .innerJoin(groupUserTable, eq(groupUserTable.groupId, assignmentTable.groupId))
-      .where(eq(groupUserTable.userId, userId));
-    return [...new Set([...direct, ...byGroup].map((a) => a.courseId))];
-  }
-
-  async function assignedToCourse(userId: string, courseId: string): Promise<boolean> {
-    return (await assignedCourses(userId)).includes(courseId);
-  }
-
-  /**
-   * Can this actor see the course content? Whoever manages it, yes; a
-   * student, only if assigned and the course is active. The routes answer 404
-   * rather than 403: whether a course exists is none of the business of whoever does not have it.
-   */
-  async function canViewCourse(
-    actor: AcademyActor,
-    course: { id: string; active?: boolean | null }
-  ): Promise<boolean> {
-    const assigned = managesAcademy(actor) || (await assignedToCourse(actor.id!, course.id));
-    return can(
-      actor,
-      "view",
-      { id: course.id, assigned, active: course.active ?? true },
-      "academy-course"
-    );
-  }
-
-  /**
-   * A student's progress in a course: completed active topics + passed active
-   * quizzes over the total. Complete when nothing is missing.
-   *
-   * Nobody used to compute it (phase D, 2026-10-25): completing a topic left
-   * the row with `progressPercent: 0` and `completed` never became
-   * `true`, so the survey ("You must complete the course") and the certificate
-   * were unreachable for any student.
-   */
-  async function recalculateCourseProgress(userId: string, courseId: string): Promise<void> {
-    const modules = (await all(dbInstance, moduleTable, eq(moduleTable.courseId, courseId))).filter(
-      (m) => m.active
-    );
-    const moduleIds = modules.map((m) => m.id);
-    const topicIds = moduleIds.length
-      ? (await all(dbInstance, topicTable, inArray(topicTable.moduleId, moduleIds)))
-          .filter((t) => t.active)
-          .map((t) => t.id)
-      : [];
-    const quizIds = moduleIds.length
-      ? (await all(dbInstance, quizTable, inArray(quizTable.moduleId, moduleIds)))
-          .filter((q) => q.active)
-          .map((q) => q.id)
-      : [];
-    const doneTopics = topicIds.length
-      ? (
-          await all(
-            dbInstance,
-            topicProgressTable,
-            and(
-              eq(topicProgressTable.userId, userId),
-              inArray(topicProgressTable.topicId, topicIds),
-              eq(topicProgressTable.completed, true)
-            )
-          )
-        ).length
-      : 0;
-    const passedQuizzes = quizIds.length
-      ? new Set(
-          (
-            await all(
-              dbInstance,
-              quizResultTable,
-              and(
-                eq(quizResultTable.userId, userId),
-                inArray(quizResultTable.quizId, quizIds),
-                eq(quizResultTable.passed, true)
-              )
-            )
-          ).map((r) => r.quizId)
-        ).size
-      : 0;
-    const total = topicIds.length + quizIds.length;
-    const facts = doneTopics + passedQuizzes;
-    const progressPercentage = total > 0 ? Math.round((facts / total) * 100) : 0;
-    const completed = total > 0 && facts >= total;
-    const now = new Date();
-    await dbInstance
-      .insert(courseProgressTable)
-      .values({
-        userId,
-        courseId,
-        progressPercent: progressPercentage,
-        completed,
-        completedAt: completed ? now : null,
-      })
-      .onConflictDoUpdate({
-        target: [courseProgressTable.userId, courseProgressTable.courseId],
-        set: {
-          progressPercent: progressPercentage,
-          completed,
-          // The first time it is completed; not overwritten on recalculation.
-          completedAt: completed
-            ? sql`coalesce(${courseProgressTable.completedAt}, now())`
-            : null,
-          updatedAt: now,
-        },
-      });
-  }
-
-  /** Course of a module / topic / quiz, with a single query. */
-  async function courseOfModule(moduleId: string) {
-    const [row] = await dbInstance
-      .select({ id: courseTable.id, active: courseTable.active, moduleActive: moduleTable.active })
-      .from(moduleTable)
-      .innerJoin(courseTable, eq(courseTable.id, moduleTable.courseId))
-      .where(eq(moduleTable.id, moduleId))
-      .limit(1);
-    return row ?? null;
-  }
-
-  /** An option as a student sees it: WITHOUT `isCorrect`. */
-  const withoutSolution = (o: typeof optionTable.$inferSelect) => ({
-    id: o.id,
-    questionId: o.questionId,
-    text: o.text,
-    position: o.position,
-  });
-
-  /**
-   * Modules → topics (+files) → quiz → questions → options of a course, with
-   * flat queries (the schema does not declare `relations()`, so the `with`
-   * of `db.query` does not work).
-   *
-   * `forTeam = false` is the STUDENT view: no drafts (`active`
-   * false) and no `isCorrect` in the options — a quiz's answers
-   * do not leave the server before it is answered.
-   */
-  async function courseTree(courseId: string, forTeam: boolean, moduleOnly?: string) {
-    const modules = (
-      await dbInstance
-        .select()
-        .from(moduleTable)
-        .where(
-          moduleOnly
-            ? and(eq(moduleTable.courseId, courseId), eq(moduleTable.id, moduleOnly))
-            : eq(moduleTable.courseId, courseId)
-        )
-        .orderBy(asc(moduleTable.position))
-    ).filter((m: Module) => forTeam || m.active);
-    const moduleIds = modules.map((m: Module) => m.id);
-
-    const topics = moduleIds.length
-      ? (
-          await dbInstance
-            .select()
-            .from(topicTable)
-            .where(inArray(topicTable.moduleId, moduleIds))
-            .orderBy(asc(topicTable.position))
-        ).filter((t: Topic) => forTeam || t.active)
-      : [];
-    const topicIds = topics.map((t: Topic) => t.id);
-    const files = topicIds.length
-      ? await dbInstance
-          .select()
-          .from(additionalFileTable)
-          .where(inArray(additionalFileTable.topicId, topicIds))
-          .orderBy(asc(additionalFileTable.position))
-      : [];
-
-    const quizzes = moduleIds.length
-      ? (
-          await dbInstance.select().from(quizTable).where(inArray(quizTable.moduleId, moduleIds))
-        ).filter((q: Quiz) => forTeam || q.active)
-      : [];
-    const quizIds = quizzes.map((q: Quiz) => q.id);
-    const questions = quizIds.length
-      ? (
-          await dbInstance
-            .select()
-            .from(questionTable)
-            .where(inArray(questionTable.quizId, quizIds))
-            .orderBy(asc(questionTable.position))
-        ).filter((p: typeof questionTable.$inferSelect) => forTeam || p.active)
-      : [];
-    const questionIds = questions.map((p: typeof questionTable.$inferSelect) => p.id);
-    const options = questionIds.length
-      ? await dbInstance
-          .select()
-          .from(optionTable)
-          .where(inArray(optionTable.questionId, questionIds))
-          .orderBy(asc(optionTable.position))
-      : [];
-
-    return modules.map((m: Module) => {
-      const quiz = quizzes.find((q: Quiz) => q.moduleId === m.id);
-      return {
-        ...m,
-        topics: topics
-          .filter((t: Topic) => t.moduleId === m.id)
-          .map((t: Topic) => ({
-            ...t,
-            files: files.filter(
-              (a: typeof additionalFileTable.$inferSelect) => a.topicId === t.id
-            ),
-          })),
-        quiz: quiz
-          ? {
-              ...quiz,
-              questions: questions
-                .filter((p: typeof questionTable.$inferSelect) => p.quizId === quiz.id)
-                .map((p: typeof questionTable.$inferSelect) => ({
-                  ...p,
-                  options: options
-                    .filter((o: typeof optionTable.$inferSelect) => o.questionId === p.id)
-                    .map((o: typeof optionTable.$inferSelect) => (forTeam ? o : withoutSolution(o))),
-                })),
-            }
-          : null,
-      };
-    });
-  }
-
-  /** Unpredictable certificate code (before: id prefixes + clock). */
-  const certificateCode = () => {
-    const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-    const chunk = (n: number) =>
-      Array.from(randomBytes(n), (b) => alphabet[b % alphabet.length]).join("");
-    return `CERT-${chunk(8)}-${chunk(8)}-${chunk(12)}`;
-  };
+  const kit = academyKit(ctx);
+  const {
+    dbInstance,
+    asSystem,
+    emit,
+    actorOf,
+    withAcademyRole,
+    outsideTheirGroups,
+    assignedCourses,
+    canViewCourse,
+    courseOfModule,
+    courseTree,
+    recalculateCourseProgress,
+    certificateCode,
+    issueCertificate,
+  } = kit;
 
   // ============================================
   // ACCESS
@@ -576,7 +284,14 @@ export function academyOperations(ctx: KonContext): AnyOperation[] {
       const assigned = await dbInstance
         .select()
         .from(courseTable)
-        .where(and(inArray(courseTable.id, coursesIds), eq(courseTable.active, true)))
+        .where(
+          and(
+            inArray(courseTable.id, coursesIds),
+            eq(courseTable.active, true),
+            // A draft is the authors' only.
+            eq(courseTable.status, "published")
+          )
+        )
         .orderBy(asc(courseTable.createdAt), asc(courseTable.id));
       // The status is known only after computing each course's progress, so a
       // page is cut afterwards; without a status filter, before (the costly part).
@@ -733,6 +448,22 @@ export function academyOperations(ctx: KonContext): AnyOperation[] {
     durationHours: z.number().positive().optional(),
     coverColor: z.string().default("#009c3c"),
     courseType: z.enum(courseTypeEnum.enumValues).optional(),
+    certificateValidityDays: z
+      .number()
+      .int()
+      .min(1)
+      .max(36500)
+      .nullable()
+      .optional()
+      .describe("Days a certificate stays valid; null or absent: it does not expire"),
+    allowPlacement: z
+      .boolean()
+      .optional()
+      .describe("Passing a module's quiz first completes the module's topics"),
+    enrollment: z
+      .enum(["assigned", "open"])
+      .optional()
+      .describe("assigned (default): only who it is assigned to; open: in the catalog, anyone signed in may enrol"),
   });
 
   app.post(
@@ -741,7 +472,7 @@ export function academyOperations(ctx: KonContext): AnyOperation[] {
       id: "create-course",
       summary: "Create a course",
       description:
-        "Creates a course (title, description, dates, hours, cover colour, type). Returns the new row. Academy administrators (or a global admin) only.",
+        "Creates a course (title, description, dates, hours, cover colour, type, certificate validity, placement) as a DRAFT: no learner sees it until it is published (POST /courses/:id/publish). Returns the new row. Academy administrators (or a global admin) only.",
       access: "session",
       permission: ADMINISTER,
       before: [withAcademyRole],
@@ -842,7 +573,11 @@ export function academyOperations(ctx: KonContext): AnyOperation[] {
       }));
 
       return c.json({
-        topic: { ...topic, files },
+        topic: {
+          ...topic,
+          scene: managesAcademy(actor) ? topic.scene : sceneForLearner(topic.scene),
+          files,
+        },
         completed: progress?.completed || false,
         feedbacks,
       });
@@ -886,6 +621,21 @@ export function academyOperations(ctx: KonContext): AnyOperation[] {
       // created progress) of courses it was not assigned to.
       if (!row || !courseOfTopic || !row.active || !(await canViewCourse(actor, courseOfTopic))) {
         return c.json({ error: "Topic not found" }, 404);
+      }
+      // A scene with questions is completed by passing them (POST /topics/:id/scene-answers).
+      if (row.kind === "scene" && sceneQuizOf(row.scene).length > 0) {
+        const passed = await first(
+          dbInstance,
+          sceneResultTable,
+          and(
+            eq(sceneResultTable.userId, user.id),
+            eq(sceneResultTable.topicId, topicId),
+            eq(sceneResultTable.passed, true)
+          )
+        );
+        if (!passed) {
+          return c.json({ error: "Pass the scene's questions first: POST /topics/:id/scene-answers" }, 409);
+        }
       }
       const topic = { ...row, module: { id: row.moduleId, course: { id: courseOfTopic.id } } };
 
@@ -958,10 +708,12 @@ export function academyOperations(ctx: KonContext): AnyOperation[] {
     .strict();
 
   /**
-   * Attempts per quiz and student. Without a cap, each attempt returns the score and
-   * answering one at a time lets the correct answers be deduced.
+   * Attempts: `attemptsPerWindow` in every `attemptWindowMinutes` of the quiz (3 an hour by
+   * default). A cap is still needed: each attempt returns the score, and answering one question
+   * at a time would deduce the right options. The old cap was 5 for life, with no way back for a
+   * learner who used them up; a window keeps the guessing slow and lets them come back.
    */
-  const MAX_QUIZ_ATTEMPTS = 5;
+  const MINUTE_MS = 60_000;
 
   app.post(
     "/quizzes/:id/answer",
@@ -969,7 +721,7 @@ export function academyOperations(ctx: KonContext): AnyOperation[] {
       id: "answer-quiz",
       summary: "Answer a quiz",
       description:
-        "Submits your answers ({ questionId: optionId }) and returns your score, whether you passed and attempts left. Never returns the correct options. Max 5 attempts (429), a passed quiz cannot be retaken (409). Any signed-in account (an agent needs user:act or an academy-lms scope).",
+        "Submits your answers ({ questionId: optionId }) and returns your score, whether you passed, your attempts left in this window and, when the quiz's feedbackMode is `questions`, whether each question was right with its explanation. Never returns which option is correct. Attempts are limited per window (429 with Retry-After), a passed quiz cannot be retaken (409). In a course that allows placement, passing a module's quiz completes the module's topics. Any signed-in account (an agent needs user:act or an academy-lms scope).",
       access: "session",
       permission: ANY_ACCOUNT,
       input: { params: ParamId("Quiz id"), body: answerQuizSchema, validatesHandler: true },
@@ -995,23 +747,42 @@ export function academyOperations(ctx: KonContext): AnyOperation[] {
       }
 
       // Lock per (user, quiz) until the end of the request (it lives in its
-      // transaction): 50 parallel answers all saw "fewer than 5
-      // attempts" and each returned the score (audit 2026-10-25).
+      // transaction): 50 parallel answers all saw "attempts left" and each returned the
+      // score (audit 2026-10-25).
       await dbInstance.execute(
         sql`SELECT pg_advisory_xact_lock(hashtext(${`academy:quiz:${actor.id}:${quizId}`}))`
       );
 
+      // Results set aside by a recertification count for nothing.
       const priors = await dbInstance
-        .select({ passed: quizResultTable.passed })
+        .select({ passed: quizResultTable.passed, takenAt: quizResultTable.takenAt })
         .from(quizResultTable)
         .where(
-          and(eq(quizResultTable.userId, actor.id!), eq(quizResultTable.quizId, quizId))
+          and(
+            eq(quizResultTable.userId, actor.id!),
+            eq(quizResultTable.quizId, quizId),
+            isNull(quizResultTable.supersededAt)
+          )
         );
       if (priors.some((r: { passed: boolean }) => r.passed)) {
         return c.json({ error: "This quiz is already passed" }, 409);
       }
-      if (priors.length >= MAX_QUIZ_ATTEMPTS) {
-        return c.json({ error: "You have used up your attempts for this quiz" }, 429);
+      const now = Date.now();
+      const windowMs = quiz.attemptWindowMinutes * MINUTE_MS;
+      const inWindow = priors
+        .map((r: { takenAt: Date | null }) => r.takenAt?.getTime() ?? 0)
+        .filter((t: number) => t > now - windowMs)
+        .sort((a: number, b: number) => a - b);
+      if (inWindow.length >= quiz.attemptsPerWindow) {
+        const retryAfter = Math.max(1, Math.ceil((inWindow[0] + windowMs - now) / 1000));
+        c.header("Retry-After", String(retryAfter));
+        return c.json(
+          {
+            error: "You have used the attempts of this window. Try again later.",
+            retryAfterSeconds: retryAfter,
+          },
+          429
+        );
       }
 
       // ACTIVE questions of the quiz and their options, from the database.
@@ -1036,6 +807,8 @@ export function academyOperations(ctx: KonContext): AnyOperation[] {
         string,
         { selected: string | null; correct: string; isCorrect: boolean }
       > = {};
+      const perQuestion: { questionId: string; correct: boolean; explanation: string | null }[] =
+        [];
 
       for (const question of questions as (typeof questionTable.$inferSelect)[]) {
         maxScore += question.score;
@@ -1055,6 +828,11 @@ export function academyOperations(ctx: KonContext): AnyOperation[] {
           correct: correctOption?.id || "",
           isCorrect: hit,
         };
+        perQuestion.push({
+          questionId: question.id,
+          correct: hit,
+          explanation: question.explanation ?? null,
+        });
         if (hit) totalScore += question.score;
 
         if (chosen) {
@@ -1073,27 +851,89 @@ export function academyOperations(ctx: KonContext): AnyOperation[] {
       const approved = maxScore > 0 && percentage >= quiz.minPassingScore;
 
       // `answersDetail` (with the correct one) is stored for the team; the
-      // student only gets the score back.
-      await dbInstance.insert(quizResultTable).values({
-        userId: actor.id!,
-        quizId,
-        score: totalScore,
-        scorePercent: percentage,
-        passed: approved,
-        answersJson: answersDetail,
-        timeSpentSeconds,
-      });
-      if (approved) await recalculateCourseProgress(actor.id!, course.id);
+      // student never gets which option was correct.
+      const [result] = await dbInstance
+        .insert(quizResultTable)
+        .values({
+          userId: actor.id!,
+          quizId,
+          score: totalScore,
+          scorePercent: percentage,
+          passed: approved,
+          answersJson: answersDetail,
+          timeSpentSeconds,
+        })
+        .returning({ id: quizResultTable.id });
+
+      // Placement: in a course that allows it, passing the module's quiz first completes the
+      // module's topics (marked as such, so a report tells them from topics read).
+      let placedTopics = 0;
+      if (approved && course.allowPlacement) {
+        const moduleTopics = (
+          await dbInstance
+            .select({ id: topicTable.id, active: topicTable.active })
+            .from(topicTable)
+            .where(eq(topicTable.moduleId, quiz.moduleId))
+        ).filter((t: { active: boolean }) => t.active);
+        const done = new Set(
+          (
+            await dbInstance
+              .select({ topicId: topicProgressTable.topicId })
+              .from(topicProgressTable)
+              .where(
+                and(
+                  eq(topicProgressTable.userId, actor.id!),
+                  eq(topicProgressTable.completed, true)
+                )
+              )
+          ).map((r: { topicId: string }) => r.topicId)
+        );
+        for (const t of moduleTopics as { id: string }[]) {
+          if (done.has(t.id)) continue;
+          await dbInstance
+            .insert(topicProgressTable)
+            .values({
+              userId: actor.id!,
+              topicId: t.id,
+              completed: true,
+              completedAt: new Date(),
+              viaPlacement: true,
+            })
+            .onConflictDoUpdate({
+              target: [topicProgressTable.userId, topicProgressTable.topicId],
+              set: { completed: true, completedAt: new Date(), viaPlacement: true },
+            });
+          placedTopics++;
+        }
+      }
+
+      if (approved) {
+        await recalculateCourseProgress(actor.id!, course.id);
+        emit(ACADEMY_EVENTS.quizPassed, {
+          quizId,
+          courseId: course.id,
+          userId: actor.id,
+          percent: percentage,
+        });
+      }
 
       return c.json({
         success: true,
         result: {
+          id: result.id,
           score: totalScore,
           maxScore,
           percent: percentage,
           passed: approved,
           minScore: quiz.minPassingScore,
-          attemptsLeft: Math.max(0, MAX_QUIZ_ATTEMPTS - priors.length - 1),
+          attemptsLeft: approved
+            ? 0
+            : Math.max(0, quiz.attemptsPerWindow - inWindow.length - 1),
+          attemptWindowMinutes: quiz.attemptWindowMinutes,
+          // Right or wrong per question and why — never which option was right. A quiz in
+          // `score` mode returns the score only.
+          ...(quiz.feedbackMode === "questions" ? { questions: perQuestion } : {}),
+          ...(placedTopics ? { placedTopics } : {}),
         },
       });
     }
@@ -1119,9 +959,13 @@ export function academyOperations(ctx: KonContext): AnyOperation[] {
    * Assign multiple courses to one or more users (BULK)
    */
   const assignMultipleSchema = z.object({
-    courseIds: z.array(z.string()).min(1, "You must specify at least one course"),
-    userIds: z.array(z.string()).optional(),
-    groupIds: z.array(z.string()).optional(),
+    courseIds: z
+      .array(z.string())
+      .min(1, "You must specify at least one course")
+      .max(MAX_BULK_COURSES)
+      .transform(unique),
+    userIds: z.array(z.string()).max(MAX_BULK_TARGETS).transform(unique).optional(),
+    groupIds: z.array(z.string()).max(MAX_BULK_GROUPS).transform(unique).optional(),
     dueDate: z.string().datetime().optional(),
     priority: z.enum(["low", "normal", "high", "urgent"]).default("normal"),
     notes: z.string().optional(),
@@ -1168,6 +1012,12 @@ export function academyOperations(ctx: KonContext): AnyOperation[] {
           notes: data.notes,
         })
         .returning();
+      emit(ACADEMY_EVENTS.assignmentCreated, {
+        assignmentId: assignment.id,
+        courseId: data.courseId,
+        userId: data.userId ?? null,
+        groupId: data.groupId ?? null,
+      });
 
       // If it is a group, create assignments and progress for each member
       if (data.groupId) {
@@ -1279,7 +1129,7 @@ export function academyOperations(ctx: KonContext): AnyOperation[] {
       id: "assign-courses-in-bulk",
       summary: "Assign several courses in bulk",
       description:
-        "Assigns every course in courseIds to every user in userIds and every member of groupIds. Pairs that fail are reported in results.errors instead of failing the request. Academy admins and supervisors (or a global admin) only.",
+        "Assigns every course in courseIds to every user in userIds and every member of groupIds. Pairs that fail are reported in results.errors instead of failing the request. Repeated ids count once; at most 100 courses, 1,000 users and 100 groups. Academy admins and supervisors (or a global admin) only.",
       access: "session",
       permission: MANAGE,
       before: [withAcademyRole],
@@ -1364,7 +1214,8 @@ export function academyOperations(ctx: KonContext): AnyOperation[] {
                 })
                 .onConflictDoNothing();
             });
-            // Counted afterwards: if the savepoint is rolled back, none was created.
+            // Counted (and announced) afterwards: if the savepoint is rolled back, none was created.
+            emit(ACADEMY_EVENTS.assignmentCreated, { courseId, userId, groupId: null });
             results.assignmentsCreated++;
             results.progressesCreated++;
           } catch (error) {
@@ -1538,6 +1389,7 @@ export function academyOperations(ctx: KonContext): AnyOperation[] {
           durationHours: courseTable.durationHours,
           coverColor: courseTable.coverColor,
           active: courseTable.active,
+          status: courseTable.status,
         })
         .from(learningPathCourseTable)
         .innerJoin(courseTable, eq(courseTable.id, learningPathCourseTable.courseId))
@@ -1546,13 +1398,21 @@ export function academyOperations(ctx: KonContext): AnyOperation[] {
 
       // The catalog (titles) is visible; the CONTENT of each course only to
       // whoever can see it. Before, all the topics of all the courses went to
-      // any account.
-      const courses = await inSeries(links, async (e: { courseId: string; active: boolean }) => {
-        const ve = await canViewCourse(actor, { id: e.courseId, active: e.active });
+      // any account. Drafts and inactive courses are not even listed for
+      // whoever does not manage the academy: their titles are not out yet.
+      const manager = managesAcademy(actor);
+      const listed = manager
+        ? links
+        : links.filter((e: { active: boolean; status: string }) => e.active && isPublished(e));
+      const courses = await inSeries(
+        listed,
+        async (e: { courseId: string; active: boolean; status: string }) => {
+        const ve = await canViewCourse(actor, { id: e.courseId, active: e.active, status: e.status });
         if (!ve) return { ...e, modules: null };
         const modules = await courseTree(e.courseId, managesAcademy(actor));
         return { ...e, modules: modules.map(({ quiz: _q, ...m }) => m) };
-      });
+        }
+      );
 
       return c.json({
         learningPath: path,
@@ -1715,8 +1575,8 @@ export function academyOperations(ctx: KonContext): AnyOperation[] {
    * Assign a whole learning path to user(s)
    */
   const assignLearningPathSchema = z.object({
-    userIds: z.array(z.string()).optional(),
-    groupIds: z.array(z.string()).optional(),
+    userIds: z.array(z.string()).max(MAX_BULK_TARGETS).transform(unique).optional(),
+    groupIds: z.array(z.string()).max(MAX_BULK_GROUPS).transform(unique).optional(),
     dueDate: z.string().datetime().optional(),
     priority: z.enum(["low", "normal", "high", "urgent"]).default("normal"),
     notes: z.string().optional(),
@@ -1728,7 +1588,7 @@ export function academyOperations(ctx: KonContext): AnyOperation[] {
       id: "assign-learning-path",
       summary: "Assign a learning path",
       description:
-        "Assigns the learning path and every course in it to the given users and the members of the given groups. A supervisor may only assign to the users and groups they supervise (403). Academy admins and supervisors (or a global admin) only.",
+        "Assigns the learning path and every course in it to the given users and the members of the given groups. A supervisor may only assign to the users and groups they supervise (403). Repeated ids count once; at most 1,000 users and 100 groups. Academy admins and supervisors (or a global admin) only.",
       access: "session",
       permission: MANAGE,
       before: [withAcademyRole],
@@ -1852,6 +1712,12 @@ export function academyOperations(ctx: KonContext): AnyOperation[] {
               method: "manual",
               assignedById: admin.id,
               notes: `Assigned via Learning Path: ${path.name}`,
+            });
+            emit(ACADEMY_EVENTS.assignmentCreated, {
+              courseId: coursePath.courseId,
+              userId,
+              groupId: null,
+              learningPathId: path.id,
             });
           }
 
@@ -2052,11 +1918,12 @@ export function academyOperations(ctx: KonContext): AnyOperation[] {
       id: "submit-survey",
       summary: "Send the satisfaction survey",
       description:
-        "Sends the satisfaction survey of a course you completed (400 otherwise) and marks it done in your progress; it is required for the certificate. Any signed-in account (an agent needs user:act or an academy-lms scope).",
+        "Sends the satisfaction survey of a course you completed (400 otherwise) and marks it done in your progress; it is required for the certificate. One survey per course: a second one answers 409. Any signed-in account (an agent needs user:act or an academy-lms scope).",
       access: "session",
       permission: ANY_ACCOUNT,
       input: { body: surveySchema, validatesHandler: true },
       output: { status: 201, schema: withRow("survey") },
+      errors: ["KITSUDEN_E_CONFLICT"],
     },
     async (c, input) => {
       const valid = await validatedAsBefore(c, surveySchema, input.body);
@@ -2073,6 +1940,23 @@ export function academyOperations(ctx: KonContext): AnyOperation[] {
 
       if (!progress?.completed) {
         return c.json({ error: "You must complete the course before submitting the survey" }, 400);
+      }
+
+      // One survey per learner and course: every extra row would weigh in the
+      // averages and the exports. The lock serializes two parallel submits.
+      await dbInstance.execute(
+        sql`SELECT pg_advisory_xact_lock(hashtext(${`academy:survey:${user.id}:${data.courseId}`}))`
+      );
+      const already = await first(
+        dbInstance,
+        satisfactionSurveyTable,
+        and(
+          eq(satisfactionSurveyTable.userId, user.id),
+          eq(satisfactionSurveyTable.courseId, data.courseId)
+        )
+      );
+      if (already) {
+        return c.json({ error: "You already answered this course's survey" }, 409);
       }
 
       // Create survey
@@ -2280,12 +2164,19 @@ export function academyOperations(ctx: KonContext): AnyOperation[] {
           courseTable,
           "course"
         )
-      ).filter((a) => a.course !== null);
+      ).filter((a) => {
+        // Only what the learner may open: an active, published course (a draft or a
+        // deactivated course used to come back here with its topics' content).
+        const course = a.course as Course | null;
+        return course !== null && course.active && isPublished(course);
+      });
       const courseIds = [...new Set(assignmentsWithCourse.map((a) => a.courseId))];
       const modulesOfCourses = courseIds.length
-        ? await all(dbInstance, moduleTable, inArray(moduleTable.courseId, courseIds), [
-            asc(moduleTable.position),
-          ])
+        ? (
+            await all(dbInstance, moduleTable, inArray(moduleTable.courseId, courseIds), [
+              asc(moduleTable.position),
+            ])
+          ).filter((m) => m.active)
         : [];
       const topicsOfModules = modulesOfCourses.length
         ? await all(
@@ -2296,7 +2187,7 @@ export function academyOperations(ctx: KonContext): AnyOperation[] {
               modulesOfCourses.map((m) => m.id)
             ),
             [asc(topicTable.position)]
-          )
+          ).then((rows) => rows.filter((t) => t.active))
         : [];
       const assignments = assignmentsWithCourse.map((a) => ({
         ...a,
@@ -2348,7 +2239,7 @@ export function academyOperations(ctx: KonContext): AnyOperation[] {
       id: "get-certificate",
       summary: "Get my certificate of a course",
       description:
-        "Issues (or returns) your certificate of a course once you completed it and its survey (403 otherwise), and returns its verification code. Any signed-in account (an agent needs user:act or an academy-lms scope).",
+        "Issues (or returns) your certificate of a course once you completed it and its survey (403 otherwise), with its verification code, status, expiry and the SHA-256 of what it certifies. A revoked certificate is a 403; an expired one is issued again (new code) once you completed the course again after it. Any signed-in account (an agent needs user:act or an academy-lms scope).",
       access: "session",
       permission: ANY_ACCOUNT,
       input: { params: CourseParam },
@@ -2361,69 +2252,13 @@ export function academyOperations(ctx: KonContext): AnyOperation[] {
       const user = requireUser(c);
       const courseId = c.req.param("courseId");
 
-      // A course that does not exist is a 404, not a "not eligible" (403): 403 is
-      // for authorization, and the matrix reads it that way (phase D).
-      if (!(await first(dbInstance, courseTable, eq(courseTable.id, courseId)))) {
-        return c.json({ error: "Course not found" }, 404);
-      }
+      const issued = await issueCertificate(user, courseId);
+      if (!issued.ok) return c.json({ error: issued.error }, issued.status);
+      const { certificate, course } = issued;
 
-      // Check that the course is completed and the survey done
-      const progress = await first(
-        dbInstance,
-        courseProgressTable,
-        and(
-          eq(courseProgressTable.userId, user.id),
-          eq(courseProgressTable.courseId, courseId),
-          eq(courseProgressTable.completed, true),
-          eq(courseProgressTable.surveyCompleted, true)
-        )
-      );
-
-      if (!progress) {
-        return c.json(
-          {
-            error:
-              "Not eligible for a certificate. You must complete the course and the satisfaction survey.",
-          },
-          403
-        );
-      }
-
-      const course = await first(dbInstance, courseTable, eq(courseTable.id, courseId));
-
-      // Unpredictable code (before: id prefixes + clock, and in lowercase,
-      // so it did not even pass `validateCertificateCode`).
-      const code = certificateCode();
-
-      // Create or update certificate
-      const [certificate] = await dbInstance
-        .insert(certificateTable)
-        .values({
-          userId: user.id,
-          courseId,
-          code,
-          dataJson: {
-            userName: user.name,
-            courseName: course?.title,
-            completedAt: progress.completedAt,
-            durationHours: course?.durationHours,
-          },
-        })
-        .onConflictDoUpdate({
-          target: [certificateTable.userId, certificateTable.courseId],
-          set: {
-            downloadedAt: new Date(),
-          },
-        })
-        .returning();
-
-      // Update progress
       await dbInstance
         .update(courseProgressTable)
-        .set({
-          certificateDownloaded: true,
-          certificateDownloadedAt: new Date(),
-        })
+        .set({ certificateDownloaded: true, certificateDownloadedAt: new Date() })
         .where(
           and(eq(courseProgressTable.userId, user.id), eq(courseProgressTable.courseId, courseId))
         );
@@ -2432,8 +2267,14 @@ export function academyOperations(ctx: KonContext): AnyOperation[] {
         success: true,
         certificate: {
           code: certificate.code,
-          course: course?.title,
-          date: progress.completedAt,
+          course: course.title,
+          courseVersion: certificate.courseVersion,
+          date: (certificate.dataJson as { completedAt?: unknown } | null)?.completedAt ?? null,
+          issuedAt: certificate.issuedAt,
+          expiresAt: certificate.expiresAt,
+          status: certificate.status,
+          contentHash: certificate.contentHash,
+          reissued: issued.reissued,
         },
       });
     }
@@ -2526,6 +2367,22 @@ export function academyOperations(ctx: KonContext): AnyOperation[] {
     coverColor: z.string().optional(),
     courseType: z.enum(courseTypeEnum.enumValues).optional(),
     active: z.boolean().optional(),
+    certificateValidityDays: z
+      .number()
+      .int()
+      .min(1)
+      .max(36500)
+      .nullable()
+      .optional()
+      .describe("Days a certificate stays valid; null or absent: it does not expire"),
+    allowPlacement: z
+      .boolean()
+      .optional()
+      .describe("Passing a module's quiz first completes the module's topics"),
+    enrollment: z
+      .enum(["assigned", "open"])
+      .optional()
+      .describe("assigned (default): only who it is assigned to; open: in the catalog, anyone signed in may enrol"),
   });
 
   app.put(
@@ -2979,7 +2836,17 @@ export function academyOperations(ctx: KonContext): AnyOperation[] {
     externalVideo: z.string().optional(),
     imageId: z.string().optional(), // Reference to kon-media
     documentId: z.string().optional(), // Reference to kon-media
-  });
+    kind: z.enum(["text", "scene"]).optional().describe("text (default) or scene: a tallao-stage scene in `scene`"),
+    scene: z
+      .record(z.string(), z.unknown())
+      .nullable()
+      .optional()
+      .superRefine((v, check) => {
+        const problem = v == null ? null : sceneProblem(v);
+        if (problem) check.addIssue({ code: "custom", message: problem });
+      })
+      .describe("A tallao-stage scene (format v1); its optional quiz is graded by the kon"),
+  }).refine((t) => t.kind !== "scene" || Boolean(t.scene), "A scene topic needs its scene");
 
   app.post(
     "/topics",
@@ -3029,6 +2896,16 @@ export function academyOperations(ctx: KonContext): AnyOperation[] {
     imageId: z.string().optional().nullable(), // Reference to kon-media
     documentId: z.string().optional().nullable(), // Reference to kon-media
     active: z.boolean().optional(),
+    kind: z.enum(["text", "scene"]).optional().describe("text (default) or scene: a tallao-stage scene in `scene`"),
+    scene: z
+      .record(z.string(), z.unknown())
+      .nullable()
+      .optional()
+      .superRefine((v, check) => {
+        const problem = v == null ? null : sceneProblem(v);
+        if (problem) check.addIssue({ code: "custom", message: problem });
+      })
+      .describe("A tallao-stage scene (format v1); its optional quiz is graded by the kon"),
   });
 
   app.put(
@@ -3266,6 +3143,25 @@ export function academyOperations(ctx: KonContext): AnyOperation[] {
     mediaId: z.string().optional(), // Reference to kon-media (quiz cover)
     minPassingScore: z.number().int().min(0).max(100).default(70),
     timeLimitMinutes: z.number().int().positive().optional(),
+    attemptsPerWindow: z
+      .number()
+      .int()
+      .min(1)
+      .max(20)
+      .optional()
+      .describe("Attempts allowed in each window (default 3)"),
+    attemptWindowMinutes: z
+      .number()
+      .int()
+      .min(1)
+      .max(10080)
+      .optional()
+      .describe("Length of the attempt window in minutes (default 60)"),
+    feedbackMode: z
+      .enum(["score", "questions"])
+      .optional()
+      .describe("`questions` (default): right or wrong per question and its explanation; `score`: the score only"),
+    shuffleOptions: z.boolean().optional().describe("Show the options in a new order each time (default true)"),
   });
 
   app.post(
@@ -3315,6 +3211,25 @@ export function academyOperations(ctx: KonContext): AnyOperation[] {
     minPassingScore: z.number().int().min(0).max(100).optional(),
     timeLimitMinutes: z.number().int().positive().optional().nullable(),
     active: z.boolean().optional(),
+    attemptsPerWindow: z
+      .number()
+      .int()
+      .min(1)
+      .max(20)
+      .optional()
+      .describe("Attempts allowed in each window (default 3)"),
+    attemptWindowMinutes: z
+      .number()
+      .int()
+      .min(1)
+      .max(10080)
+      .optional()
+      .describe("Length of the attempt window in minutes (default 60)"),
+    feedbackMode: z
+      .enum(["score", "questions"])
+      .optional()
+      .describe("`questions` (default): right or wrong per question and its explanation; `score`: the score only"),
+    shuffleOptions: z.boolean().optional().describe("Show the options in a new order each time (default true)"),
   });
 
   app.put(
@@ -3393,6 +3308,12 @@ export function academyOperations(ctx: KonContext): AnyOperation[] {
     score: z.number().int().positive().default(10),
     position: z.number().int().positive().optional(),
     fileId: z.string().optional(), // Reference to kon-media (image/audio)
+    explanation: z
+      .string()
+      .max(5000)
+      .optional()
+      .nullable()
+      .describe("Why the right answer is right: shown to a learner after an attempt"),
   });
 
   app.post(
@@ -3446,6 +3367,12 @@ export function academyOperations(ctx: KonContext): AnyOperation[] {
     position: z.number().int().positive().optional(),
     fileId: z.string().optional().nullable(), // Reference to kon-media (image/audio)
     active: z.boolean().optional(),
+    explanation: z
+      .string()
+      .max(5000)
+      .optional()
+      .nullable()
+      .describe("Why the right answer is right: shown to a learner after an attempt"),
   });
 
   app.put(
@@ -4732,6 +4659,12 @@ export function academyOperations(ctx: KonContext): AnyOperation[] {
     async (c, input) => {
       const valid = await validatedAsBefore(c, createProfileSchema, input.body);
       if (valid instanceof Response) return valid;
+      // The route policy lets a fine-scoped agent through and row security
+      // lets an account write its own row: neither stops someone from
+      // granting themselves a role. Only whoever administers the academy does.
+      if (!administersAcademy(await actorOf(c))) {
+        return c.json({ error: "Only an academy administrator assigns academy roles" }, 403);
+      }
       const data = valid;
 
       const [profile] = await dbInstance
@@ -4776,6 +4709,12 @@ export function academyOperations(ctx: KonContext): AnyOperation[] {
     async (c, input) => {
       const valid = await validatedAsBefore(c, changeRoleSchema, input.body);
       if (valid instanceof Response) return valid;
+      // The route policy lets a fine-scoped agent through and row security
+      // lets an account write its own row: neither stops someone from
+      // granting themselves a role. Only whoever administers the academy does.
+      if (!administersAcademy(await actorOf(c))) {
+        return c.json({ error: "Only an academy administrator assigns academy roles" }, 403);
+      }
       const userId = c.req.param("id");
       const { role } = valid;
 
@@ -4814,7 +4753,7 @@ export function academyOperations(ctx: KonContext): AnyOperation[] {
       id: "download-certificate-pdf",
       summary: "Download my certificate (PDF)",
       description:
-        "Your certificate of a course as a PDF file, once you completed the course and its survey (403 otherwise). Any signed-in account (an agent needs user:act or an academy-lms scope).",
+        "Your certificate of a course as a PDF file, once you completed the course and its survey (403 otherwise; also 403 when revoked, or expired and not completed again). The SHA-256 of what it certifies is in the X-Certificate-SHA256 header. Any signed-in account (an agent needs user:act or an academy-lms scope).",
       access: "session",
       permission: ANY_ACCOUNT,
       input: { params: CourseParam },
@@ -4824,66 +4763,22 @@ export function academyOperations(ctx: KonContext): AnyOperation[] {
     },
     async (c) => {
       const user = requireUser(c);
-      if (!user) {
-        return c.json({ error: "Not authenticated" }, 401);
-      }
       const courseId = c.req.param("courseId");
 
-      // A course that does not exist is a 404, not a "not eligible" (403): 403 is
-      // for authorization, and the matrix reads it that way (phase D).
-      if (!(await first(dbInstance, courseTable, eq(courseTable.id, courseId)))) {
-        return c.json({ error: "Course not found" }, 404);
-      }
+      const issued = await issueCertificate(user, courseId);
+      if (!issued.ok) return c.json({ error: issued.error }, issued.status);
+      const { certificate, course } = issued;
+      const data = (certificate.dataJson ?? {}) as {
+        userName?: string | null;
+        completedAt?: string | Date | null;
+      };
 
-      // Check that the course is completed and the survey done
-      const progress = await first(
-        dbInstance,
-        courseProgressTable,
-        and(
-          eq(courseProgressTable.userId, user.id),
-          eq(courseProgressTable.courseId, courseId),
-          eq(courseProgressTable.completed, true),
-          eq(courseProgressTable.surveyCompleted, true)
-        )
-      );
-
-      if (!progress) {
-        return c.json(
-          {
-            error:
-              "Not eligible for a certificate. You must complete the course and the satisfaction survey.",
-          },
-          403
-        );
-      }
-
-      const course = await first(dbInstance, courseTable, eq(courseTable.id, courseId));
-
-      if (!course) {
-        return c.json({ error: "Course not found" }, 404);
-      }
-
-      // Generate or retrieve code
-      const certificate = await first(
-        dbInstance,
-        certificateTable,
-        and(eq(certificateTable.userId, user.id), eq(certificateTable.courseId, courseId))
-      );
-
-      let code: string;
-      if (certificate) {
-        code = certificate.code;
-      } else {
-        code = certificateCode();
-      }
-
-      // Generate PDF
       const certData: CertificateData = {
-        userName: user.name || user.email || user.id,
+        userName: data.userName || user.name || user.email || user.id,
         courseName: course.title,
-        completedAt: progress.completedAt || new Date(),
+        completedAt: data.completedAt ? new Date(data.completedAt) : new Date(),
         durationHours: course.durationHours || "N/A",
-        code,
+        code: certificate.code,
       };
 
       try {
@@ -4892,32 +4787,13 @@ export function academyOperations(ctx: KonContext): AnyOperation[] {
           primaryColor: course.coverColor || "#009c3c",
         });
 
-        // Create or update certificate in the DB
-        if (!certificate) {
-          await dbInstance.insert(certificateTable).values({
-            userId: user.id,
-            courseId,
-            code,
-            dataJson: {
-              userName: user.name,
-              courseName: course.title,
-              completedAt: progress.completedAt,
-              durationHours: course.durationHours,
-            },
-          });
-        }
-
         await dbInstance
           .update(courseProgressTable)
-          .set({
-            certificateDownloaded: true,
-            certificateDownloadedAt: new Date(),
-          })
+          .set({ certificateDownloaded: true, certificateDownloadedAt: new Date() })
           .where(
             and(eq(courseProgressTable.userId, user.id), eq(courseProgressTable.courseId, courseId))
           );
 
-        // Record activity
         await dbInstance.insert(activityLogTable).values({
           userId: user.id,
           type: "certificate_downloaded",
@@ -4926,15 +4802,14 @@ export function academyOperations(ctx: KonContext): AnyOperation[] {
           description: `Certificate downloaded for course: ${course.title}`,
         });
 
-        // Return PDF
         c.header("Content-Type", "application/pdf");
-        c.header(
-          "Content-Disposition",
-          `attachment; filename="certificate-${course.title.replace(/\s+/g, "_")}.pdf"`
-        );
+        // Only letters, digits, dash and underscore in the file name: a title is free text.
+        const safeName = course.title.replace(/[^\p{L}\p{N}_-]+/gu, "_").slice(0, 80) || "course";
+        c.header("Content-Disposition", `attachment; filename="certificate-${safeName}.pdf"`);
+        if (certificate.contentHash) c.header("X-Certificate-SHA256", certificate.contentHash);
 
-        return c.body(pdfBuffer as any);
-      } catch (error) {
+        return c.body(pdfBuffer as unknown as ArrayBuffer);
+      } catch {
         return c.json({ error: "Error generating PDF certificate" }, 500);
       }
     }
@@ -4950,10 +4825,18 @@ export function academyOperations(ctx: KonContext): AnyOperation[] {
       id: "verify-certificate",
       summary: "Verify a certificate",
       description:
-        "Public: checks a certificate code and returns the course, issue date and data of the certificate. Anyone holding the code may verify it, no account needed. An invalid code is a 400, an unknown one a 404.",
+        "Public: checks a certificate code. `valid` is true only for a certificate that is neither revoked, nor expired, nor replaced by a recertification; `status` says which (`valid`, `revoked`, `expired`, `replaced`). Returns the course, its version, issue and expiry dates, the certified data and the SHA-256 of the certified facts. Anyone holding the code may verify it, no account needed. An invalid code is a 400, an unknown one a 404.",
       access: "public",
       input: { params: CodeParam },
-      output: { schema: z.object({ valid: z.literal(true), certificate: Obj }).passthrough() },
+      output: {
+        schema: z
+          .object({
+            valid: z.boolean(),
+            status: z.enum(["valid", "revoked", "expired", "replaced"]),
+            certificate: Obj,
+          })
+          .passthrough(),
+      },
       errors: ["KITSUDEN_E_NOT_FOUND"],
     },
     async (c) => {
@@ -4966,13 +4849,15 @@ export function academyOperations(ctx: KonContext): AnyOperation[] {
       // Verifying a certificate is public on purpose: it is done by whoever receives
       // the code (a company, a third party), not its owner. What authorizes it is
       // having the CODE, and the RLS of `certificates` (by owner) does not know that:
-      // as the system, looking up only by that code.
+      // as the system, looking up only by that code (or a code it replaced).
       const certificate = await asSystem(async () => {
-        const row = await first(
-          dbInstance,
-          certificateTable,
-          eq(certificateTable.code, code)
-        );
+        const row =
+          (await first(dbInstance, certificateTable, eq(certificateTable.code, code))) ??
+          (await first(
+            dbInstance,
+            certificateTable,
+            sql`${code} = ANY(${certificateTable.previousCodes})`
+          ));
         return row
           ? (await withRelation(dbInstance, [row], "courseId", courseTable, "course"))[0]
           : null;
@@ -4982,14 +4867,26 @@ export function academyOperations(ctx: KonContext): AnyOperation[] {
         return c.json({ valid: false, error: "Certificate not found" }, 404);
       }
 
+      const replaced = certificate.code !== code;
+      const status = replaced ? "replaced" : kit.certificateState(certificate);
       return c.json({
-        valid: true,
+        valid: status === "valid",
+        status,
         certificate: {
-          code: certificate.code,
+          code,
           // The `with` union without relations(): at runtime it is an object.
           course: (certificate.course as { title?: string } | null)?.title,
-          generatedAt: certificate.generatedAt,
-          data: certificate.dataJson,
+          ...(replaced
+            ? {}
+            : {
+                courseVersion: certificate.courseVersion,
+                generatedAt: certificate.generatedAt,
+                issuedAt: certificate.issuedAt ?? certificate.generatedAt,
+                expiresAt: certificate.expiresAt,
+                revokedAt: certificate.revokedAt,
+                contentHash: certificate.contentHash,
+                data: certificate.dataJson,
+              }),
         },
       });
     }
@@ -5363,6 +5260,9 @@ export function academyOperations(ctx: KonContext): AnyOperation[] {
       sensitive: true,
     },
     async (c, input) => {
+      if (!administersAcademy(await actorOf(c))) {
+        return c.json({ error: "Only an academy administrator assigns academy roles" }, 403);
+      }
       const body = input.body ?? {};
       const { users, config } = body;
 
@@ -5424,6 +5324,9 @@ export function academyOperations(ctx: KonContext): AnyOperation[] {
       mcp: { exclude: "takes a raw text/csv request body" },
     },
     async (c) => {
+      if (!administersAcademy(await actorOf(c))) {
+        return c.json({ error: "Only an academy administrator assigns academy roles" }, 403);
+      }
       const body = await c.req.text();
 
       if (!body || body.trim().length === 0) {
@@ -5610,6 +5513,16 @@ export function academyOperations(ctx: KonContext): AnyOperation[] {
       return c.json(resultValue);
     }
   );
+
+  // The routes added in 1.3, one file per subject (routes/).
+  registerFlashcardRoutes(app, kit);
+  registerVersionRoutes(app, kit);
+  registerCertificateStateRoutes(app, kit);
+  registerTaskRoutes(app, kit);
+  registerAiRoutes(app, kit);
+  registerCatalogRoutes(app, kit);
+  registerPrivacyRoutes(app, kit);
+  registerCommunityRoutes(app, kit);
 
   return app.ops;
 }

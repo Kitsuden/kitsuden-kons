@@ -1,8 +1,8 @@
 {
   "id": "kon-academy-lms",
   "name": "Academy LMS",
-  "description": "Complete Learning Management System with courses, modules, topics, quizzes, student progress, assignment groups, Learning Paths, satisfaction surveys, PDF certificates and Excel export.",
-  "version": "1.2.1",
+  "description": "Complete Learning Management System with courses, modules, topics, quizzes that teach, spaced-review flashcards, open tasks graded against a rubric with appeals, published course versions, certificates that expire or are revoked with signed Open Badges credentials, student progress, assignment groups, Learning Paths, satisfaction surveys and Excel export.",
+  "version": "1.4.0",
   "sdk": 1,
   "type": "kon",
   "tier": "specialized",
@@ -17,10 +17,137 @@
     "path": "/api/academy",
     "router": "academyLMSRoutes"
   },
-  "http": {
-    "ownBodyLimit": [
-      "/media"
-    ]
+  "events": {
+    "emits": {
+      "academy-lms:assignment.created": {
+        "description": "A course was assigned to a learner or a group.",
+        "payload": {
+          "courseId": "course id",
+          "userId": "learner id, or null for a group",
+          "groupId": "group id, or null",
+          "learningPathId": "learning path id when assigned through one"
+        }
+      },
+      "academy-lms:quiz.passed": {
+        "description": "A learner passed a module's quiz.",
+        "payload": {
+          "quizId": "quiz id",
+          "courseId": "course id",
+          "userId": "learner id",
+          "percent": "score as a percentage"
+        }
+      },
+      "academy-lms:module.completed": {
+        "description": "A learner completed every active topic, quiz and task of a module, for the first time (recorded once in module_progress).",
+        "payload": {
+          "courseId": "course id",
+          "moduleId": "module id",
+          "userId": "learner id"
+        }
+      },
+      "academy-lms:course.completed": {
+        "description": "A learner completed every module of a course.",
+        "payload": {
+          "courseId": "course id",
+          "userId": "learner id"
+        }
+      },
+      "academy-lms:course.published": {
+        "description": "A course was published.",
+        "payload": {
+          "courseId": "course id",
+          "version": "published version number",
+          "newVersion": "false when the content had not changed"
+        }
+      },
+      "academy-lms:certificate.issued": {
+        "description": "A certificate was issued, or issued anew after a recertification.",
+        "payload": {
+          "courseId": "course id",
+          "userId": "learner id",
+          "courseVersion": "published version it certifies",
+          "expiresAt": "ISO date, or null when it does not expire",
+          "reissued": "true when it replaced an expired one"
+        }
+      },
+      "academy-lms:certificate.revoked": {
+        "description": "An academy administrator revoked a certificate.",
+        "payload": {
+          "courseId": "course id",
+          "userId": "learner id"
+        }
+      },
+      "academy-lms:certificate.expiring": {
+        "description": "A valid certificate expires soon (emitted 30 and 7 days before).",
+        "payload": {
+          "courseId": "course id",
+          "userId": "learner id",
+          "expiresAt": "ISO date",
+          "daysLeft": "30 or 7"
+        }
+      },
+      "academy-lms:learning-path.due-soon": {
+        "description": "An unfinished learning path is due in 3 days.",
+        "payload": {
+          "learningPathId": "learning path id",
+          "userId": "learner id",
+          "dueDate": "ISO date",
+          "completionPercent": "0-100"
+        }
+      },
+      "academy-lms:task.submitted": {
+        "description": "A learner submitted an answer to an open task.",
+        "payload": {
+          "submissionId": "submission id",
+          "taskId": "task id",
+          "courseId": "course id",
+          "userId": "learner id"
+        }
+      },
+      "academy-lms:task.graded": {
+        "description": "A person graded a task submission.",
+        "payload": {
+          "submissionId": "submission id",
+          "taskId": "task id",
+          "courseId": "course id",
+          "userId": "learner id",
+          "score": "percentage",
+          "passed": "boolean"
+        }
+      },
+      "academy-lms:appeal.opened": {
+        "description": "A learner appealed a grade.",
+        "payload": {
+          "appealId": "appeal id",
+          "courseId": "course id",
+          "userId": "learner id"
+        }
+      },
+      "academy-lms:appeal.resolved": {
+        "description": "A person accepted or rejected an appeal.",
+        "payload": {
+          "appealId": "appeal id",
+          "courseId": "course id",
+          "userId": "learner id",
+          "decision": "accepted or rejected"
+        }
+      },
+      "academy-lms:learner.erased": {
+        "description": "An academy administrator erased a person's academy data (certificates and surveys stay, anonymized). Other kons may erase theirs.",
+        "payload": {
+          "userId": "the erased account id"
+        }
+      }
+    },
+    "subscribers": {
+      "kon-badges": [
+        "academy-lms:module.completed",
+        "academy-lms:course.completed",
+        "academy-lms:quiz.passed",
+        "academy-lms:certificate.issued",
+        "academy-lms:learner.erased"
+      ]
+    }
   },
   "exports": {
     "routes": "./src/index.ts",
@@ -51,7 +178,16 @@
     "excel-export",
     "youtube-integration",
     "user-sync",
-    "dashboard-analytics"
+    "dashboard-analytics",
+    "quiz-feedback",
+    "flashcards-sm2",
+    "course-versions",
+    "certificate-lifecycle",
+    "open-badges-credentials",
+    "rubric-tasks",
+    "grade-appeals",
+    "placement",
+    "events"
   ],
   "admin": {
     "enabled": true,
@@ -229,6 +365,22 @@
     "learning_paths",
     "learning_path_courses",
     "learning_path_progress",
-    "learning_path_assignments"
+    "learning_path_assignments",
+    "course_versions",
+    "academy_issuer_keys",
+    "flashcard_reviews",
+    "review_days",
+    "open_tasks",
+    "task_submissions",
+    "grade_appeals",
+    "course_cards",
+    "academy_ai_settings",
+    "ai_consents",
+    "ai_usage",
+    "ai_learner_items",
+    "scene_results",
+    "topic_posts",
+    "academy_community_settings",
+    "ranking_entries"
   ]
 }

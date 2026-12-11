@@ -5,8 +5,10 @@ Repository-wide rules: [../../AGENTS.md](../../AGENTS.md).
 
 ## What it is
 
-A learning management system mounted at `/api/academy`: courses, modules, topics, quizzes,
-assignments to users and groups, progress, learning paths, surveys and certificates. Who manages
+A learning management system mounted at `/api/academy`: courses (draft or published, with frozen
+versions), modules, topics, quizzes, open tasks with a rubric, flashcards, assignments to users and
+groups, progress, learning paths, surveys, certificates (valid, revoked or expired, with signed
+credentials) and grade appeals. Who manages
 is decided by the academy role in `training_user_profiles`, not the site role. Human docs:
 [README.md](README.md), [SETUP.md](SETUP.md), [API.md](API.md).
 
@@ -43,8 +45,18 @@ is decided by the academy role in `training_user_profiles`, not the site role. H
   approval on they may come back `202 KITSUDEN_E_APPROVAL_REQUIRED`: report it, do not retry.
 - **Idempotency.** POSTs are not idempotent: send `idempotency_key` / `Idempotency-Key` when
   retrying an assignment or a quiz answer (each answer spends an attempt).
+- **Events.** The kon emits `academy-lms:*` events (names and payloads in `kon.json`
+  `events.emits`, constants in `academy.kit.ts` `ACADEMY_EVENTS`). They are private: automation
+  rules hear them; another kon needs `events.subscribers` in `kon.json`.
 - **Refused on purpose:**
-  - More than 5 quiz attempts (429); retaking a passed quiz (409).
+  - More quiz attempts than the window allows (429 with `Retry-After` and `retryAfterSeconds`);
+    retaking a passed quiz (409).
+  - A learner opening a draft course, its modules, topics, quizzes or tasks (404).
+  - An agent making a grade final: `grade-task-submission` from an agent stores a proposal
+    (`proposal: true`); `resolve-appeal` from an agent is a 403. Grading your own submission or
+    resolving your own appeal is a 403.
+  - Flashcards of a quiz not passed yet (404): they would hand out its answers.
+  - A signed credential of a revoked, expired or replaced certificate (410).
   - Reading correct options as a learner; they are returned only to managers.
   - Completing topics, rating topics or answering quizzes of courses not assigned to you (404).
   - Giving yourself an academy role; an inactive profile has no role.
@@ -64,7 +76,21 @@ is decided by the academy role in `training_user_profiles`, not the site role. H
 | `kon.json` | Manifest: id, version, mount, tables, admin views (the only list; `src/index.ts` reads it), `dependencies.kons` (kon-media) |
 | `operations.ts` | `KON_ID`, `registry()`, permissions `ANY_ACCOUNT`, `MANAGE`, `ADMINISTER`, `inSeries`, `validatedAsBefore` |
 | `schemas.ts` | Shared path parameters and output shapes |
-| `academy-lms.routes.ts` | Every operation (`academyOperations`), the academy role lookup (`academyRoleOf`) and the course visibility checks |
+| `academy-lms.routes.ts` | The operations up to 1.2 (`academyOperations`), which also registers the files in `routes/` |
+| `academy.kit.ts` | Shared helpers of every route file: academy role lookup, course visibility, course tree, progress, issuing certificates, `ACADEMY_EVENTS` |
+| `academy.schedules.ts` | The daily reminders (certificate expiring, learning path due soon) |
+| `routes/flashcards.ts` | Flashcards and the review streak (SM-2) |
+| `routes/versions.ts` | Publication checklist, publish and unpublish, course versions |
+| `routes/certificate-state.ts` | Revoke, recertify, signed credential and its issuer key |
+| `routes/tasks.ts` | Open tasks, submissions, grading, appeals |
+| `routes/ai.ts` | Generate with AI: settings, consent, author drafts, cards and glossary, tutor, practice, explanations; `sceneProblem` |
+| `routes/community.ts` | Questions per topic, moderation, the opt-in ranking |
+| `routes/privacy.ts` | A person's data: export (own and by an administrator) and erasure (`eraseLearner`); `OWNED` lists every per-person table; `listenToAccountDeletion` erases on the core's `auth:user.deleted` |
+| `routes/catalog.ts` | Open catalog, enrol and leave, scene answers |
+| `services/scene.ts` | `sceneProblem`, `sceneForLearner`, `gradeScene` |
+| `services/ai.ts` | The one door to the model: `aiRun` (core agent engine, no tools, filters), `parseJsonAnswer`, `useQuota` |
+| `services/sm2.ts` | SM-2 scheduling and streaks |
+| `services/credential.ts` | Canonical JSON, certificate SHA-256, Ed25519 keys, `did:key`, Open Badges 3.0 credential, sign and verify |
 | `academy-lms.schema.ts` | Drizzle tables and enums |
 | `academy.policy.ts` | Policies `academy` (`manage`, `administer`, `actAsUser`) and `academy-course` (`view`); `agentManagesAcademy` / `agentAdministersAcademy` |
 | `academy.queries.ts` | Reads without Drizzle's relational API (the host's instance does not carry the kon's relations) |
@@ -74,7 +100,7 @@ is decided by the academy role in `training_user_profiles`, not the site role. H
 | `services/excel.service.ts` | `.xlsx` exports with `exceljs` |
 | `services/media.service.ts` | File validation, YouTube and video URL helpers, kon-media URLs |
 | `services/user-sync.service.ts` | External user validation, CSV parsing, role mapping, `syncUsers` (writes profiles through a `SyncStore`) |
-| `migrations/` | SQL 0000-0009 and `history.json` |
+| `migrations/` | SQL 0000-0013 and `history.json` |
 | `tests/academy-lms.test.ts` | Bun tests of the services |
 | `tests/run-tests.sh`, `tests/youtube-examples.md` | Manual smoke test and YouTube examples |
 | `README.md`, `SETUP.md`, `API.md` | Human docs |
@@ -89,12 +115,32 @@ is decided by the academy role in `training_user_profiles`, not the site role. H
   "content of a course: only whoever has it assigned".
 - **Correct answers never reach a learner**, before or after answering. Guard: "correct answers do
   not come out before answering".
-- **Quiz limits:** 5 attempts, no retake after passing, options must belong to their question.
-  Guard: "quizzes: no shortcuts".
+- **Quiz limits:** attempts per window (set-aside results do not count), no retake after passing,
+  options must belong to their question. Explanations and correct options are sent only after an
+  attempt, and only with `feedbackMode: "questions"`. Guards: "quizzes: no shortcuts" and
+  `tests/unit/kon-academy-lms-learning.test.ts`.
+- **Drafts are invisible to learners**: every learner read passes `published` to the
+  `academy-course` policy, and a learning path lists drafts and inactive courses only to whoever
+  manages the academy. Guard: `tests/unit/kon-academy-lms-learning.test.ts`.
+- **Recertify once per expiry** (409 after): it sets attempts aside, so repeating it would reset
+  the attempt window. One survey per learner and course (409).
+- **A grade is final only from a person**, never from an agent, never on one's own submission,
+  and a supervisor only for learners of its groups (routes and row security of `0010`). Same guard.
+- **The signing key** lives in `academy_issuer_keys`, readable only in the system context, its
+  private half sealed with `ctx.secrets` (`secretColumns` in `src/index.ts`). It is opened only to
+  sign a credential, and never returned.
 - **Progress is per person**; feedback does not reveal its author. Guard: "progress: each one
   their own".
 - **Supervisors see only their groups' learners**, in the routes and in row security
-  (`migrations/0004_supervisor_by_groups.sql`, functions in `0007_english_rls.sql`).
+  (`migrations/0004_supervisor_by_groups.sql`, functions in `0007_english_rls.sql`). A group
+  assignment is read only by its group's members, its supervisors and administrators (`0010`).
+- **Only whoever administers the academy writes academy roles.** The profile routes check
+  `administersAcademy` themselves (a fine-scoped agent passes the route policy), and RESTRICTIVE
+  policies in `0010` refuse any other write, even to one's own row: the core's
+  `rls-owned-tables.sql` recreates the owner policy as FOR ALL after the kons' migrations, so a
+  permissive policy of the kon could not stop it. Supervisors read profiles and write none.
+- **The API-wide body limit applies** to every route: the kon declares no `http.ownBodyLimit`
+  (its `/media` routes take small JSON and upload nothing).
 - **Agents in row security use the core's rule**, never a copy: `academy_agent_manages()` /
   `academy_agent_administers()` call `kitsuden_agent_can_in_kon` and match `agentManagesAcademy`
   / `agentAdministersAcademy`. Guard: `tests/unit/kon-academy-lms-agents-and-sync.test.ts`.
@@ -102,6 +148,33 @@ is decided by the academy role in `training_user_profiles`, not the site role. H
   Guard: the same file.
 - **Certificate codes are unpredictable** and pass `validateCertificateCode`; an unknown course is
   404, not 403. Guard: "certificates".
+- **Every model call goes through `services/ai.ts`** (`aiRun`): the core's agent engine, the agent
+  chosen in `academy_ai_settings`, `allowedTools: []`. No provider client or key in the kon.
+  Learner calls carry the `personal-data: redact` and `injection: block` processors. Guard:
+  `tests/unit/kon-academy-lms-ai.test.ts`.
+- **Generated content is marked and reviewed.** Rows written from a model answer have
+  `origin: "ai"` and `generated` (agent, model, trace). In a published course they are stored
+  inactive (questions, scenes) or as draft (cards); a whole course or a translation is a draft
+  course. A grade proposal fills only the `proposed*` columns. Same guard.
+- **Nothing reaches the model that names a learner.** Author material is course content (and the
+  submitted answer for a grade proposal); learner material is answers, scores and questions. Never
+  a user id, email or name. Learner calls need `learnerFeatures` and a granted consent, checked on
+  every call before anything is sent. Same guard.
+- **What the AI made for a learner never feeds progress, results or certificates**: it lives in
+  `ai_learner_items`, readable by its owner only.
+- **A model answer is parsed, never trusted**: `parseJsonAnswer` with a zod shape; anything else is
+  a 502 before any write. A scene passes `sceneProblem` before it is stored.
+- **A learner never receives a scene's answers.** Every learner read of a topic goes through
+  `courseTree(…, false)` or the topic route, which apply `sceneForLearner`; the quiz is graded by
+  `gradeScene` on the server. Guard: `tests/unit/kon-academy-lms-catalog.test.ts`.
+- **Self-enrolment only in open, published, active courses**, and a learner removes only an
+  assignment marked `selfEnrolled`. Same guard.
+- **Nobody is ranked without joining.** The ranking reads only `ranking_entries` and is off by
+  default. Guard: `tests/unit/kon-academy-lms-community.test.ts`.
+- **`module.completed` is said once**: `module_progress` (unique per course progress and module)
+  records it. Same guard.
+- **A new per-person table goes in `OWNED` of `routes/privacy.ts`**, or export and erasure miss
+  it. Guard: `tests/unit/kon-academy-lms-privacy.test.ts`.
 - **No `Promise.all` on the request transaction**; use `inSeries`.
 - **No relational `db.query.*` reads**: the host's Drizzle instance does not know this kon's
   relations. Guard: `tests/unit/academy-without-relational-api.test.ts`.
@@ -109,7 +182,7 @@ is decided by the academy role in `training_user_profiles`, not the site role. H
 
 ## Changing it
 
-- New migration: the next number in `migrations/` (now `0010_...sql`). Never edit an applied one.
+- New migration: the next number in `migrations/` (now `0011_...sql`). Never edit an applied one.
   `migrations/history.json` records renamed files and earlier checksums; touch it only when
   renaming or rewording an applied migration. Personal tables need row security matching
   `0007_english_rls.sql`.
@@ -118,6 +191,9 @@ is decided by the academy role in `training_user_profiles`, not the site role. H
 - New file at the kon's root: run `pnpm kon:sync` (it updates package.json `files` and kon.json).
 - Behaviour change: bump `version` in `package.json` and run `pnpm kon:sync`, which copies it to `kon.json`.
 - Operation ids are part of the contract (MCP tool names and fine scopes).
+- New routes go in a file of `routes/` registered from `academyOperations`, using `academyKit`
+  helpers; do not add more to `academy-lms.routes.ts`.
+- A new event: add it to `ACADEMY_EVENTS` and to `kon.json` `events.emits` with its payload.
 - `pdfkit` and `exceljs` are regular dependencies in `package.json`; `pdf-lib` is optional (template
   certificates only).
 - Admin views are declared once, in `kon.json`.
@@ -129,5 +205,10 @@ pnpm vitest run tests/unit/security-academy.test.ts                # after touch
 pnpm vitest run tests/unit/kon-academy-lms-agents-and-sync.test.ts # agents in RLS, user sync
 pnpm vitest run tests/unit/academy-without-relational-api.test.ts  # after touching reads or academy.queries.ts
 pnpm vitest run tests/unit/kon-academy-lms-pagination.test.ts      # pages of the lists
+pnpm vitest run tests/unit/kon-academy-lms-learning.test.ts        # 1.3.0 features and RLS of 0010
+pnpm vitest run tests/unit/kon-academy-lms-ai.test.ts              # 1.4.0 AI, consent, quotas and RLS of 0011
+pnpm vitest run tests/unit/kon-academy-lms-community.test.ts       # 1.4.0 questions, ranking, module completion, RLS of 0013
+pnpm vitest run tests/unit/kon-academy-lms-privacy.test.ts         # 1.4.0 export and erasure of a person's data
+pnpm vitest run tests/unit/kon-academy-lms-catalog.test.ts         # 1.4.0 catalog, enrolment, scene topics, RLS of 0012
 pnpm test:bun                                                      # after touching services/
 ```
