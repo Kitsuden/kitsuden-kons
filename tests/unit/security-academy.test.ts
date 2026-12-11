@@ -18,7 +18,7 @@
  * Against PGlite with the kon's real migrations and several users.
  */
 
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -33,6 +33,8 @@ import { createAcademyLMSRoutes } from "../../kons/kon-academy-lms/academy-lms.r
 import * as schema from "../../kons/kon-academy-lms/academy-lms.schema";
 import { registerAcademyPolicy } from "../../kons/kon-academy-lms/academy.policy";
 import { validateCertificateCode } from "../../kons/kon-academy-lms/services/pdf.service";
+
+import { AGENT_FUNCTIONS } from "./helpers/safe-kons-bench";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const MIG = resolve(here, "../../kons/kon-academy-lms/migrations");
@@ -51,10 +53,12 @@ const INTRUDER = { id: "u-intruso", role: "user" }; // public sign-up, no profil
 
 beforeAll(async () => {
   client = await PGlite.create();
-  await client.exec(readFileSync(resolve(MIG, "0000_initial.sql"), "utf8"));
-  await client.exec(readFileSync(resolve(MIG, "0001_media_references.sql"), "utf8"));
-  await client.exec(readFileSync(resolve(MIG, "0002_unique_indexes.sql"), "utf8"));
-  await client.exec(readFileSync(resolve(MIG, "0006_english_names.sql"), "utf8"));
+  // The whole chain (row security included: as superuser it does not apply here), after the
+  // core's agent functions, which the host applies first.
+  await client.exec(readFileSync(AGENT_FUNCTIONS, "utf8"));
+  for (const f of readdirSync(MIG).filter((m) => /^\d{4}_.*\.sql$/.test(m)).sort()) {
+    await client.exec(readFileSync(resolve(MIG, f), "utf8"));
+  }
   registerAcademyPolicy();
 
   const ctx = createTestKonContext({
@@ -106,8 +110,8 @@ beforeEach(async () => {
       ('pf3', 'u-ana', 'student'), ('pf4', 'u-bea', 'student'),
       ('pf5', 'u-carla', 'student');
 
-    INSERT INTO courses (id, title, description) VALUES
-      ('c1', 'Seguridad', 'Curso 1'), ('c2', 'Other', 'Curso 2');
+    INSERT INTO courses (id, title, description, status) VALUES
+      ('c1', 'Seguridad', 'Curso 1', 'published'), ('c2', 'Other', 'Curso 2', 'published');
     INSERT INTO course_modules (id, course_id, title, position) VALUES ('m1', 'c1', 'Module 1', 1);
     INSERT INTO topics (id, module_id, title, content, position) VALUES
       ('t1', 'm1', 'Tema 1', 'content', 1);
@@ -212,14 +216,15 @@ describe("quizzes: no shortcuts", () => {
 
   it("attempts have a cap and a passed quiz is not repeated", async () => {
     like(ANA);
-    for (let i = 0; i < 5; i++) {
+    // 3 per window by default (1.3.0; before, 5 for life).
+    for (let i = 0; i < 3; i++) {
       expect(
         (await request("POST", "/quizzes/q1/answer", { answers: { p1: "o2" } })).status
       ).toBe(200);
     }
-    expect(
-      (await request("POST", "/quizzes/q1/answer", { answers: { p1: "o1", p2: "o3" } })).status
-    ).toBe(429);
+    const spent = await request("POST", "/quizzes/q1/answer", { answers: { p1: "o1", p2: "o3" } });
+    expect(spent.status).toBe(429);
+    expect(Number(spent.headers.get("Retry-After"))).toBeGreaterThan(0);
 
     like(CARLA);
     expect(

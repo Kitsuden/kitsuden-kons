@@ -45,8 +45,9 @@ beforeAll(async () => {
   client = await migratedBase(KON, chain);
   await client.exec(readFileSync(OWNED_TABLES, "utf8"));
   await client.exec(`
-    INSERT INTO courses (id, title, description, created_at) VALUES
-      ('c1', 'Safety', 'Course 1', '2026-01-01'), ('c2', 'First aid', 'Course 2', '2026-02-01');
+    INSERT INTO courses (id, title, description, created_at, status) VALUES
+      ('c1', 'Safety', 'Course 1', '2026-01-01', 'published'),
+      ('c2', 'First aid', 'Course 2', '2026-02-01', 'published');
     INSERT INTO assignments (id, course_id, user_id) VALUES
       ('a1', 'c1', '${A}'), ('a2', 'c1', '${B}'), ('a3', 'c2', '${A}');
     INSERT INTO course_progress (id, user_id, course_id) VALUES

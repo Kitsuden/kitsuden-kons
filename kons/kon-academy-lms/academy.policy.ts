@@ -37,6 +37,8 @@ export interface CourseForStudent {
   id: string;
   assigned: boolean;
   active?: boolean;
+  /** A draft course is seen by those who manage the academy only. */
+  published?: boolean;
 }
 
 /** The kon's short name, the one its scopes use (`academy-lms:*`, `kon:academy-lms:*`). */
@@ -81,7 +83,7 @@ export function registerAcademyPolicy(): void {
   definePolicy<CourseForStudent>("academy-course", {
     view: (u, course) =>
       managesAcademy(u as AcademyActor | null) ||
-      (Boolean(u?.id) && course.assigned && course.active !== false),
+      (Boolean(u?.id) && course.assigned && course.active !== false && course.published !== false),
   });
 }
 
