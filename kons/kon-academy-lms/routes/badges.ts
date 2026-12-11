@@ -16,7 +16,7 @@ import { badgeAwardTable, badgeTable, type Badge } from "../academy-lms.schema";
 import { ACADEMY_EVENTS, type AcademyKit } from "../academy.kit";
 import { first } from "../academy.queries";
 import { ADMINISTER, ANY_ACCOUNT, registry, validatedAsBefore } from "../operations";
-import { Obj } from "../schemas";
+import { Obj, optionalPage, pageOf, pagedListing, query } from "../schemas";
 import { BadgeRuleSchema } from "../services/badges";
 
 type Registry = ReturnType<typeof registry>;
@@ -74,14 +74,30 @@ export function registerBadgeRoutes(app: Registry, kit: AcademyKit): void {
 
   const badgeByKey = (key: string) => first(dbInstance, badgeTable, eq(badgeTable.key, key));
 
-  async function awardsOf(userId: string) {
-    const rows = await dbInstance
+  /** One person's awards, newest first; a page when `limit` comes (without it, all of them). */
+  async function awardsOf(userId: string, page: { limit?: number; offset: number }) {
+    const mine = eq(badgeAwardTable.userId, userId);
+    const selected = dbInstance
       .select({ award: badgeAwardTable, badge: badgeTable })
       .from(badgeAwardTable)
       .innerJoin(badgeTable, eq(badgeTable.id, badgeAwardTable.badgeId))
-      .where(eq(badgeAwardTable.userId, userId))
-      .orderBy(desc(badgeAwardTable.awardedAt));
-    return rows.map(({ award, badge }) => ({
+      .where(mine)
+      // The id breaks ties, so pages neither repeat nor skip an award.
+      .orderBy(desc(badgeAwardTable.awardedAt), desc(badgeAwardTable.id))
+      .offset(page.offset)
+      .$dynamic();
+    const rows = await (page.limit === undefined ? selected : selected.limit(page.limit + 1));
+    const hasMore = page.limit !== undefined && rows.length > page.limit;
+    const shownRows = hasMore ? rows.slice(0, page.limit) : rows;
+    const total =
+      page.limit === undefined
+        ? page.offset + shownRows.length
+        : Number((await dbInstance.select({ n: count() }).from(badgeAwardTable).where(mine))[0].n);
+    return { awards: shownRows.map(awardShown), total, hasMore };
+  }
+
+  function awardShown({ award, badge }: { award: typeof badgeAwardTable.$inferSelect; badge: Badge }) {
+    return {
       id: award.id,
       subject: award.subject,
       source: award.source,
@@ -89,7 +105,7 @@ export function registerBadgeRoutes(app: Registry, kit: AcademyKit): void {
       reason: award.reason,
       awardedAt: award.awardedAt,
       badge: shown(badge, false),
-    }));
+    };
   }
 
   // ── Catalog ──────────────────────────────────────────────────────────────────
@@ -101,6 +117,7 @@ export function registerBadgeRoutes(app: Registry, kit: AcademyKit): void {
       summary: "The academy's badges",
       description: "The active badges: key, name, description, image and color, without their rules. Public.",
       access: "public",
+      unpaginated: "The badges academy administrators create by hand: a short catalogue, read whole.",
       output: { schema: z.object({ badges: z.array(Obj) }).passthrough() },
     },
     async (c) => {
@@ -121,6 +138,7 @@ export function registerBadgeRoutes(app: Registry, kit: AcademyKit): void {
       description:
         "Every badge, switched off ones included, with its rule and how many people earned it. Academy administrators.",
       access: "session",
+      unpaginated: "The badges academy administrators create by hand: a short catalogue, read whole.",
       permission: ADMINISTER,
       before: [withAcademyRole],
       output: { schema: z.object({ badges: z.array(Obj) }).passthrough() },
@@ -233,14 +251,15 @@ export function registerBadgeRoutes(app: Registry, kit: AcademyKit): void {
     {
       id: "list-my-badges",
       summary: "My badges",
-      description: "The badges the caller earned, newest first, with what earned each. Any signed-in account.",
+      description: "The badges the caller earned, newest first, with what earned each. Every one unless you send `limit` (1-500) and `offset` page it; `total` counts all and `hasMore` says whether more follow. Any signed-in account.",
       access: "session",
       permission: ANY_ACCOUNT,
-      output: { schema: z.object({ awards: z.array(Obj) }).passthrough() },
+      input: { query: query({ ...optionalPage(500) }) },
+      output: { schema: pagedListing("awards", Obj) },
     },
-    async (c) => {
+    async (c, input) => {
       const actor = await actorOf(c);
-      return c.json({ awards: await awardsOf(actor.id!) });
+      return c.json(await awardsOf(actor.id!, pageOf(input)));
     }
   );
 
@@ -249,14 +268,14 @@ export function registerBadgeRoutes(app: Registry, kit: AcademyKit): void {
     {
       id: "list-person-badges",
       summary: "A person's badges",
-      description: "The badges one person earned. Academy administrators.",
+      description: "The badges one person earned, newest first. Every one unless you send `limit` (1-500) and `offset` page it; `total` counts all and `hasMore` says whether more follow. Academy administrators.",
       access: "session",
       permission: ADMINISTER,
       before: [withAcademyRole],
-      input: { params: UserParam },
-      output: { schema: z.object({ awards: z.array(Obj) }).passthrough() },
+      input: { params: UserParam, query: query({ ...optionalPage(500) }) },
+      output: { schema: pagedListing("awards", Obj) },
     },
-    async (c) => c.json({ awards: await awardsOf(c.req.param("id")) })
+    async (c, input) => c.json(await awardsOf(c.req.param("id"), pageOf(input)))
   );
 
   app.post(

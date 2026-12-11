@@ -32,7 +32,7 @@ import { ACADEMY_EVENTS, type AcademyKit } from "../academy.kit";
 import { managesAcademy } from "../academy.policy";
 import { first } from "../academy.queries";
 import { ADMINISTER, ANY_ACCOUNT, MANAGE, registry, validatedAsBefore } from "../operations";
-import { Obj, ParamId, Row, withRow } from "../schemas";
+import { Obj, optionalPage, pageOf, pagedListing, ParamId, query, Row, withRow } from "../schemas";
 
 type Registry = ReturnType<typeof registry>;
 
@@ -565,14 +565,16 @@ export function registerTaskRoutes(app: Registry, kit: AcademyKit): void {
       id: "list-my-appeals",
       summary: "My appeals",
       description:
-        "Your appeals, newest first, with their status and the answer when resolved. Any signed-in account (an agent needs user:act or an academy-lms scope).",
+        "Your appeals, newest first, with their status and the answer when resolved. Every one unless you send `limit` (1-500) and `offset` page it; `total` counts all and `hasMore` says whether more follow. Any signed-in account (an agent needs user:act or an academy-lms scope).",
       access: "session",
       permission: ANY_ACCOUNT,
-      output: { schema: z.object({ appeals: z.array(Obj), total: z.number() }).passthrough() },
+      input: { query: query({ ...optionalPage(500) }) },
+      output: { schema: pagedListing("appeals", Obj) },
     },
-    async (c) => {
+    async (c, input) => {
       const actor = await actorOf(c);
-      const appeals = await dbInstance
+      const { limit, offset } = pageOf(input);
+      const all = await dbInstance
         .select({
           id: gradeAppealTable.id,
           submissionId: gradeAppealTable.submissionId,
@@ -585,8 +587,10 @@ export function registerTaskRoutes(app: Registry, kit: AcademyKit): void {
         })
         .from(gradeAppealTable)
         .where(eq(gradeAppealTable.userId, actor.id!))
-        .orderBy(desc(gradeAppealTable.createdAt));
-      return c.json({ appeals, total: appeals.length });
+        .orderBy(desc(gradeAppealTable.createdAt), desc(gradeAppealTable.id));
+      // One appeal per graded item a person owns: few, so the page is cut here.
+      const appeals = limit === undefined ? all.slice(offset) : all.slice(offset, offset + limit);
+      return c.json({ appeals, total: all.length, hasMore: offset + appeals.length < all.length });
     }
   );
 
@@ -602,24 +606,27 @@ export function registerTaskRoutes(app: Registry, kit: AcademyKit): void {
       before: [withAcademyRole],
       input: {
         query: z
-          .object({ status: z.enum(["open", "accepted", "rejected"]).default("open") })
+          .object({ status: z.enum(["open", "accepted", "rejected"]).default("open"), ...optionalPage(500) })
           .passthrough(),
       },
-      output: { schema: z.object({ appeals: z.array(Obj), total: z.number() }).passthrough() },
+      output: { schema: pagedListing("appeals", Obj) },
     },
     async (c, input) => {
       const actor = await actorOf(c);
       const status = (input.query as { status: string }).status;
+      const { limit, offset } = pageOf(input);
       const rows = await dbInstance
         .select()
         .from(gradeAppealTable)
         .where(eq(gradeAppealTable.status, status))
-        .orderBy(asc(gradeAppealTable.createdAt));
+        .orderBy(asc(gradeAppealTable.createdAt), asc(gradeAppealTable.id));
       const mine: typeof rows = [];
       for (const r of rows) {
         if (!(await outsideTheirGroups(actor, { userIds: [r.userId] }))) mine.push(r);
       }
-      return c.json({ appeals: mine, total: mine.length });
+      // The page is cut after the group filter: cut before it, a supervisor's pages would skip appeals.
+      const appeals = limit === undefined ? mine.slice(offset) : mine.slice(offset, offset + limit);
+      return c.json({ appeals, total: mine.length, hasMore: offset + appeals.length < mine.length });
     }
   );
 

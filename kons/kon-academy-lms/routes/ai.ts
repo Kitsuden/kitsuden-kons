@@ -15,7 +15,7 @@
  *     turns it on and the learner consents; marked as AI; stored apart, it never counts toward
  *     progress, results or certificates. The model gets what the learner did, never who they are.
  */
-import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, isNull, sql } from "drizzle-orm";
 import { z } from "@kitsuden/engine/zod";
 
 import {
@@ -39,7 +39,7 @@ import { isPublished, type AcademyKit } from "../academy.kit";
 import { managesAcademy } from "../academy.policy";
 import { first } from "../academy.queries";
 import { ADMINISTER, ANY_ACCOUNT, MANAGE, inSeries, registry, validatedAsBefore } from "../operations";
-import { Obj, ParamId, Row } from "../schemas";
+import { Obj, optionalPage, pageOf, pagedListing, ParamId, query, Row } from "../schemas";
 import { AiProblem, MATERIAL_MAX, aiRun, clip, parseJsonAnswer, useQuota } from "../services/ai";
 import { sceneProblem } from "../services/scene";
 import { scoreAgainst } from "./tasks";
@@ -150,7 +150,13 @@ const CardBody = z
 const NewCardBody = z
   .object({ kind: z.enum(["card", "term"]).optional(), front: short(500), back: short(2000) })
   .strict();
-const ItemsQuery = z.object({ courseId: z.string().max(64).optional() }).passthrough();
+const ItemsQuery = z
+  .object({
+    courseId: z.string().max(64).optional(),
+    limit: z.coerce.number().int().min(1).max(100).default(100).describe("Items per page (1-100, default 100)"),
+    offset: z.coerce.number().int().min(0).default(0).describe("Items to skip"),
+  })
+  .passthrough();
 
 const AI_ERRORS = [
   "KITSUDEN_E_NOT_FOUND",
@@ -823,25 +829,40 @@ export function registerAiRoutes(app: Registry, kit: AcademyKit): void {
       id: "list-course-cards",
       summary: "A course's flashcards and glossary",
       description:
-        "Its cards and glossary terms in order. Learners assigned to the course see the published ones; managers see drafts too, with their origin (`person` or `ai`).",
+        "Its cards and glossary terms in order. Learners assigned to the course see the published ones; managers see drafts too, with their origin (`person` or `ai`). Every one unless you send `limit` (1-500) and `offset` page it; `total` counts all and `hasMore` says whether more follow.",
       access: "session",
       permission: ANY_ACCOUNT,
       before: [withAcademyRole],
-      input: { params: ParamId("Course id") },
-      output: { schema: z.object({ cards: z.array(Row) }).passthrough() },
+      input: { params: ParamId("Course id"), query: query({ ...optionalPage(500) }) },
+      output: { schema: pagedListing("cards") },
       errors: ["KITSUDEN_E_NOT_FOUND"],
     },
-    async (c) => {
+    async (c, input) => {
+      const { limit, offset } = pageOf(input);
       const actor = await actorOf(c);
       const course = await courseRow(c.req.param("id"));
       if (!course || !(await canViewCourse(actor, course))) return c.json({ error: "Course not found" }, 404);
       const team = managesAcademy(actor);
-      const cards = await dbInstance
+      const visible = and(
+        eq(courseCardTable.courseId, course.id),
+        team ? sql`true` : eq(courseCardTable.status, "published")
+      );
+      const selected = dbInstance
         .select()
         .from(courseCardTable)
-        .where(and(eq(courseCardTable.courseId, course.id), team ? sql`true` : eq(courseCardTable.status, "published")))
-        .orderBy(asc(courseCardTable.kind), asc(courseCardTable.position));
-      return c.json({ cards });
+        .where(visible)
+        // The id breaks ties, so pages neither repeat nor skip a card.
+        .orderBy(asc(courseCardTable.kind), asc(courseCardTable.position), asc(courseCardTable.id))
+        .offset(offset)
+        .$dynamic();
+      const rows = await (limit === undefined ? selected : selected.limit(limit + 1));
+      const hasMore = limit !== undefined && rows.length > limit;
+      const cards = hasMore ? rows.slice(0, limit) : rows;
+      const total =
+        limit === undefined
+          ? offset + cards.length
+          : Number((await dbInstance.select({ n: count() }).from(courseCardTable).where(visible))[0].n);
+      return c.json({ cards, total, hasMore });
     }
   );
 
@@ -1142,24 +1163,34 @@ export function registerAiRoutes(app: Registry, kit: AcademyKit): void {
       id: "list-my-ai-items",
       summary: "What the academy's AI made for you",
       description:
-        "Your tutor answers, practice and explanations, newest first (100 at most); `courseId` narrows it to one course.",
+        "Your tutor answers, practice and explanations, newest first; `courseId` narrows it to one course. `limit` (1-100, default 100) and `offset` page it; `hasMore` says whether more follow.",
       access: "session",
       permission: ANY_ACCOUNT,
       input: { query: ItemsQuery },
-      output: { schema: z.object({ items: z.array(Row) }).passthrough() },
+      output: {
+        schema: z
+          .object({
+            items: z.array(Row),
+            hasMore: z.boolean().describe("More items after this page: ask again with `offset` + `limit`."),
+          })
+          .passthrough(),
+      },
     },
-    async (c) => {
+    async (c, input) => {
       const actor = await actorOf(c);
-      const courseId = c.req.query("courseId");
-      const items = await dbInstance
+      const { courseId, limit, offset } = input.query as z.infer<typeof ItemsQuery>;
+      const rows = await dbInstance
         .select()
         .from(aiLearnerItemTable)
         .where(
           and(eq(aiLearnerItemTable.userId, actor.id!), courseId ? eq(aiLearnerItemTable.courseId, courseId) : sql`true`)
         )
-        .orderBy(desc(aiLearnerItemTable.createdAt))
-        .limit(100);
-      return c.json({ items });
+        // The id breaks ties, so pages neither repeat nor skip an item.
+        .orderBy(desc(aiLearnerItemTable.createdAt), desc(aiLearnerItemTable.id))
+        .offset(offset)
+        .limit(limit + 1);
+      const hasMore = rows.length > limit;
+      return c.json({ items: hasMore ? rows.slice(0, limit) : rows, hasMore });
     }
   );
 

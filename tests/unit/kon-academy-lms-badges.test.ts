@@ -172,6 +172,19 @@ describe("rules on academy events", () => {
     expect(emitted.filter((e) => e.name === "academy-lms:badge.awarded")).toHaveLength(3);
   });
 
+  it("awards come in pages when `limit` is sent, every one without it", async () => {
+    const all = (await call("a", "GET", "/me/badges")).body;
+    expect(all).toMatchObject({ total: 3, hasMore: false });
+    const first = (await call("a", "GET", "/me/badges?limit=2")).body;
+    const rest = (await call("a", "GET", "/me/badges?limit=2&offset=2")).body;
+    expect(first).toMatchObject({ total: 3, hasMore: true });
+    expect(rest).toMatchObject({ total: 3, hasMore: false });
+    expect([...first.awards, ...rest.awards].map((a: { id: string }) => a.id)).toEqual(
+      all.awards.map((a: { id: string }) => a.id)
+    );
+    expect((await call("admin", "GET", `/people/${A}/badges?limit=1`)).body).toMatchObject({ total: 3, hasMore: true });
+  });
+
   it("a switched-off badge is no longer earned nor listed", async () => {
     expect((await call("admin", "PUT", "/badges/module-c1", { active: false })).status).toBe(200);
     await delivered("academy-lms:module.completed", { courseId: "c1", moduleId: "m3", userId: A });

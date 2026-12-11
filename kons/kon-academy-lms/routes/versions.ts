@@ -220,6 +220,7 @@ export function registerVersionRoutes(app: Registry, kit: AcademyKit): void {
     "/courses/:id/versions",
     {
       id: "list-course-versions",
+      unpaginated: "One row per time a person published this course by hand: a short history, read whole.",
       summary: "Published versions of a course",
       description:
         "The versions of a course (number, SHA-256 of its content, when and by whom it was published), newest first, and whether the course changed since its last version. Academy managers (administrator, supervisor or a global admin).",

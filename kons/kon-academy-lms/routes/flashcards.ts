@@ -163,7 +163,7 @@ export function registerFlashcardRoutes(app: Registry, kit: AcademyKit): void {
       id: "list-due-flashcards",
       summary: "Flashcards due for review",
       description:
-        "The cards due now: questions of quizzes you passed, never reviewed or whose review date came. Each has the question (front), the right answer and its explanation (back) and its review state. Filter by courseId; `limit` 1-100 (default 20). `totalDue` counts all that are due. Any signed-in account (an agent needs user:act or an academy-lms scope).",
+        "The cards due now: questions of quizzes you passed, never reviewed or whose review date came. Each has the question (front), the right answer and its explanation (back) and its review state. Filter by courseId; `limit` 1-100 (default 20) and `offset` page it. `totalDue` counts all that are due and `hasMore` says whether more follow. Any signed-in account (an agent needs user:act or an academy-lms scope).",
       access: "session",
       permission: ANY_ACCOUNT,
       input: {
@@ -171,6 +171,7 @@ export function registerFlashcardRoutes(app: Registry, kit: AcademyKit): void {
           .object({
             courseId: z.string().max(64).optional().describe("Only cards of this course"),
             limit: z.coerce.number().int().min(1).max(100).default(20),
+            offset: z.coerce.number().int().min(0).default(0).describe("Cards to skip"),
           })
           .passthrough(),
       },
@@ -180,7 +181,9 @@ export function registerFlashcardRoutes(app: Registry, kit: AcademyKit): void {
     },
     async (c, input) => {
       const actor = await actorOf(c);
-      const q = (input.query ?? {}) as { courseId?: string; limit?: number };
+      const q = (input.query ?? {}) as { courseId?: string; limit?: number; offset?: number };
+      const limit = q.limit ?? 20;
+      const offset = q.offset ?? 0;
       const now = new Date();
       const due = (await eligibleCards(actor, { courseId: q.courseId }))
         .filter((card) => !card.state || new Date(card.state.dueAt).getTime() <= now.getTime())
@@ -195,8 +198,9 @@ export function registerFlashcardRoutes(app: Registry, kit: AcademyKit): void {
                 : 0
         );
       return c.json({
-        cards: due.slice(0, q.limit ?? 20),
+        cards: due.slice(offset, offset + limit),
         totalDue: due.length,
+        hasMore: offset + limit < due.length,
         streak: await streakFor(actor.id!, now),
       });
     }

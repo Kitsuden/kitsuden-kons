@@ -225,13 +225,13 @@ bounded and read whole.
 | `POST /api/academy/certificates/:courseId/recertify` | signed in | Start again an expired certificate: sets the course's quiz results aside (a manager may pass `userId`) |
 | `GET /api/academy/credentials/:code` | signed in | My certificate as a signed Open Badges 3.0 credential (410 if not valid, 503 without a secrets key) |
 | `GET /api/academy/credentials/issuer` | public | The `did:key` and public key that sign credentials |
-| `GET /api/academy/flashcards/due` | signed in | Cards due for review from the quizzes I passed, with my streak |
+| `GET /api/academy/flashcards/due` | signed in | Cards due for review from the quizzes I passed, with my streak (`limit`, `offset`, `hasMore`) |
 | `GET /api/academy/flashcards/streak` | signed in | My review streak (current, longest, reviewed today) |
 | `POST /api/academy/flashcards/:id/review` | signed in | Grade a card 0-5; SM-2 schedules its next review |
 | `GET /api/academy/tasks/:id` | signed in | An open task and my submissions with their grades |
 | `POST /api/academy/tasks/:id/submissions` | signed in | Submit an answer (409 while one waits for a grade, or once passed) |
 | `POST /api/academy/appeals` | signed in | Appeal a graded submission or a failed quiz result, once per item |
-| `GET /api/academy/appeals/mine` | signed in | My appeals and their answers |
+| `GET /api/academy/appeals/mine` | signed in | My appeals and their answers (pages: `limit`, `offset`) |
 | `GET /api/academy/dashboard/my-progress` | signed in | My progress |
 | `GET /api/academy/learning-paths` | signed in | Active learning paths; filter `category` |
 | `GET /api/academy/learning-paths/mine` | signed in | Learning paths assigned to me |
@@ -257,7 +257,7 @@ when the model's answer is not usable (nothing written) and 422 when a core filt
 | `POST /api/academy/ai/topics/:id/scene` | administrator | A tallao-stage scene as a new inactive `scene` topic after the topic |
 | `POST /api/academy/ai/courses/:id/translation` | administrator | The course's active content in another `language`, as a new draft course (409 if too large; scene topics are skipped and counted) |
 | `POST /api/academy/ai/submissions/:id/grade-proposal` | manager | A grade proposal for a task submission (`proposedOrigin: "ai"`), never final |
-| `GET /api/academy/courses/:id/cards` | signed in | A course's cards and glossary: published ones for learners, all for managers |
+| `GET /api/academy/courses/:id/cards` | signed in | A course's cards and glossary: published ones for learners, all for managers (pages: `limit`, `offset`) |
 | `POST /api/academy/courses/:id/cards` | administrator | Add a card or term by hand (draft) |
 | `PUT /api/academy/cards/:id` | administrator | Edit a card, or publish it (`status: "published"`) |
 | `DELETE /api/academy/cards/:id` | administrator | Delete a card |
@@ -266,7 +266,7 @@ when the model's answer is not usable (nothing written) and 422 when a core filt
 | `POST /api/academy/ai/courses/:id/tutor` | signed in | Ask a course's tutor (`message`); answers from the published course only and remembers my last 3 questions on it |
 | `POST /api/academy/ai/quizzes/:id/practice` | signed in | New practice questions on the ideas I got wrong in my last attempt, from the module's lessons (409 before an attempt, and for a quiz that shows only the score) |
 | `POST /api/academy/ai/topics/:id/explanation` | signed in | The topic explained again, `simpler` or `deeper` |
-| `GET /api/academy/ai/my-items` | signed in | What the AI made for me (filter `courseId`) |
+| `GET /api/academy/ai/my-items` | signed in | What the AI made for me (filter `courseId`; 100 per page, `offset` and `hasMore`) |
 | `DELETE /api/academy/ai/my-items` | signed in | Delete it all; consent stays as it is |
 
 ### Catalog and scenes (since 1.4.0)
@@ -304,8 +304,8 @@ when the model's answer is not usable (nothing written) and 422 when a core filt
 | `POST /api/academy/badges` | administrator | Create a badge, with or without a rule; 409 if the key exists |
 | `PUT /api/academy/badges/:id` | administrator | Change it by key, or switch it off (`active: false`) |
 | `DELETE /api/academy/badges/:id` | administrator | Delete it and its awards |
-| `GET /api/academy/me/badges` | signed in | My badges, newest first |
-| `GET /api/academy/people/:id/badges` | administrator | A person's badges |
+| `GET /api/academy/me/badges` | signed in | My badges, newest first (pages: `limit`, `offset`) |
+| `GET /api/academy/people/:id/badges` | administrator | A person's badges (pages: `limit`, `offset`) |
 | `POST /api/academy/badge-awards` | administrator | Award by hand, once per `subject`; 200 with `already: true` if it was |
 | `DELETE /api/academy/badge-awards/:id` | administrator | Revoke an award |
 
@@ -397,7 +397,7 @@ when the model's answer is not usable (nothing written) and 422 when a core filt
 | `POST /api/academy/certificates/:code/revoke` | administrator | Revoke a certificate with a reason |
 | `GET /api/academy/submissions` | manager | Task submissions of the learners I manage, to grade |
 | `POST /api/academy/submissions/:id/grade` | manager | Grade against the rubric; from an agent it is only a proposal |
-| `GET /api/academy/appeals` | manager | Appeals of the learners I manage |
+| `GET /api/academy/appeals` | manager | Appeals of the learners I manage (pages: `limit`, `offset`) |
 | `POST /api/academy/appeals/:id/resolve` | manager | Accept (with new points for a task) or reject; people only, not agents |
 
 ## Who can do what
