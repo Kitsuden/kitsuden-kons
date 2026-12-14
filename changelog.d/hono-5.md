@@ -3,3 +3,5 @@
   and kon-crm compile on both: the routes that read a body field by field ask for
   `c.req.json<LooseBody>()` (hono 5 types the body as `unknown`), and kon-crm's custom-field
   filters take a query value that may be `undefined`.
+- **unzipper 0.12.5** (through `exceljs`, kon-academy-lms): 0.12.4 has a Zip Slip arbitrary file
+  write (CVE-2026-59972, GHSA-2756-j7rr-9464). The override that pinned it now pins the fix.
