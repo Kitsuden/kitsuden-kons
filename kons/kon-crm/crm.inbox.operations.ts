@@ -7,7 +7,7 @@
  * the owner (migrations/0015_inbox.sql), and a person needs no CRM access to sync their own mailbox.
  */
 
-import { defineOperation, type AnyOperation } from "@kitsuden/engine";
+import { defineOperation, type AnyOperation } from "@kitsuden/kon-sdk";
 import type { OperationContext, ValidatedInput, KonOperation } from "@kitsuden/shared";
 import type { Context } from "hono";
 

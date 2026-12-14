@@ -18,7 +18,7 @@
  * host rolls back the transaction.
  */
 
-import type { AuthzUser } from "@kitsuden/engine";
+import type { AuthzUser } from "@kitsuden/kon-sdk";
 import type { KonAuth } from "@kitsuden/shared";
 import type { Context, MiddlewareHandler } from "hono";
 

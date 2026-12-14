@@ -11,7 +11,7 @@
  *     issuer's `did:key`, with no request to this server.
  */
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
-import { z } from "@kitsuden/engine/zod";
+import { z } from "@kitsuden/kon-sdk/zod";
 import { isSealedSecret } from "@kitsuden/shared";
 
 import {

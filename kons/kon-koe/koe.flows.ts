@@ -40,10 +40,10 @@
  * text, and the contact may answer with the number, the title or the id.
  */
 
-import { AppError, asSystem, queue } from "@kitsuden/engine";
+import { AppError, asSystem, queue } from "@kitsuden/kon-sdk";
 import { evaluateCondition, RULE_OPERATORS, type KonContext, type RuleOperator } from "@kitsuden/shared";
 import { and, desc, eq, sql } from "drizzle-orm";
-import { z } from "@kitsuden/engine/zod";
+import { z } from "@kitsuden/kon-sdk/zod";
 
 import { adapterOf } from "./channels";
 import type { Interactive } from "./channels/types";

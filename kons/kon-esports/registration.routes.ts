@@ -22,11 +22,11 @@
  * ─────────────────────────────────────────────────────────────────────────────
  */
 
-import { can, type AuthzUser, type AnyOperation } from "@kitsuden/engine";
+import { can, type AuthzUser, type AnyOperation } from "@kitsuden/kon-sdk";
 import type { KonContext } from "@kitsuden/shared";
 import { and, asc, count, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import type { Context } from "hono";
-import { z } from "@kitsuden/engine/zod";
+import { z } from "@kitsuden/kon-sdk/zod";
 
 import { applyResult } from "./bracket.persistence";
 import { canCheckIn } from "./checkin";

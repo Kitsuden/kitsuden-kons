@@ -13,7 +13,7 @@
  */
 import type { Context } from "hono";
 import { and, asc, count, desc, eq, gte, inArray, isNull, sql } from "drizzle-orm";
-import { z } from "@kitsuden/engine/zod";
+import { z } from "@kitsuden/kon-sdk/zod";
 
 import {
   communitySettingsTable,

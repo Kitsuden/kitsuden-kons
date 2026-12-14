@@ -10,7 +10,7 @@
  * starts at 0, and each next one at more points than the last. Levels are numbered from 1.
  */
 import { and, count, eq, gte, inArray, isNull, sql } from "drizzle-orm";
-import { z } from "@kitsuden/engine/zod";
+import { z } from "@kitsuden/kon-sdk/zod";
 
 import { courseProgressTable, quizResultTable } from "../academy-lms.schema";
 import type { AcademyDb } from "../academy.db";

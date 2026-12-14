@@ -21,7 +21,7 @@
 
 import { randomBytes } from "node:crypto";
 
-import { attemptSql, mail, background, type SentMessage } from "@kitsuden/engine";
+import { attemptSql, mail, background, type SentMessage } from "@kitsuden/kon-sdk";
 import { and, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
 
 import type { NewsletterDb } from "./newsletter.db";

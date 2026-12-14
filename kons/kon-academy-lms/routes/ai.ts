@@ -16,7 +16,7 @@
  *     progress, results or certificates. The model gets what the learner did, never who they are.
  */
 import { and, asc, count, desc, eq, isNull, sql } from "drizzle-orm";
-import { z } from "@kitsuden/engine/zod";
+import { z } from "@kitsuden/kon-sdk/zod";
 
 import {
   aiConsentTable,

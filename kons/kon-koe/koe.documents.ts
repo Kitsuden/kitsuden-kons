@@ -18,7 +18,7 @@
  * document. The Postgres queue delivers at least once.
  */
 
-import { asSystem, PermanentError, type QueueJob } from "@kitsuden/engine";
+import { asSystem, PermanentError, type QueueJob } from "@kitsuden/kon-sdk";
 import type { KonContext } from "@kitsuden/shared";
 import { and, eq } from "drizzle-orm";
 

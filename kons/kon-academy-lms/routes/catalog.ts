@@ -11,7 +11,7 @@
  * browser: passing it completes the topic and counts toward the course's progress.
  */
 import { and, asc, count, eq, inArray, sql } from "drizzle-orm";
-import { z } from "@kitsuden/engine/zod";
+import { z } from "@kitsuden/kon-sdk/zod";
 
 import {
   assignmentTable,

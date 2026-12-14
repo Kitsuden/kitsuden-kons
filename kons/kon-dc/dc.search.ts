@@ -11,7 +11,7 @@
  * when the API has its service: without it, the member is told the server's operator must set it up.
  */
 
-import { z } from "@kitsuden/engine/zod";
+import { z } from "@kitsuden/kon-sdk/zod";
 
 import { clip, cooledDown, defineDcModule, messageOf, registerDcModule, type DcModule, type Reply } from "./dc.modules";
 import type { SlashCommandPayload } from "./dc.rest";

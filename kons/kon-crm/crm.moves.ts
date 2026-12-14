@@ -15,7 +15,7 @@
  * A deal already in the stage is not an error: `already: true`, nothing written, nothing emitted.
  */
 
-import { AppError } from "@kitsuden/engine";
+import { AppError } from "@kitsuden/kon-sdk";
 import { eq } from "drizzle-orm";
 
 import { runStageActions } from "./crm.automation";

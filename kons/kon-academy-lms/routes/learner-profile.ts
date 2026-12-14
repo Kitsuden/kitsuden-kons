@@ -14,7 +14,7 @@
  * (routes/privacy.ts) include it, also when the core deletes the account.
  */
 import { eq } from "drizzle-orm";
-import { z } from "@kitsuden/engine/zod";
+import { z } from "@kitsuden/kon-sdk/zod";
 
 import { learnerProfileTable, type LearnerProfile } from "../academy-lms.schema";
 import type { AcademyDb } from "../academy.db";

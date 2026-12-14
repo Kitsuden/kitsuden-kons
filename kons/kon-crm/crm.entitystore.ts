@@ -19,7 +19,7 @@
  * the foreign key that tied it to the table).
  */
 
-import { AppError } from "@kitsuden/engine";
+import { AppError } from "@kitsuden/kon-sdk";
 import { createId } from "@paralleldrive/cuid2";
 import type { KonContext } from "@kitsuden/shared";
 import { and, desc, eq, sql } from "drizzle-orm";

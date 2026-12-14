@@ -37,12 +37,12 @@ import {
   respondError,
   operationsRouter,
   type AnyOperation,
-} from "@kitsuden/engine";
+} from "@kitsuden/kon-sdk";
 import type { KonContext } from "@kitsuden/shared";
 import { eq, and, or, sql, asc, desc, ilike, isNull, inArray, type SQL } from "drizzle-orm";
 import { Hono } from "hono";
 import type { Context } from "hono";
-import { z } from "@kitsuden/engine/zod";
+import { z } from "@kitsuden/kon-sdk/zod";
 
 import { rlsContext, dbDe, userOf } from "./directory.context";
 import type { DirectoryDb } from "./directory.db";

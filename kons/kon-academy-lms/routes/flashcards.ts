@@ -11,7 +11,7 @@
  * one review keeps the streak alive.
  */
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
-import { z } from "@kitsuden/engine/zod";
+import { z } from "@kitsuden/kon-sdk/zod";
 
 import {
   flashcardReviewTable,

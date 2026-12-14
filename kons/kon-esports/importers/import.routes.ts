@@ -19,10 +19,10 @@
  * ─────────────────────────────────────────────────────────────────────────────
  */
 
-import type { AnyOperation } from "@kitsuden/engine";
+import type { AnyOperation } from "@kitsuden/kon-sdk";
 import type { KonContext } from "@kitsuden/shared";
 import { desc, eq } from "drizzle-orm";
-import { z } from "@kitsuden/engine/zod";
+import { z } from "@kitsuden/kon-sdk/zod";
 
 import type { EsportsDb } from "../esports.db.js";
 import { prizePoolSnapshots, tournaments } from "../esports.schema.js";

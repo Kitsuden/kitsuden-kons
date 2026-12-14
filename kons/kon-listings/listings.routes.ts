@@ -37,8 +37,8 @@ import {
   isUuid,
   operationsRouter,
   type AnyOperation,
-} from "@kitsuden/engine";
-import { z } from "@kitsuden/engine/zod";
+} from "@kitsuden/kon-sdk";
+import { z } from "@kitsuden/kon-sdk/zod";
 import type { KonContext } from "@kitsuden/shared";
 import { and, asc, desc, eq, gte, ilike, lte, sql, type SQL } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";

@@ -25,9 +25,9 @@
  * `withoutMoney` removes.
  */
 
-import { AppError, neighbors } from "@kitsuden/engine";
+import { AppError, neighbors } from "@kitsuden/kon-sdk";
 import { desc, eq, inArray, or } from "drizzle-orm";
-import { z } from "@kitsuden/engine/zod";
+import { z } from "@kitsuden/kon-sdk/zod";
 
 import { LINK_TYPE } from "./crm.connected";
 import { inboxEvents, inboxMessages } from "./crm.inbox.schema";

@@ -10,7 +10,7 @@
 import { sceneForLearner } from "./services/scene";
 import { createHash, randomBytes, randomInt } from "node:crypto";
 
-import { can, isAgent, requireUser, type KonRouteContext } from "@kitsuden/engine";
+import { can, isAgent, requireUser, type KonRouteContext } from "@kitsuden/kon-sdk";
 import type { KonContext } from "@kitsuden/shared";
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { MiddlewareHandler } from "hono";

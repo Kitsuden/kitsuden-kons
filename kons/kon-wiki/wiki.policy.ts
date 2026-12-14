@@ -9,7 +9,7 @@
  * Deleting is admin-only and on purpose: in a wiki you do not delete, you revert —
  * and deleting a page takes its history with it, which is the irreplaceable part.
  */
-import { definePolicy, type AuthzUser } from "@kitsuden/engine";
+import { definePolicy, type AuthzUser } from "@kitsuden/kon-sdk";
 
 export interface WikiResource {
   id: string;

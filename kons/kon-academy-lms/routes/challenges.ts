@@ -23,7 +23,7 @@
  * these checks; participants read their challenges, the team reads them all.
  */
 import { and, asc, count, desc, eq, gte, inArray, ne, or, sql } from "drizzle-orm";
-import { z } from "@kitsuden/engine/zod";
+import { z } from "@kitsuden/kon-sdk/zod";
 
 import {
   assignmentTable,

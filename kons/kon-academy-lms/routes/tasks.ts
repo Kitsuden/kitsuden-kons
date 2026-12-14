@@ -17,7 +17,7 @@
  * is computed again.
  */
 import { and, asc, desc, eq, sql } from "drizzle-orm";
-import { z } from "@kitsuden/engine/zod";
+import { z } from "@kitsuden/kon-sdk/zod";
 
 import {
   gradeAppealTable,

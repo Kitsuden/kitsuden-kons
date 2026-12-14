@@ -16,7 +16,7 @@
  *   · Attempts are written only by the system (row security of 0016): the learner reads them.
  */
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
-import { z } from "@kitsuden/engine/zod";
+import { z } from "@kitsuden/kon-sdk/zod";
 
 import {
   courseTable,

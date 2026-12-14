@@ -16,8 +16,8 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-import { validateAgainstFields } from "@kitsuden/engine";
-import { z } from "@kitsuden/engine/zod";
+import { validateAgainstFields } from "@kitsuden/kon-sdk";
+import { z } from "@kitsuden/kon-sdk/zod";
 
 const Field = z.object({
   key: z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,62}$/),

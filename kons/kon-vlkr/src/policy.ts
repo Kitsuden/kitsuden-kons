@@ -13,7 +13,7 @@
  * The same rules kon-vekstudio had after the 2026-10-15 audit; kon-ocr-training's `configure`
  * folds into `operate` (vlkr's backends are configured on the vlkr server, not here).
  */
-import { actsAsUserIn, type AuthzUser, can, definePolicy } from "@kitsuden/engine";
+import { actsAsUserIn, type AuthzUser, can, definePolicy } from "@kitsuden/kon-sdk";
 
 export interface VlkrDocumentRecord {
   jobId?: string;

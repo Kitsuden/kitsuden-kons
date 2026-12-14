@@ -8,7 +8,7 @@
  * can react without the shop knowing about them.
  */
 
-import { mail } from "@kitsuden/engine";
+import { mail } from "@kitsuden/kon-sdk";
 import type { KonContext } from "@kitsuden/shared";
 import { asc, eq } from "drizzle-orm";
 

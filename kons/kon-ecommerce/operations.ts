@@ -14,7 +14,7 @@
  * MCP tool and the fine-grained scope `kon:ecommerce:<id>` come from.
  */
 
-import { AppError, defineOperation, type AnyOperation } from "@kitsuden/engine";
+import { AppError, defineOperation, type AnyOperation } from "@kitsuden/kon-sdk";
 import type { OperationContext, ValidatedInput, KonOperation } from "@kitsuden/shared";
 import type { Context } from "hono";
 

@@ -58,12 +58,12 @@
  * authorized the caller.
  */
 
-import { AppError, defineOperation, isUuid, operationsRouter, type AnyOperation } from "@kitsuden/engine";
+import { AppError, defineOperation, isUuid, operationsRouter, type AnyOperation } from "@kitsuden/kon-sdk";
 import type { KonContext } from "@kitsuden/shared";
 import { and, asc, desc, eq, isNull } from "drizzle-orm";
 import type { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
-import { z } from "@kitsuden/engine/zod";
+import { z } from "@kitsuden/kon-sdk/zod";
 
 import {
   BlueprintDefinition,

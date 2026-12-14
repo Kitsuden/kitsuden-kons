@@ -12,9 +12,9 @@
  *   · read: any member of the project.
  */
 
-import { AppError, isUuid, type AnyOperation } from "@kitsuden/engine";
+import { AppError, isUuid, type AnyOperation } from "@kitsuden/kon-sdk";
 import { and, asc, desc, eq, gte, inArray, lte, sql } from "drizzle-orm";
-import { z } from "@kitsuden/engine/zod";
+import { z } from "@kitsuden/kon-sdk/zod";
 
 import { isAgent, type AgileAccess } from "./agile.access";
 import type { AgileDb } from "./agile.db";

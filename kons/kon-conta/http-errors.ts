@@ -14,7 +14,7 @@
  *   · Anything else: generic 500, and the detail only to the log.
  */
 
-import { AppError, respondError } from "@kitsuden/engine";
+import { AppError, respondError } from "@kitsuden/kon-sdk";
 import type { Context } from "hono";
 
 /** The Postgres error inside `err` (drizzle wraps it in `cause`), if there is one. */

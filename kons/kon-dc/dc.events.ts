@@ -33,7 +33,7 @@
 
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 
-import { z } from "@kitsuden/engine/zod";
+import { z } from "@kitsuden/kon-sdk/zod";
 
 import { Snowflake } from "./dc.contract";
 import { langOf, translate, type Lang } from "./dc.i18n";

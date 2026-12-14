@@ -16,9 +16,9 @@
  * (migration 0006), which only touches the caller's own id.
  */
 
-import { AppError, isUuid, type AnyOperation } from "@kitsuden/engine";
+import { AppError, isUuid, type AnyOperation } from "@kitsuden/kon-sdk";
 import { and, asc, eq, sql } from "drizzle-orm";
-import { z } from "@kitsuden/engine/zod";
+import { z } from "@kitsuden/kon-sdk/zod";
 
 import type { AgileAccess } from "./agile.access";
 import type { AgileDb } from "./agile.db";

@@ -8,7 +8,7 @@
  * not change what an issued certificate certified: that version stays as it was published.
  */
 import { and, desc, eq, sql } from "drizzle-orm";
-import { z } from "@kitsuden/engine/zod";
+import { z } from "@kitsuden/kon-sdk/zod";
 
 import { courseTable, courseVersionTable, type Course } from "../academy-lms.schema";
 import { ACADEMY_EVENTS, type AcademyKit } from "../academy.kit";

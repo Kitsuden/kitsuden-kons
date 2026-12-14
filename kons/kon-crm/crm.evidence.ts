@@ -15,11 +15,11 @@
  * field, because nobody can tell it is wrong; a suggestion can be told apart.
  */
 
-import { AppError } from "@kitsuden/engine";
+import { AppError } from "@kitsuden/kon-sdk";
 import { createId } from "@paralleldrive/cuid2";
 import { and, asc, desc, eq, inArray, ne, sql, type SQL } from "drizzle-orm";
 import type { Context } from "hono";
-import { z } from "@kitsuden/engine/zod";
+import { z } from "@kitsuden/kon-sdk/zod";
 
 import { accessOf, customFieldProblems, hiddenFieldKeys } from "./crm.access";
 import { dbDe, userOf } from "./crm.context";

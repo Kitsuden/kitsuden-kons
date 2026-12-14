@@ -21,7 +21,7 @@
 import { randomBytes } from "node:crypto";
 
 import { and, eq, isNull, or, sql } from "drizzle-orm";
-import { z } from "@kitsuden/engine/zod";
+import { z } from "@kitsuden/kon-sdk/zod";
 
 import {
   activityLogTable,

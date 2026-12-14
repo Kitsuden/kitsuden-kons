@@ -13,7 +13,7 @@
  * `kon:listings:*`, `admin`): `isEffectiveStaff`. `actsAsUserIn("listings")` is the core's rule for
  * an agent using routes meant for any signed-in account.
  */
-import { actsAsUserIn, definePolicy, isEffectiveStaff, type AuthzUser } from "@kitsuden/engine";
+import { actsAsUserIn, definePolicy, isEffectiveStaff, type AuthzUser } from "@kitsuden/kon-sdk";
 
 export function isStaff(user: AuthzUser | null): boolean {
   return isEffectiveStaff(user, "listings");

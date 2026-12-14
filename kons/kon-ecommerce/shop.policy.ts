@@ -24,7 +24,7 @@ import {
   definePolicy,
   isEffectiveAdmin,
   isEffectiveStaff,
-} from "@kitsuden/engine";
+} from "@kitsuden/kon-sdk";
 
 export interface ProductResource {
   id: string;

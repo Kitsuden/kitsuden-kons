@@ -14,7 +14,7 @@
  */
 import { sql } from "drizzle-orm";
 import type { KonContext } from "@kitsuden/shared";
-import type { z } from "@kitsuden/engine/zod";
+import type { z } from "@kitsuden/kon-sdk/zod";
 
 import type { GeneratedBy } from "../academy-lms.schema";
 

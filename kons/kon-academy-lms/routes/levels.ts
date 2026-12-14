@@ -9,7 +9,7 @@
  * `academy-lms:level.reached` (`services/levels.ts`), which a badge rule may name.
  */
 import { eq } from "drizzle-orm";
-import { z } from "@kitsuden/engine/zod";
+import { z } from "@kitsuden/kon-sdk/zod";
 
 import { communitySettingsTable } from "../academy-lms.schema";
 import { type AcademyKit } from "../academy.kit";

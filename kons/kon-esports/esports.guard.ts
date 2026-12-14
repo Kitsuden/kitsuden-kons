@@ -10,7 +10,7 @@
  * enforces it and responds.
  */
 
-import { can, type AuthzUser } from "@kitsuden/engine";
+import { can, type AuthzUser } from "@kitsuden/kon-sdk";
 import type { Context, MiddlewareHandler, Next } from "hono";
 
 import "./esports.policy.js";

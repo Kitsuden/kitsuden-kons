@@ -21,7 +21,7 @@
  */
 import type { KonContext } from "@kitsuden/shared";
 import { and, eq, sql } from "drizzle-orm";
-import { z } from "@kitsuden/engine/zod";
+import { z } from "@kitsuden/kon-sdk/zod";
 
 import { badgeAwardTable, badgeTable, type Badge, type BadgeAward } from "../academy-lms.schema";
 import type { AcademyDb } from "../academy.db";

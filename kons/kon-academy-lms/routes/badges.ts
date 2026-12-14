@@ -10,7 +10,7 @@
  *     revokes, and reads anyone's. Erasing a learner deletes their awards (routes/privacy.ts).
  */
 import { and, count, desc, eq } from "drizzle-orm";
-import { z } from "@kitsuden/engine/zod";
+import { z } from "@kitsuden/kon-sdk/zod";
 
 import { badgeAwardTable, badgeTable, type Badge } from "../academy-lms.schema";
 import { ACADEMY_EVENTS, type AcademyKit } from "../academy.kit";

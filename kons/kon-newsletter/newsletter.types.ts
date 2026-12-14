@@ -27,7 +27,7 @@
  * and `FeedbackAdapter` (one per provider, mandatorily).
  */
 
-import type { SentMessage } from "@kitsuden/engine";
+import type { SentMessage } from "@kitsuden/kon-sdk";
 
 // ── Members ──────────────────────────────────────────────────────────────────
 

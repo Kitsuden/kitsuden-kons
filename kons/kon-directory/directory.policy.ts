@@ -20,7 +20,7 @@
  *
  * Account sign-up is public: "having a session" gives nothing by itself.
  */
-import { definePolicy, isEffectiveAdmin, type AuthzUser } from "@kitsuden/engine";
+import { definePolicy, isEffectiveAdmin, type AuthzUser } from "@kitsuden/kon-sdk";
 
 /** HR: the human admin or an agent with the whole kon (`admin`, `directory:*`). */
 export function isHr(user: AuthzUser | null): boolean {

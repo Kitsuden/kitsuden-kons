@@ -41,11 +41,11 @@ import {
   operationsRouter,
   type AuthzUser,
   type AnyOperation,
-} from "@kitsuden/engine";
+} from "@kitsuden/kon-sdk";
 import { denialThatCovers, operationFineScope, type KonContext } from "@kitsuden/shared";
 import { eq, desc, and, asc, count, gte, inArray, lte, ilike, isNull, or, sql, type SQL } from "drizzle-orm";
 import { Hono, type Context, type MiddlewareHandler } from "hono";
-import { z } from "@kitsuden/engine/zod";
+import { z } from "@kitsuden/kon-sdk/zod";
 
 import {
   accounts,

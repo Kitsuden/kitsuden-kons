@@ -9,7 +9,7 @@ const env = { ...process.env };
 // unreachable on purpose: 5432 may be a real database on the machine running them.
 env.DATABASE_URL ||= "postgresql://test:test@127.0.0.1:1/test";
 env.NODE_ENV ||= "test";
-const r = spawnSync("bun", ["test", "kons/kon-blog", "kons/kon-academy-lms", "tests/bun"], {
+const r = spawnSync("bun", ["test", "--preload", "./tests/bun-kon-sdk.ts", "kons/kon-blog", "kons/kon-academy-lms", "tests/bun"], {
   stdio: "inherit",
   env,
   shell: process.platform === "win32",

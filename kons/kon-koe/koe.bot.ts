@@ -38,10 +38,10 @@
  * admin chose (`PUT /config/copilot`), with no tools, over what the caller may see.
  */
 
-import { AppError, asSystem, attemptSql, PermanentError, queue, withSavepoint, type QueueJob } from "@kitsuden/engine";
+import { AppError, asSystem, attemptSql, PermanentError, queue, withSavepoint, type QueueJob } from "@kitsuden/kon-sdk";
 import type { KonContext } from "@kitsuden/shared";
 import { and, asc, desc, eq, gt, inArray, lte, ne, sql } from "drizzle-orm";
-import { z } from "@kitsuden/engine/zod";
+import { z } from "@kitsuden/kon-sdk/zod";
 
 import { channelById } from "./koe.channels";
 import { ASSISTANT_CHANNEL_QUEUE, dbOf, knownOnlyThroughWebchat, newId, QUEUES, type Db } from "./koe.common";

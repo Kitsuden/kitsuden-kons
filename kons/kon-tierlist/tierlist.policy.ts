@@ -12,7 +12,7 @@
  *     sharing a personal list is done with its CODE, which does not go through
  *     here because it does not expose the row, only the distribution.
  */
-import { definePolicy, type AuthzUser } from "@kitsuden/engine";
+import { definePolicy, type AuthzUser } from "@kitsuden/kon-sdk";
 
 export interface TierListResource {
   id: string;

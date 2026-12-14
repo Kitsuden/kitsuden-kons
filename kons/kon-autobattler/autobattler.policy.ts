@@ -8,7 +8,7 @@
  * tier is site curation, not a permission the author has over their
  * own comp — if it were the same, everyone would put themselves in S.
  */
-import { actsAsUserIn, type AuthzUser, definePolicy } from "@kitsuden/engine";
+import { actsAsUserIn, type AuthzUser, definePolicy } from "@kitsuden/kon-sdk";
 
 export interface AutobattlerResource {
   id: string;

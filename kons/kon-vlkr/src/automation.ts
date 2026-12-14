@@ -10,7 +10,7 @@
  * Steps run after the triggering request committed, as the system; the rule's owner is recorded as
  * the sender of what a step sends, so they see the document.
  */
-import { asSystem, queue } from "@kitsuden/engine";
+import { asSystem, queue } from "@kitsuden/kon-sdk";
 import type { AutomationHandlerDefinition, AutomationHandlerInput, KonContext } from "@kitsuden/shared";
 import { eq } from "drizzle-orm";
 
