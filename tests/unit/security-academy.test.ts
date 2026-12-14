@@ -192,8 +192,11 @@ describe("correct answers do not come out before answering", () => {
     });
     expect(res.status).toBe(200);
     const text = await res.text();
-    expect(text).not.toContain("o1");
-    expect(text).not.toMatch(/correcta/i);
+    // The option ids as values: a generated id (the result's cuid) may contain "o1" by chance.
+    expect(text).not.toContain('"o1"');
+    expect(text).not.toMatch(/correcta|isCorrect|correctOption/i);
+    const body = JSON.parse(text);
+    expect(JSON.stringify(body.result.questions)).not.toMatch(/o[1-3]/);
   });
 });
 
