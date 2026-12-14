@@ -30,11 +30,11 @@ import {
   operationsRouter,
   type AuthzUser,
   type AnyOperation,
-} from "@kitsuden/engine";
+} from "@kitsuden/kon-sdk";
 import type { KonContext } from "@kitsuden/shared";
 import { and, eq, ilike } from "drizzle-orm";
 import type { Hono } from "hono";
-import { z } from "@kitsuden/engine/zod";
+import { z } from "@kitsuden/kon-sdk/zod";
 
 import { compIsFull, compSummary, suggestUnits, traitPlan } from "./autobattler.builder.js";
 import {

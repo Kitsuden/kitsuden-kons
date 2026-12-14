@@ -24,7 +24,7 @@
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { readFileSync } from "node:fs";
 
-import { z } from "@kitsuden/engine/zod";
+import { z } from "@kitsuden/kon-sdk/zod";
 
 import { Snowflake } from "./dc.contract";
 import { defineDcModule, levelOf, registerDcModule, type DcModule, type ModuleRuntime } from "./dc.modules";

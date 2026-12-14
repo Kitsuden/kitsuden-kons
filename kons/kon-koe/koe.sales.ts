@@ -16,17 +16,17 @@
  * (`crm_access()`) allows it: koe never writes to the CRM.
  */
 
-import { AppError, attemptSql } from "@kitsuden/engine";
+import { AppError, attemptSql } from "@kitsuden/kon-sdk";
 import type { KonContext } from "@kitsuden/shared";
 import { and, asc, desc, eq, gte, inArray, lte, ne, sql } from "drizzle-orm";
-import { z } from "@kitsuden/engine/zod";
+import { z } from "@kitsuden/kon-sdk/zod";
 
 import { rowsOf } from "./koe.campaigns";
 import { dbOf, emit, newId, QUEUES, type Db } from "./koe.common";
 import { requireMember, USE } from "./koe.policy";
 import { koeContacts, koeConversations, koeOutcomes, koePromises, koeTeams, type Conversation } from "./koe.schema";
 import { Output, ParamId, type OperationsModule } from "./operations";
-import { queue } from "@kitsuden/engine";
+import { queue } from "@kitsuden/kon-sdk";
 
 export type PaymentPromise = typeof koePromises.$inferSelect;
 

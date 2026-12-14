@@ -5,7 +5,7 @@
  * Handles upload, processing and management of multimedia files.
  */
 
-import { z } from "@kitsuden/engine/zod";
+import { z } from "@kitsuden/kon-sdk/zod";
 
 // ============================================
 // TYPES AND ENUMS

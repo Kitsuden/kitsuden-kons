@@ -17,7 +17,7 @@
  * Every Odoo call is its own transaction. Nothing here pretends that two calls are atomic.
  */
 
-import { AppError, queue, withSavepoint } from "@kitsuden/engine";
+import { AppError, queue, withSavepoint } from "@kitsuden/kon-sdk";
 import type { KonContext } from "@kitsuden/shared";
 import { and, eq, inArray, or } from "drizzle-orm";
 

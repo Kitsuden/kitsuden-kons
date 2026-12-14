@@ -1,6 +1,6 @@
 {
   "name": "kitsuden-kons",
-  "version": "0.9.0-beta",
+  "version": "0.9.5-beta",
   "private": true,
   "type": "module",
   "description": "Official kons (installable extension modules) for Kitsuden, the backend for AI agents",
@@ -38,6 +38,7 @@
     "@anthropic-ai/sdk": "^0.111.0",
     "@electric-sql/pglite": "link:.kitsuden/node_modules/@electric-sql/pglite",
     "@kitsuden/engine": "link:.kitsuden/packages/engine",
+    "@kitsuden/kon-sdk": "link:.kitsuden/packages/kon-sdk",
     "@kitsuden/shared": "link:.kitsuden/packages/shared",
     "@kitsuden/testing": "link:.kitsuden/packages/testing",
     "@sveltejs/vite-plugin-svelte": "link:.kitsuden/packages/admin/node_modules/@sveltejs/vite-plugin-svelte",

@@ -16,7 +16,7 @@ import {
   paragraph,
   type Mailable,
   type Mailer,
-} from "@kitsuden/engine";
+} from "@kitsuden/kon-sdk";
 
 // ── Deal won ─────────────────────────────────────────────────────────────────
 

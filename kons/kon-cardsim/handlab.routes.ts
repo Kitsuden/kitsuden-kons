@@ -28,10 +28,10 @@
 
 import { randomBytes, randomInt } from "node:crypto";
 
-import { repo, can, type AuthzUser, type AnyOperation } from "@kitsuden/engine";
+import { repo, can, type AuthzUser, type AnyOperation } from "@kitsuden/kon-sdk";
 import type { KonContext } from "@kitsuden/shared";
 import { and, eq, ilike } from "drizzle-orm";
-import { z } from "@kitsuden/engine/zod";
+import { z } from "@kitsuden/kon-sdk/zod";
 
 import { validateDeck, type CardCatalog } from "./cardsim.deck.js";
 import { createRng, shuffle } from "./cardsim.engine.js";

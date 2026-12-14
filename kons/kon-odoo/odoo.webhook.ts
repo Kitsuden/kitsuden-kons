@@ -24,8 +24,8 @@
 
 import { createHmac, timingSafeEqual } from "node:crypto";
 
-import { AppError, PermanentError, queue } from "@kitsuden/engine";
-import { z } from "@kitsuden/engine/zod";
+import { AppError, PermanentError, queue } from "@kitsuden/kon-sdk";
+import { z } from "@kitsuden/kon-sdk/zod";
 import type { KonContext } from "@kitsuden/shared";
 import { eq } from "drizzle-orm";
 

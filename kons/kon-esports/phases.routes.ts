@@ -8,10 +8,10 @@
  * a thousand lines where it is already hard to find anything.
  */
 
-import type { AnyOperation } from "@kitsuden/engine";
+import type { AnyOperation } from "@kitsuden/kon-sdk";
 import type { KonContext } from "@kitsuden/shared";
 import { and, eq, inArray } from "drizzle-orm";
-import { z } from "@kitsuden/engine/zod";
+import { z } from "@kitsuden/kon-sdk/zod";
 
 import { createBracket, seedParticipants } from "./bracket";
 import { loadBracket, persistBracket } from "./bracket.persistence";

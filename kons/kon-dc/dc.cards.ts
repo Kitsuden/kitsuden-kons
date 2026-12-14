@@ -26,7 +26,7 @@ import { randomInt } from "node:crypto";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 
-import { z } from "@kitsuden/engine/zod";
+import { z } from "@kitsuden/kon-sdk/zod";
 
 import { cardImagesAllowedOf } from "./dc.extensions";
 import type { DiscordFile, DiscordRest } from "./dc.rest";

@@ -16,7 +16,7 @@
  * The same quote twice is one order: the idempotency fingerprint is the quote's id.
  */
 
-import { link } from "@kitsuden/engine";
+import { link } from "@kitsuden/kon-sdk";
 
 import { createOrder, idempotencyFingerprint } from "./shop.service";
 

@@ -48,7 +48,7 @@ import {
   operationsRouter,
   type AuthzUser,
   type AnyOperation,
-} from "@kitsuden/engine";
+} from "@kitsuden/kon-sdk";
 import type { KonContext } from "@kitsuden/shared";
 import {
   eq,
@@ -65,7 +65,7 @@ import {
   type SQL,
 } from "drizzle-orm";
 import { Hono, type Context, type MiddlewareHandler } from "hono";
-import { z } from "@kitsuden/engine/zod";
+import { z } from "@kitsuden/kon-sdk/zod";
 
 import {
   VISIBILITIES,

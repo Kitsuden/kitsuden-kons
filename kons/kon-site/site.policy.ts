@@ -7,7 +7,7 @@
  * answer. The list of domains and sites is for the site team, and writing is for admins only:
  * pointing a domain at another site, or swapping the logo, changes what every visitor sees.
  */
-import { definePolicy } from "@kitsuden/engine";
+import { definePolicy } from "@kitsuden/kon-sdk";
 
 const staff = (user: { role?: string } | null | undefined) =>
   user?.role === "admin" || user?.role === "editor";

@@ -8,7 +8,7 @@
  * admins (production management) can touch any set. The overlay
  * does NOT go through here — it is a public read-only route, see broadcast.routes.ts.
  */
-import { actsAsUserIn, type AuthzUser, definePolicy } from "@kitsuden/engine";
+import { actsAsUserIn, type AuthzUser, definePolicy } from "@kitsuden/kon-sdk";
 
 export interface BroadcastResource {
   id: string;

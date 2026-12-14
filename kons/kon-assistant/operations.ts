@@ -6,7 +6,7 @@
  * the OpenAPI, the MCP tool and the fine-grained scope `kon:assistant:<id>`.
  */
 
-import { defineOperation, type AnyOperation } from "@kitsuden/engine";
+import { defineOperation, type AnyOperation } from "@kitsuden/kon-sdk";
 import type { KonOperation, OperationContext, ValidatedInput } from "@kitsuden/shared";
 import type { Context } from "hono";
 

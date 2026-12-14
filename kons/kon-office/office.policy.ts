@@ -9,7 +9,7 @@
  * whole kon (`office:*`, `kon:office:*`, `admin`): `isEffectiveStaff`. Nobody else, signed in or
  * not, sees the floor plan: it says which agents exist.
  */
-import { definePolicy, isEffectiveStaff, type AuthzUser } from "@kitsuden/engine";
+import { definePolicy, isEffectiveStaff, type AuthzUser } from "@kitsuden/kon-sdk";
 
 export function isStaff(user: AuthzUser | null): boolean {
   return isEffectiveStaff(user, "office");

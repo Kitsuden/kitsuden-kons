@@ -12,9 +12,9 @@
  * `prepareIssue`/`afterIssue` as a single update: history, notifications, agent work and events.
  */
 
-import { AppError, type AnyOperation } from "@kitsuden/engine";
+import { AppError, type AnyOperation } from "@kitsuden/kon-sdk";
 import { and, eq, inArray } from "drizzle-orm";
-import { z } from "@kitsuden/engine/zod";
+import { z } from "@kitsuden/kon-sdk/zod";
 
 import type { AgileAccess } from "./agile.access";
 import type { AgileDb } from "./agile.db";

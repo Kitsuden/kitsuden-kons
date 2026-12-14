@@ -40,11 +40,11 @@
  * not run, or pay for, the turn twice: the reply was dispatched in the same transaction that wrote it.
  */
 
-import { asSystem, AppError, ErrorCode, PermanentError, queue, type QueueJob } from "@kitsuden/engine";
+import { asSystem, AppError, ErrorCode, PermanentError, queue, type QueueJob } from "@kitsuden/kon-sdk";
 import type { KonContext } from "@kitsuden/shared";
 import { createId } from "@paralleldrive/cuid2";
 import { and, eq, gte, ne, sql } from "drizzle-orm";
-import { z } from "@kitsuden/engine/zod";
+import { z } from "@kitsuden/kon-sdk/zod";
 
 import { contextOf, search } from "./chat.knowledge";
 import { chatBots, chatChannelTurns, type Blocked } from "./chat.schema";

@@ -14,7 +14,7 @@
  * responds 404 if the asker cannot see it. The same 404 as an id that does not
  * exist: from outside, a draft is indistinguishable from something not created.
  */
-import { can, type AuthzUser } from "@kitsuden/engine";
+import { can, type AuthzUser } from "@kitsuden/kon-sdk";
 import type { KonContext } from "@kitsuden/shared";
 import { eq } from "drizzle-orm";
 import { Hono } from "hono";

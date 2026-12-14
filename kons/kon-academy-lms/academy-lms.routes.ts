@@ -26,11 +26,11 @@ import {
   operationsRouter,
   type KonRouteContext,
   type AnyOperation,
-} from "@kitsuden/engine";
+} from "@kitsuden/kon-sdk";
 import type { KonContext } from "@kitsuden/shared";
 import { eq, and, desc, asc, inArray, sql, count, avg, sum, gt } from "drizzle-orm";
 import type { Hono, MiddlewareHandler } from "hono";
-import { z } from "@kitsuden/engine/zod";
+import { z } from "@kitsuden/kon-sdk/zod";
 
 // Importing it registers the "academy" and "academy-course" policies (deny-by-default).
 import {

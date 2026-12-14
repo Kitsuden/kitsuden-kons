@@ -13,7 +13,7 @@
  * system, in a scope of its own (`ctx.db.background`).
  */
 
-import { asSystem } from "@kitsuden/engine";
+import { asSystem } from "@kitsuden/kon-sdk";
 import type { KonAgentEvent, KonContext } from "@kitsuden/shared";
 import { createId } from "@paralleldrive/cuid2";
 

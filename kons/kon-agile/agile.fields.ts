@@ -5,7 +5,7 @@
  * and not a row nobody can read back.
  */
 
-import { AppError } from "@kitsuden/engine";
+import { AppError } from "@kitsuden/kon-sdk";
 import { asc, eq } from "drizzle-orm";
 
 import type { AgileDb } from "./agile.db";

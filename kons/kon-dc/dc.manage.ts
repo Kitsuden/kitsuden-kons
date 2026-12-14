@@ -14,9 +14,9 @@
  * They run inside the request's transaction: queries in series, nothing goes to Discord.
  */
 
-import { AppError, defineOperation, isUuid, type AnyOperation } from "@kitsuden/engine";
+import { AppError, defineOperation, isUuid, type AnyOperation } from "@kitsuden/kon-sdk";
 import { and, asc, count, desc, eq, gte, inArray, sql } from "drizzle-orm";
-import { z } from "@kitsuden/engine/zod";
+import { z } from "@kitsuden/kon-sdk/zod";
 
 import { DC_EVENTS, Snowflake } from "./dc.contract";
 import type { DcDb } from "./dc.engine";

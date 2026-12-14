@@ -38,7 +38,7 @@
 
 import { createHash, randomInt, randomUUID } from "node:crypto";
 
-import { z } from "@kitsuden/engine/zod";
+import { z } from "@kitsuden/kon-sdk/zod";
 
 import { INTENTS, LocalId, type Choice } from "./dc.contract";
 import { COINS, ME, bar, claimCooldown, idOf, nowSec, number, plainName, readJson, withLock } from "./dc.fun";

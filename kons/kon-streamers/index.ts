@@ -12,7 +12,7 @@
  * The version is in package.json (copied to kon.json).
  */
 
-import { defineKonSdk } from "@kitsuden/engine";
+import { defineKonSdk } from "@kitsuden/kon-sdk";
 import type { KonDefinition, KonContext } from "@kitsuden/shared";
 import type { Hono } from "hono";
 

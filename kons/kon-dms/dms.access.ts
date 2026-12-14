@@ -32,7 +32,7 @@
  * `kitsuden_effective_admin('dms')` inside `dms_is_system()`, migration 0007).
  */
 
-import { isEffectiveAdmin } from "@kitsuden/engine";
+import { isEffectiveAdmin } from "@kitsuden/kon-sdk";
 import { sql, type SQL } from "drizzle-orm";
 
 import { dmsDocuments } from "./dms.schema";

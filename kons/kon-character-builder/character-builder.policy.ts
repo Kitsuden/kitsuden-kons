@@ -8,7 +8,7 @@
  * owner rules). `view` distinguishes by `visibility` — a private build is seen by
  * no one else, and that is the contract promised to whoever saves it.
  */
-import { type AuthzUser, actsAsUserIn, definePolicy, isEffectiveAdmin, isEffectiveStaff } from "@kitsuden/engine";
+import { type AuthzUser, actsAsUserIn, definePolicy, isEffectiveAdmin, isEffectiveStaff } from "@kitsuden/kon-sdk";
 
 
 /**

@@ -38,11 +38,11 @@ import {
   parseOrThrow,
   operationsRouter,
   type AnyOperation,
-} from "@kitsuden/engine";
+} from "@kitsuden/kon-sdk";
 import type { KonContext } from "@kitsuden/shared";
 import { eq, and, or, sql, asc, desc, inArray, type SQL } from "drizzle-orm";
 import { Hono, type Context } from "hono";
-import { z } from "@kitsuden/engine/zod";
+import { z } from "@kitsuden/kon-sdk/zod";
 
 import { agileAccess, isAgent, type AgileAccess, type User } from "./agile.access";
 import { bulkOperations } from "./agile.bulk";

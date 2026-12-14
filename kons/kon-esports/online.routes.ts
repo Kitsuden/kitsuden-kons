@@ -18,11 +18,11 @@
 
 import { createHash, randomBytes } from "node:crypto";
 
-import type { AnyOperation } from "@kitsuden/engine";
+import type { AnyOperation } from "@kitsuden/kon-sdk";
 import type { KonContext } from "@kitsuden/shared";
 import { and, asc, eq, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import type { Context } from "hono";
-import { z } from "@kitsuden/engine/zod";
+import { z } from "@kitsuden/kon-sdk/zod";
 
 import type { EsportsDb } from "./esports.db";
 import {

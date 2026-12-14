@@ -21,7 +21,7 @@
  * member with one of those roles may use them without the Discord permission.
  */
 
-import { z } from "@kitsuden/engine/zod";
+import { z } from "@kitsuden/kon-sdk/zod";
 
 import { INTENTS, Snowflake } from "./dc.contract";
 import {

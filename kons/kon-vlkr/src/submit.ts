@@ -10,7 +10,7 @@
  * `conversation_id`). A source id is sent only once: a retried job, or a rule that runs twice, finds
  * the document already there.
  */
-import { asSystem, PermanentError, type QueueJob } from "@kitsuden/engine";
+import { asSystem, PermanentError, type QueueJob } from "@kitsuden/kon-sdk";
 import type { KonContext } from "@kitsuden/shared";
 import { and, eq } from "drizzle-orm";
 

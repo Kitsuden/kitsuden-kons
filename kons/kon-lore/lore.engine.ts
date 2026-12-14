@@ -21,7 +21,7 @@
  */
 
 import { wikiPageSlug } from "@kitsuden/shared";
-import { z } from "@kitsuden/engine/zod";
+import { z } from "@kitsuden/kon-sdk/zod";
 
 // ── Entity types and their fields ────────────────────────────────────────────
 

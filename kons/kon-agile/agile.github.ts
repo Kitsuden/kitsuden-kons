@@ -23,10 +23,10 @@
 
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 
-import { AppError, asSystem, isUuid, type AnyOperation } from "@kitsuden/engine";
+import { AppError, asSystem, isUuid, type AnyOperation } from "@kitsuden/kon-sdk";
 import type { KonContext } from "@kitsuden/shared";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
-import { z } from "@kitsuden/engine/zod";
+import { z } from "@kitsuden/kon-sdk/zod";
 
 import type { AgileAccess } from "./agile.access";
 import type { AgileDb } from "./agile.db";

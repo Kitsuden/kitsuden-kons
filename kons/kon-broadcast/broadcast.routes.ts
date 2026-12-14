@@ -4,9 +4,9 @@ import {
   defineSyncedState,
   type AuthzUser,
   type AnyOperation,
-} from "@kitsuden/engine";
+} from "@kitsuden/kon-sdk";
 import { type KonContext, konSetting } from "@kitsuden/shared";
-import { z } from "@kitsuden/engine/zod";
+import { z } from "@kitsuden/kon-sdk/zod";
 
 import { checkReportable, fetchPairing, reportToBracket } from "./broadcast.bracket.js";
 import "./broadcast.policy.js"; // registers the "broadcast" policy

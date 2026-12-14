@@ -19,7 +19,7 @@
  * command cleanly. A modal a refused command would open never opens: the check comes first.
  */
 
-import { z } from "@kitsuden/engine/zod";
+import { z } from "@kitsuden/kon-sdk/zod";
 
 import { Snowflake } from "./dc.contract";
 import { defineDcModule, hasPermissions, registerDcModule, type DcModule, type ModuleRuntime } from "./dc.modules";

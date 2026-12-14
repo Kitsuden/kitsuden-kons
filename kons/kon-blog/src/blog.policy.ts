@@ -16,7 +16,7 @@
  * `registerBlogPolicy()` is exported because the registry is a process
  * singleton and `resetAuthz()` (tests) empties it. See kon-broadcast.
  */
-import { definePolicy, isEffectiveStaff, type AuthzUser } from "@kitsuden/engine";
+import { definePolicy, isEffectiveStaff, type AuthzUser } from "@kitsuden/kon-sdk";
 
 /** The team that writes the site. The same roles as `requireStaff`. */
 /** Human admin/editor, or an agent with the whole blog (`admin`, `blog:*`, `kon:blog:*`). */

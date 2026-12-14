@@ -13,7 +13,7 @@
  * of its choosing, which are then served to everyone. Now creating, editing
  * and deleting datasets belongs to the team.
  */
-import { actsAsUserIn, type AuthzUser, definePolicy } from "@kitsuden/engine";
+import { actsAsUserIn, type AuthzUser, definePolicy } from "@kitsuden/kon-sdk";
 
 export interface HandlabResource {
   id: string;

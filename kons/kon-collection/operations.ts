@@ -13,7 +13,7 @@
  * OpenAPI, the MCP tool and the fine-grained scope `kon:collection:<id>` come from.
  */
 
-import { defineOperation, type AnyOperation } from "@kitsuden/engine";
+import { defineOperation, type AnyOperation } from "@kitsuden/kon-sdk";
 import type { OperationContext, ValidatedInput, KonOperation } from "@kitsuden/shared";
 import type { Context } from "hono";
 

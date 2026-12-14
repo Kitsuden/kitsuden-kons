@@ -6,7 +6,7 @@
  * entry in kon-conta.
  */
 
-import { withSavepoint, attemptSql } from "@kitsuden/engine";
+import { withSavepoint, attemptSql } from "@kitsuden/kon-sdk";
 import { and, eq, gt, or } from "drizzle-orm";
 
 import { payCustomers, paySubscriptions, payEvents } from "./payments.schema";

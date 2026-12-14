@@ -16,7 +16,7 @@
  * Web chat builds the same message events from its public operations and calls `applyMessage` directly.
  */
 
-import { asSystem, PermanentError, queue, type QueueJob } from "@kitsuden/engine";
+import { asSystem, PermanentError, queue, type QueueJob } from "@kitsuden/kon-sdk";
 import type { KonContext } from "@kitsuden/shared";
 import { and, eq, ne, or, sql } from "drizzle-orm";
 

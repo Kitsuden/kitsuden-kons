@@ -28,11 +28,11 @@
  * provider's brand). Everything goes through `can()` with the "payments" policy.
  */
 
-import { operationsRouter, type AuthzUser, type AnyOperation } from "@kitsuden/engine";
+import { operationsRouter, type AuthzUser, type AnyOperation } from "@kitsuden/kon-sdk";
 import type { KonContext } from "@kitsuden/shared";
 import { and, eq } from "drizzle-orm";
 import type { Hono } from "hono";
-import { z } from "@kitsuden/engine/zod";
+import { z } from "@kitsuden/kon-sdk/zod";
 
 import { ANY_ACCOUNT, KON_ID, registry, onTheirOwn } from "./operations";
 

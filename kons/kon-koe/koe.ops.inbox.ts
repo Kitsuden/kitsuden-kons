@@ -8,10 +8,10 @@
  * (koe.send.ts). Nothing here talks to Meta directly.
  */
 
-import { AppError } from "@kitsuden/engine";
+import { AppError } from "@kitsuden/kon-sdk";
 import type { KonContext } from "@kitsuden/shared";
 import { and, asc, desc, eq, ilike, inArray, isNull, lt, ne, or, sql, type SQL } from "drizzle-orm";
-import { z } from "@kitsuden/engine/zod";
+import { z } from "@kitsuden/kon-sdk/zod";
 
 import { adapterOf } from "./channels";
 import { authOf, publicChannel } from "./koe.channels";
@@ -46,7 +46,7 @@ import { isPushEndpoint, vapidKeys } from "./koe.notify";
 import { reportAccess } from "./koe.extensions";
 import { checkWindow, windowOf } from "./koe.window";
 import { Output, ParamId, type OperationsModule } from "./operations";
-import { queue } from "@kitsuden/engine";
+import { queue } from "@kitsuden/kon-sdk";
 
 const STATES = ["bot", "queued", "human", "snoozed", "resolved"] as const;
 

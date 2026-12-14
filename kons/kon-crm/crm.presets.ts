@@ -28,11 +28,11 @@ import { closeSync, fstatSync, openSync, readdirSync, readFileSync } from "node:
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { AppError } from "@kitsuden/engine";
+import { AppError } from "@kitsuden/kon-sdk";
 import type { KonContext } from "@kitsuden/shared";
 import { createId } from "@paralleldrive/cuid2";
 import { and, eq, sql } from "drizzle-orm";
-import { z } from "@kitsuden/engine/zod";
+import { z } from "@kitsuden/kon-sdk/zod";
 
 import { StageActionSchema, StageRequirementsSchema, UPDATABLE } from "./crm.automation";
 import { dbDe, userOf } from "./crm.context";
@@ -309,7 +309,7 @@ async function applyToConta(db: CrmDb, preset: Preset): Promise<boolean> {
   const found = await db.execute(sql`SELECT to_regclass('conta_settings') IS NOT NULL AS installed`);
   const rows = Array.isArray(found) ? found : ((found as { rows?: unknown[] }).rows ?? []);
   if (!(rows[0] as { installed?: boolean } | undefined)?.installed) return false;
-  const { asSystem } = await import("@kitsuden/engine");
+  const { asSystem } = await import("@kitsuden/kon-sdk");
   const { labels, billingTypes } = preset.conta!;
   await asSystem(() => bridge.applyContaPreset(db, { labels, billingTypes }));
   return true;
