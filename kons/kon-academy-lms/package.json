@@ -61,8 +61,8 @@
     "dev": "tsc --watch"
   },
   "dependencies": {
-    "@paralleldrive/cuid2": "^3.3.0",
     "@hono/zod-validator": "^0.9.1",
+    "@paralleldrive/cuid2": "^3.3.0",
     "exceljs": "^4.4.0",
     "pdfkit": "^0.14.0"
   },
@@ -70,9 +70,9 @@
     "pdf-lib": "^1.17.1"
   },
   "devDependencies": {
-    "@types/pdfkit": "^0.13.0",
+    "@types/node": "^22.20.8",
+    "@types/pdfkit": "^0.13.9",
     "pdf-lib": "^1.17.1",
-    "@types/node": "^22.19.0",
     "typescript": "^5.9.3"
   },
   "peerDependencies": {

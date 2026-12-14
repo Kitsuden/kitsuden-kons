@@ -42,7 +42,7 @@
     "@hono/zod-validator": "^0.9.1"
   },
   "devDependencies": {
-    "@types/node": "^22.19.0",
+    "@types/node": "^22.20.8",
     "typescript": "^5.9.3"
   },
   "peerDependencies": {
