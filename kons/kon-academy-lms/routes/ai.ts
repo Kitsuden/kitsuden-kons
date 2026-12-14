@@ -35,12 +35,15 @@ import {
   type AiSettings,
   type GeneratedBy,
 } from "../academy-lms.schema";
-import { isPublished, type AcademyKit } from "../academy.kit";
+import { ACADEMY_EVENTS, isPublished, type AcademyKit } from "../academy.kit";
 import { managesAcademy } from "../academy.policy";
 import { first } from "../academy.queries";
 import { ADMINISTER, ANY_ACCOUNT, MANAGE, inSeries, registry, validatedAsBefore } from "../operations";
 import { Obj, optionalPage, pageOf, pagedListing, ParamId, query, Row } from "../schemas";
 import { learnerProfileHint } from "./learner-profile";
+import { describePath } from "./paths";
+import { lockPath, pathModules, rulesPath, savePath } from "../services/paths";
+import type { PathStep } from "../academy-lms.schema";
 import { AiProblem, MATERIAL_MAX, aiRun, clip, parseJsonAnswer, useQuota } from "../services/ai";
 import { sceneProblem } from "../services/scene";
 import { scoreAgainst } from "./tasks";
@@ -193,6 +196,7 @@ export function registerAiRoutes(app: Registry, kit: AcademyKit): void {
     courseOfModule,
     courseTree,
     outsideTheirGroups,
+    emit,
   } = kit;
 
   /** Turns an AiProblem into its JSON answer; anything else goes on to the host. */
@@ -1160,6 +1164,79 @@ export function registerAiRoutes(app: Registry, kit: AcademyKit): void {
         run.generated
       );
       return c.json({ explanation, origin: "ai", itemId: item.id }, 201);
+    })
+  );
+
+  const PathAnswer = z.object({
+    order: z.array(z.string().min(1).max(64)).max(200),
+    notes: z.record(z.string().min(1).max(64), z.string().max(2000)).optional(),
+  });
+
+  app.post(
+    "/ai/courses/:id/path",
+    {
+      id: "propose-my-course-path",
+      summary: "Have the AI propose your path through a course",
+      description:
+        "Like POST /courses/:id/path, but the academy's AI orders the modules still to do, from your diagnostic and your learner profile (if you let the AI use it), and writes a short note for each reinforcement. It may only reorder the course's existing modules: an answer that drops, repeats or invents one is refused (502) and nothing is written. Modules the diagnostic placed stay last as `known`. Advice only: it never opens a module, never marks anything as done and never counts toward the certificate. 409 while personal paths are off in the course or nothing is left to order. Needs AI help on and your consent." +
+        AI_NOTE,
+      access: "session",
+      permission: ANY_ACCOUNT,
+      before: [withAcademyRole],
+      input: { params: ParamId("Course id") },
+      output: { schema: Obj },
+      errors: [...AI_ERRORS],
+    },
+    guarded(async (c) => {
+      const actor = await actorOf(c);
+      const course = await courseRow(c.req.param("id"));
+      if (!course || !(await canViewCourse(actor, course))) return c.json({ error: "Course not found" }, 404);
+      if (!course.personalPaths) return c.json({ error: "Personal paths are off in this course" }, 409);
+      const rules = await rulesPath(dbInstance, actor.id!, course);
+      const todo = rules.filter((st) => st.kind === "module" && st.status === "todo");
+      if (!todo.length) return c.json({ error: "Nothing is left to order: the diagnostic placed every module" }, 409);
+      const s = await learnerGate(actor.id!);
+      const profile = await learnerProfileHint(dbInstance, actor.id!);
+      const titles = new Map((await pathModules(dbInstance, course.id)).map((m) => [m.moduleId, m.title]));
+      const reinforcementOf = (moduleId: string) =>
+        rules.find((st) => st.kind === "reinforce" && st.moduleId === moduleId) ?? null;
+      const material = todo
+        .map((st) => {
+          const r = reinforcementOf(st.moduleId);
+          return `- ${st.moduleId}: ${titles.get(st.moduleId) ?? ""}${r ? ` (the diagnostic left it ${r.gap} below the passing score)` : ""}`;
+        })
+        .join("\n");
+      const run = await aiRun(ctx, {
+        agentId: s.tutorAgentId,
+        instruction: `Propose the order in which this learner should study the course modules listed in the material, by id. Use every id exactly once and no other id. For each module the diagnostic left below the passing score, write a note of at most 300 characters on what to review before it.${profile}\n\nAnswer with JSON only, nothing before or after it, in exactly this shape: {"order": ["<module id>"], "notes": {"<module id>": "<note>"}}`,
+        material,
+        mode: "learner",
+      });
+      const { order, notes } = parseJsonAnswer(run.text, PathAnswer);
+      const wanted = new Set(todo.map((st) => st.moduleId));
+      if (order.length !== wanted.size || new Set(order).size !== order.length || !order.every((id) => wanted.has(id))) {
+        throw new AiProblem(502, "The model's order is not usable: it must use each module of the course once");
+      }
+      const steps: PathStep[] = [];
+      for (const id of order) {
+        const r = reinforcementOf(id);
+        const note = notes?.[id]?.trim();
+        if (r) steps.push({ ...r, reason: "ai", note: note ? note.slice(0, 500) : null });
+        steps.push({ kind: "module", moduleId: id, status: "todo" });
+      }
+      steps.push(...rules.filter((st) => st.kind === "module" && st.status === "known"));
+      await lockPath(dbInstance, actor.id!, course.id);
+      const saved = await savePath(dbInstance, actor.id!, course.id, steps, { type: "built" }, {
+        source: "ai",
+        generated: run.generated,
+      });
+      emit(ACADEMY_EVENTS.pathChanged, {
+        userId: actor.id!,
+        courseId: course.id,
+        revision: String(saved.revision),
+        change: "built",
+      });
+      return c.json(await describePath(dbInstance, course, saved));
     })
   );
 

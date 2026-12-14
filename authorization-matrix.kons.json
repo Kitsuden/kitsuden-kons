@@ -1392,5 +1392,16 @@
   "POST /api/academy/challenges/:id/answers": "user",
   "POST /api/academy/challenges/:id/report": "user",
   "GET /api/academy/challenge-reports": "admin",
-  "POST /api/academy/challenge-reports/:id/resolve": "admin"
+  "POST /api/academy/challenge-reports/:id/resolve": "admin",
+  "GET /api/academy/courses/:id/path": "user",
+  "POST /api/academy/courses/:id/path": "user",
+  "DELETE /api/academy/courses/:id/path": "user",
+  "PUT /api/academy/courses/:id/path-settings": "admin",
+  "POST /api/academy/ai/courses/:id/path": "user",
+  "GET /api/academy/me/wellbeing": "user",
+  "PUT /api/academy/me/wellbeing": "user",
+  "POST /api/academy/me/study-activity": "user",
+  "GET /api/academy/wellbeing-settings": "user",
+  "PUT /api/academy/wellbeing-settings": "admin",
+  "GET /api/academy/wellbeing-notices": "admin"
 }

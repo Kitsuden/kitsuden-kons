@@ -105,7 +105,7 @@ is decided by the academy role in `training_user_profiles`, not the site role. H
 | `services/excel.service.ts` | `.xlsx` exports with `exceljs` |
 | `services/media.service.ts` | File validation, YouTube and video URL helpers, kon-media URLs |
 | `services/user-sync.service.ts` | External user validation, CSV parsing, role mapping, `syncUsers` (writes profiles through a `SyncStore`) |
-| `migrations/` | SQL 0000-0019 and `history.json` |
+| `migrations/` | SQL 0000-0020 and `history.json` |
 | `tests/academy-lms.test.ts` | Bun tests of the services |
 | `tests/run-tests.sh`, `tests/youtube-examples.md` | Manual smoke test and YouTube examples |
 | `README.md`, `SETUP.md`, `API.md` | Human docs |
@@ -198,6 +198,15 @@ is decided by the academy role in `training_user_profiles`, not the site role. H
 - **The learner profile reaches the model only after `learnerGate`** (the AI consent), only while
   `useForAi` is on, and through `learnerProfileHint`, which carries no name or id. Guard:
   `tests/unit/kon-academy-lms-profile-forum.test.ts`.
+- **A personal path is advice and nothing else.** Nothing reads `academy_learner_paths` for access,
+  completion or certificates; the path holds only active modules of its course; recalibration
+  (`recalibratePath`, called by the quiz route) only adds, deepens or removes reinforcement and
+  never writes progress or results. The AI may only reorder the modules the rules found (else
+  502, nothing written), after `learnerGate`. Guard: `tests/unit/kon-academy-lms-paths.test.ts`.
+- **The break notice reads times and counts only**: the study clock and failed quiz results.
+  Never text, never an inferred emotion (EU AI Act). Nothing is recorded with the learner's
+  notices off; `academy_wellbeing_notices` holds a row only while the learner shares it (row
+  security of 0020 refuses it otherwise). Guard: `tests/unit/kon-academy-lms-wellbeing.test.ts`.
 - **No `Promise.all` on the request transaction**; use `inSeries`.
 - **No relational `db.query.*` reads**: the host's Drizzle instance does not know this kon's
   relations. Guard: `tests/unit/academy-without-relational-api.test.ts`.
@@ -236,6 +245,8 @@ pnpm vitest run tests/unit/kon-academy-lms-levels.test.ts          # 1.4.0 level
 pnpm vitest run tests/unit/kon-academy-lms-diagnostic.test.ts      # 1.4.0 diagnostic, placement, RLS of 0016
 pnpm vitest run tests/unit/kon-academy-lms-profile-forum.test.ts   # 1.4.0 learner profile and forum, RLS of 0017-0018
 pnpm vitest run tests/unit/kon-academy-lms-challenges.test.ts      # 1.4.0 challenges, reports, RLS of 0019
+pnpm vitest run tests/unit/kon-academy-lms-paths.test.ts           # 1.4.0 personal paths, recalibration, RLS of 0020
+pnpm vitest run tests/unit/kon-academy-lms-wellbeing.test.ts       # 1.4.0 break notice, sharing, RLS of 0020
 pnpm vitest run tests/unit/kon-academy-lms-privacy.test.ts         # 1.4.0 export and erasure of a person's data
 pnpm vitest run tests/unit/kon-academy-lms-catalog.test.ts         # 1.4.0 catalog, enrolment, scene topics, RLS of 0012
 pnpm test:bun                                                      # after touching services/

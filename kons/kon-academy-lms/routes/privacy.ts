@@ -43,6 +43,8 @@ import {
   groupSupervisorTable,
   groupUserTable,
   learnerLevelTable,
+  learnerPathTable,
+  learnerWellbeingTable,
   learnerProfileTable,
   learningPathAssignmentTable,
   learningPathProgressTable,
@@ -56,6 +58,7 @@ import {
   topicProgressTable,
   userAnswerTable,
   userProfileTable,
+  wellbeingNoticeTable,
 } from "../academy-lms.schema";
 import type { KonContext } from "@kitsuden/shared";
 
@@ -209,6 +212,9 @@ const OWNED: Array<{ name: string; table: any; column: any }> = [
   { name: "academy_learner_profiles", table: learnerProfileTable, column: learnerProfileTable.userId },
   { name: "academy_challenge_players", table: challengePlayerTable, column: challengePlayerTable.userId },
   { name: "academy_challenge_answers", table: challengeAnswerTable, column: challengeAnswerTable.userId },
+  { name: "academy_learner_paths", table: learnerPathTable, column: learnerPathTable.userId },
+  { name: "academy_wellbeing_notices", table: wellbeingNoticeTable, column: wellbeingNoticeTable.userId },
+  { name: "academy_learner_wellbeing", table: learnerWellbeingTable, column: learnerWellbeingTable.userId },
   // Last: a question of theirs that others answered was anonymized first and is no longer theirs.
   { name: "topic_posts", table: topicPostTable, column: topicPostTable.userId },
 ];
@@ -277,7 +283,7 @@ export function registerPrivacyRoutes(app: Registry, kit: AcademyKit): void {
       id: "export-my-data",
       summary: "Download everything the academy holds about you",
       description:
-        "Every row of the academy that belongs to you, by table, as JSON: profile, groups, assignments, progress, answers and results, feedback, surveys, certificates, reviews, tasks and appeals, scene results, activity, AI consent, AI items and AI usage, community posts, ranking, badges, level, diagnostics, learner profile, challenges and the reports you filed. At most 10,000 rows a table (`truncated` lists any cut). Any signed-in account.",
+        "Every row of the academy that belongs to you, by table, as JSON: profile, groups, assignments, progress, answers and results, feedback, surveys, certificates, reviews, tasks and appeals, scene results, activity, AI consent, AI items and AI usage, community posts, ranking, badges, level, diagnostics, learner profile, challenges and the reports you filed, personal paths, break-notice choices and any notice you shared. At most 10,000 rows a table (`truncated` lists any cut). Any signed-in account.",
       access: "session",
       permission: ANY_ACCOUNT,
       output: { schema: Obj },

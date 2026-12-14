@@ -20,7 +20,7 @@ is in [README.md](README.md#http-api).
 | Table | Holds |
 | --- | --- |
 | `training_user_profiles` | Academy role and data of a user |
-| `courses` | Courses; `diagnostic_enabled`, `diagnostic_attempts` (1), `diagnostic_questions` (3 per module) since 1.4.0 |
+| `courses` | Courses; `diagnostic_enabled`, `diagnostic_attempts` (1), `diagnostic_questions` (3 per module) since 1.4.0; `personal_paths` (on), `path_far_gap` (20), `path_ahead_margin` (20) since migration 0020 |
 | `course_modules` | Modules of a course |
 | `topics` | Topics of a module |
 | `additional_files` | Files attached to a topic |
@@ -50,7 +50,7 @@ is in [README.md](README.md#http-api).
 | `academy_ai_settings` | One row (`id = 'academy'`): `author_agent_id`, `tutor_agent_id`, `learner_features`, `learner_daily_limit` (20), `academy_daily_limit` (500) |
 | `topic_posts` | Questions (`parent_id` null) and answers about a topic (`topic_id`) or a whole course (`topic_id` null, `course_id`): `category_id`, `author_name` (copy), `by_team`, `status` (`visible`/`hidden`), `accepted` |
 | `academy_forum_categories` | `name`, `description`, `position`, `active` |
-| `academy_community_settings` | One row (`id = 'academy'`): `questions_enabled`, `ranking_enabled`, `levels_enabled`, `level_tiers` (`[{ name, minPoints }]`, null: the defaults), `challenges_enabled`, `challenges_per_day` (5), `challenge_questions` (5), `challenge_hours` (48) |
+| `academy_community_settings` | One row (`id = 'academy'`): `questions_enabled`, `ranking_enabled`, `levels_enabled`, `level_tiers` (`[{ name, minPoints }]`, null: the defaults), `challenges_enabled`, `challenges_per_day` (5), `challenge_questions` (5), `challenge_hours` (48), `wellbeing_enabled` (on), `session_minutes` (120), `break_minutes` (15), `late_start_hour` (23), `late_end_hour` (5), `failed_attempts` (5), `failed_window_minutes` (30) |
 | `academy_learner_levels` | `user_id`, `level`, `points`: the last level announced |
 | `academy_diagnostic_attempts` | `user_id`, `course_id`, `question_ids`, `submitted_at`, `results` (`[{ moduleId, percent, passed }]`), `placed_modules` |
 | `academy_learner_profiles` | `user_id`, `goal`, `level` (`beginner`/`intermediate`/`advanced`), `language`, `hours_per_week`, `explanation_style` (`brief`/`detailed`/`examples`/`step-by-step`), `use_for_ai` |
@@ -58,6 +58,9 @@ is in [README.md](README.md#http-api).
 | `academy_challenges` | `course_id`, `challenger_id`, `opponent_id`, `status` (`pending`, `declined`, `active`, `finished`, `expired`, `cancelled`), `question_ids`, `max_score`, `deadline`, scores, `winner_id` (null: a tie) |
 | `academy_challenge_answers` | One player's answers to a challenge (`answers`, `score`); never returned by a route |
 | `academy_challenge_reports` | `reporter_id`, `reported_id`, `reason`, `status` (`open`, `dismissed`, `cancelled`, `removed`) |
+| `academy_learner_paths` | Key (`user_id`, `course_id`); `steps` (`[{ kind: module or reinforce, moduleId, status: todo or known, gap: close or far, reason, note }]`), `source` (`rules` or `ai`), `generated`, `revision`, `last_change` |
+| `academy_learner_wellbeing` | Key `user_id`; `notices` (on), `share_with_team` (off), `time_zone` (IANA), `session_started_at`, `last_activity_at` |
+| `academy_wellbeing_notices` | Key `user_id`; `signals` (`[{ signal: long-session, late-night or failed-attempts, ... }]`), `noticed_at`; only while the learner shares |
 | `ranking_entries` | `user_id`, `display_name`: who joined the ranking |
 | `academy_badges` | The badge catalog: `key`, `name`, `description`, `image`, `color`, `rule` (`{ event, match, subject }`), `active` |
 | `academy_badge_awards` | Who earned what: `badge_id`, `user_id`, `subject`, `source` (`rule` or `manual`), `event`, `reason`, `awarded_by` |

@@ -56,11 +56,13 @@ After installing, a global admin creates the first academy profiles
 | `academy_ai_settings` | The core agents the academy's AI runs as, whether learners get AI help, and the daily limits |
 | `topic_posts` | Questions about a topic or a whole course and their answers (one level), with moderation |
 | `academy_forum_categories` | Forum categories administrators keep |
-| `academy_community_settings` | Questions on or off (on); the ranking, levels and challenges on or off (off); level tiers and challenge limits |
+| `academy_community_settings` | Questions on or off (on); the ranking, levels and challenges on or off (off); level tiers and challenge limits; the break notice on or off (on) and its thresholds |
 | `academy_learner_levels` | The last level announced to each learner |
 | `academy_diagnostic_attempts` | Each learner's entry exams of a course: the questions served and the result per module |
 | `academy_learner_profiles` | A learner's goal, level, language, hours a week and explanation style |
 | `academy_challenge_players`, `academy_challenges`, `academy_challenge_answers`, `academy_challenge_reports` | Who plays challenges, the 1-vs-1 challenges, each player's graded answers, and reports to the team |
+| `academy_learner_paths` | A learner's personal path through a course: the suggested order of its modules and reinforcement, its revision and last change |
+| `academy_learner_wellbeing`, `academy_wellbeing_notices` | A learner's break-notice choices and study clock, and the last notice they chose to share with the team |
 | `ranking_entries` | Who chose to appear in the ranking, and under which name |
 | `scene_results` | Each learner's replies to the quiz of a scene topic |
 | `ai_consents`, `ai_usage`, `ai_learner_items` | Each learner's consent to the AI, model calls per day, and what the AI made for a learner |
@@ -127,6 +129,25 @@ and name a category administrators keep; moderation and accepted answers work th
 course, both of whom chose to play, answer the same questions before a deadline, each in their
 own time; the server grades both and says who won, and never sends the answers back. A daily
 limit, reports to the team, and `academy-lms:challenge.ended` for badge rules.
+
+**Also new in 1.4.0: personal paths.** A learner asks for their own order of a course's existing
+modules. Rules build it, with no AI: modules the diagnostic placed go last as `known`, a module
+it failed gets reinforcement before it (`far` or `close` to the passing score, by a threshold the
+administrator sets per course). With consent and within the AI quotas, the academy's AI may
+propose another order of the same modules, with a note for each reinforcement; an answer that
+drops, repeats or invents a module is refused. After each quiz result the rules adjust the path:
+a failure adds or deepens reinforcement, a pass removes it, and a pass well above the threshold
+moves ahead. Each change emits `academy-lms:path.changed`. A path is advice: it never opens a
+module the course keeps hidden, never marks anything as done and never counts toward the
+certificate, whose rules stay the course's. The learner resets it to the course's own order at
+any time; it is in the data export and goes with erasure.
+
+**Also new in 1.4.0: a break notice.** From time signals only: a long session with no pause,
+studying late at night in the learner's time zone, many failed quiz attempts in a short time. It
+suggests a break; it reads nothing the learner writes and infers no emotion (the EU AI Act forbids
+emotion recognition in education). Administrators set the thresholds or turn it off; a learner
+turns it off for themselves, and then nothing about their sessions is recorded. The team sees a
+learner's last notice only while that learner chooses to share it.
 
 **Also new in 1.4.0: a person's data.** A learner downloads every academy row of theirs
 (`GET /me/data-export`); an administrator downloads or erases anyone's. Erasure keeps certificates
@@ -222,6 +243,12 @@ be downloaded as a signed credential until they are issued anew.
   learner who studied the quizzes has an edge.
 - The learner profile is free text the learner writes (the goal); it reaches the model as data,
   through the core's filters, only with the learner's AI consent.
+- A personal path suggests an order; it does not enforce one. Recalibration only adjusts a path
+  the learner built, and only on quiz results; the AI's order is rebuilt from the diagnostic, not
+  from later results.
+- The break notice knows only what the learning page reports (`POST /me/study-activity`) and the
+  quiz results: time spent elsewhere is not seen, and a page that does not call it gets no
+  long-session or late-night signal.
 - Certificates use one built-in PDF layout; the template mode of `services/pdf.service.ts` is not
   reachable from any route.
 
@@ -371,6 +398,22 @@ when the model's answer is not usable (nothing written) and 422 when a core filt
 | `GET /api/academy/challenge-reports` | manager | Reports, open first (a supervisor only for their groups' learners) |
 | `POST /api/academy/challenge-reports/:id/resolve` | manager | `dismiss`, `cancel` the challenge, or `remove` the reported player |
 
+### Personal paths and the break notice (since 1.4.0)
+
+| Route | Who | What |
+| --- | --- | --- |
+| `GET /api/academy/courses/:id/path` | signed in | My path through the course, or its own order (`personal: false`) |
+| `POST /api/academy/courses/:id/path` | signed in | Build my path by rules from my diagnostic and profile; 409 while paths are off |
+| `POST /api/academy/ai/courses/:id/path` | signed in | Have the AI order my modules, with notes; needs AI help and consent |
+| `DELETE /api/academy/courses/:id/path` | signed in | Back to the course's own order |
+| `PUT /api/academy/courses/:id/path-settings` | administrator | Paths on or off in the course, `farGap` and `aheadMargin` |
+| `GET /api/academy/me/wellbeing` | signed in | My break-notice choices, study clock and the suggestions that apply now |
+| `PUT /api/academy/me/wellbeing` | signed in | Notices on or off, share with the team, my time zone |
+| `POST /api/academy/me/study-activity` | signed in | The learning page says I am studying; returns any break suggestion |
+| `GET /api/academy/wellbeing-settings` | signed in | The academy's break-notice thresholds |
+| `PUT /api/academy/wellbeing-settings` | administrator | Turn the break notice on or off and set its thresholds |
+| `GET /api/academy/wellbeing-notices` | manager | The last notice of learners who chose to share it (a supervisor only for their groups) |
+
 ### Badges (since 1.4.0)
 
 | Route | Who | What it does |
@@ -504,7 +547,9 @@ Since 1.4.0: `academy_learner_profiles` and `academy_challenge_players` are thei
 by their owner and written only by the system context (the routes, after their checks), so a
 learner cannot rewrite a result; `academy_challenges` are read by their two participants and the
 team; `academy_challenge_reports` by their author and the team; forum categories are written by
-academy administrators (migrations `0015` to `0019`).
+academy administrators (migrations `0015` to `0019`). `academy_learner_paths` and
+`academy_learner_wellbeing` are their owner's only; `academy_wellbeing_notices` is written by its
+owner only while they share it, and read by the team then (migration `0020`).
 
 **404 instead of 403.** A course, topic or group a learner is not assigned to or not a member of
 answers 404. So does a draft course, for a learner.
@@ -564,6 +609,8 @@ Details for agents: [AGENTS.md](AGENTS.md).
 | `tests/unit/kon-academy-lms-diagnostic.test.ts` | 1.4.0 diagnostic: settings, questions without solution, grading per module, placement, attempts, row security of 0016 |
 | `tests/unit/kon-academy-lms-profile-forum.test.ts` | 1.4.0 learner profile (owner only, AI only with consent, export and erasure) and the forum (course questions, categories, moderation) |
 | `tests/unit/kon-academy-lms-challenges.test.ts` | 1.4.0 challenges: opt-in, enrolment, daily limit, grading, answers never sent, expiry, reports, `challenge.ended`, erasure, row security of 0019 |
+| `tests/unit/kon-academy-lms-paths.test.ts` | 1.4.0 personal paths: rules from the diagnostic and profile, recalibration after quiz results, `path.changed`, the course's hidden modules, the AI's order and its refusal, reset, export and erasure, row security of 0020 |
+| `tests/unit/kon-academy-lms-wellbeing.test.ts` | 1.4.0 break notice: thresholds, long session, pauses, late night by time zone, failed attempts, opt-out, sharing with the team, export and erasure, row security of 0020 |
 | `tests/unit/kon-academy-lms-badges.test.ts` | 1.4.0 badge catalog, rules on academy events once per subject, awards by hand, owner-only reads, erasure |
 | `tests/unit/kon-academy-lms-privacy.test.ts` | 1.4.0 export of one's own data and anyone's by an administrator, erasure with anonymized certificates and surveys |
 | `tests/unit/kon-academy-lms-catalog.test.ts` | 1.4.0 open catalog, enrol and leave, scene topics without answers for learners, scene grading and completion, row security of `scene_results` |

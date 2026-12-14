@@ -140,6 +140,10 @@ export const courseTable = pgTable("courses", {
   diagnosticEnabled: boolean("diagnostic_enabled").notNull().default(false),
   diagnosticAttempts: integer("diagnostic_attempts").notNull().default(1),
   diagnosticQuestions: integer("diagnostic_questions").notNull().default(3),
+  /** Personal paths (migration 0020): on by default; points below the passing score that count as far, above it to move ahead. */
+  personalPaths: boolean("personal_paths").notNull().default(true),
+  pathFarGap: integer("path_far_gap").notNull().default(20),
+  pathAheadMargin: integer("path_ahead_margin").notNull().default(20),
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
 });
@@ -876,6 +880,14 @@ export const communitySettingsTable = pgTable("academy_community_settings", {
   challengesPerDay: integer("challenges_per_day").notNull().default(5),
   challengeQuestions: integer("challenge_questions").notNull().default(5),
   challengeHours: integer("challenge_hours").notNull().default(48),
+  /** The break notice (migration 0020): on by default, and its time thresholds. */
+  wellbeingEnabled: boolean("wellbeing_enabled").notNull().default(true),
+  sessionMinutes: integer("session_minutes").notNull().default(120),
+  breakMinutes: integer("break_minutes").notNull().default(15),
+  lateStartHour: integer("late_start_hour").notNull().default(23),
+  lateEndHour: integer("late_end_hour").notNull().default(5),
+  failedAttempts: integer("failed_attempts").notNull().default(5),
+  failedWindowMinutes: integer("failed_window_minutes").notNull().default(30),
   updatedBy: text("updated_by"),
   updatedAt: timestamp("updated_at").defaultNow(),
 });
@@ -1036,3 +1048,58 @@ export type DiagnosticAttempt = typeof diagnosticAttemptTable.$inferSelect;
 export type LearnerProfile = typeof learnerProfileTable.$inferSelect;
 export type ForumCategory = typeof forumCategoryTable.$inferSelect;
 export type Challenge = typeof challengeTable.$inferSelect;
+
+/**
+ * A step of a personal path: a module of the course, or reinforcement before one. `status` of a
+ * module: `todo`, or `known` when the diagnostic placed it. Advisory: nothing reads it for access.
+ */
+export interface PathStep {
+  kind: "module" | "reinforce";
+  moduleId: string;
+  status?: "todo" | "known";
+  /** Reinforcement: how far below the passing score the last result was. */
+  gap?: "close" | "far";
+  /** Why the step is there: 'diagnostic', 'quiz', 'ai'. */
+  reason?: string;
+  /** Reinforcement suggested by the AI (with consent): at most 500 characters. */
+  note?: string | null;
+}
+
+/** One learner's suggested order of a course's modules (migration 0020). Their own. */
+export const learnerPathTable = pgTable(
+  "academy_learner_paths",
+  {
+    userId: text("user_id").notNull(),
+    courseId: text("course_id")
+      .notNull()
+      .references(() => courseTable.id, { onDelete: "cascade" }),
+    steps: jsonb("steps").$type<PathStep[]>().notNull(),
+    source: text("source").notNull().default("rules"),
+    generated: jsonb("generated").$type<GeneratedBy | null>(),
+    revision: integer("revision").notNull().default(1),
+    lastChange: jsonb("last_change").$type<Record<string, unknown> | null>(),
+    createdAt: timestamp("created_at").defaultNow(),
+    updatedAt: timestamp("updated_at").defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.courseId] })]
+);
+
+/** A learner's break-notice choices and study clock (migration 0020). Their own. */
+export const learnerWellbeingTable = pgTable("academy_learner_wellbeing", {
+  userId: text("user_id").primaryKey(),
+  notices: boolean("notices").notNull().default(true),
+  shareWithTeam: boolean("share_with_team").notNull().default(false),
+  timeZone: text("time_zone"),
+  sessionStartedAt: timestamp("session_started_at"),
+  lastActivityAt: timestamp("last_activity_at"),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+/** The last break notice, kept only while the learner shares it with the team (migration 0020). */
+export const wellbeingNoticeTable = pgTable("academy_wellbeing_notices", {
+  userId: text("user_id").primaryKey(),
+  signals: jsonb("signals").$type<Array<Record<string, unknown>>>().notNull(),
+  noticedAt: timestamp("noticed_at").notNull().defaultNow(),
+});
+
+export type LearnerPath = typeof learnerPathTable.$inferSelect;

@@ -99,6 +99,9 @@ import { registerDiagnosticRoutes } from "./routes/diagnostic";
 import { registerLearnerProfileRoutes } from "./routes/learner-profile";
 import { registerLevelRoutes } from "./routes/levels";
 import { registerChallengeRoutes } from "./routes/challenges";
+import { registerPathRoutes } from "./routes/paths";
+import { registerWellbeingRoutes } from "./routes/wellbeing";
+import { recalibratePath } from "./services/paths";
 import { registerPrivacyRoutes } from "./routes/privacy";
 import { sceneForLearner, sceneProblem, sceneQuizOf } from "./services/scene";
 import { registerTaskRoutes } from "./routes/tasks";
@@ -726,7 +729,7 @@ export function academyOperations(ctx: KonContext): AnyOperation[] {
       id: "answer-quiz",
       summary: "Answer a quiz",
       description:
-        "Submits your answers ({ questionId: optionId }) and returns your score, whether you passed, your attempts left in this window and, when the quiz's feedbackMode is `questions`, whether each question was right with its explanation. Never returns which option is correct. Attempts are limited per window (429 with Retry-After), a passed quiz cannot be retaken (409). In a course that allows placement, passing a module's quiz completes the module's topics. Any signed-in account (an agent needs user:act or an academy-lms scope).",
+        "Submits your answers ({ questionId: optionId }) and returns your score, whether you passed, your attempts left in this window and, when the quiz's feedbackMode is `questions`, whether each question was right with its explanation. Never returns which option is correct. Attempts are limited per window (429 with Retry-After), a passed quiz cannot be retaken (409). In a course that allows placement, passing a module's quiz completes the module's topics. If you built a personal path in the course, it adjusts to the result (reinforcement on a failure, moving ahead on a pass well above the threshold) and nothing else changes. Any signed-in account (an agent needs user:act or an academy-lms scope).",
       access: "session",
       permission: ANY_ACCOUNT,
       input: { params: ParamId("Quiz id"), body: answerQuizSchema, validatesHandler: true },
@@ -910,6 +913,26 @@ export function academyOperations(ctx: KonContext): AnyOperation[] {
             });
           placedTopics++;
         }
+      }
+
+      // The learner's personal path, if they have one, adjusts to this result by the course's
+      // thresholds (services/paths.ts). Advice only: it opens nothing and marks nothing.
+      const recalibrated = await recalibratePath(dbInstance, {
+        userId: actor.id!,
+        courseId: course.id,
+        moduleId: quiz.moduleId,
+        percent: percentage,
+        passed: approved,
+        minPassingScore: quiz.minPassingScore,
+      });
+      if (recalibrated) {
+        emit(ACADEMY_EVENTS.pathChanged, {
+          userId: actor.id!,
+          courseId: course.id,
+          revision: String(recalibrated.revision),
+          change: recalibrated.change.type,
+          moduleId: quiz.moduleId,
+        });
       }
 
       if (approved) {
@@ -5533,6 +5556,8 @@ export function academyOperations(ctx: KonContext): AnyOperation[] {
   registerDiagnosticRoutes(app, kit);
   registerLearnerProfileRoutes(app, kit);
   registerChallengeRoutes(app, kit);
+  registerPathRoutes(app, kit);
+  registerWellbeingRoutes(app, kit);
 
   return app.ops;
 }
