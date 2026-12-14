@@ -37,7 +37,7 @@
     "@kitsuden/kon-sdk": "^0.9.5-beta",
     "@kitsuden/shared": "^0.9.5-beta",
     "drizzle-orm": "^0.45.0",
-    "hono": "^4.7.0",
+    "hono": "^4.7.0 || ^5.0.0",
     "zod": "^4.6.7"
   },
   "kitsuden": {

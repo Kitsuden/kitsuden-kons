@@ -55,7 +55,9 @@ export async function customFieldFilters(c: Context, db: CrmDb, column: AnyColum
   return params.map(([name, values]) => {
     const key = name.slice(3);
     const field = fields.get(key)!;
-    const value = values[values.length - 1] ?? "";
+    // hono 5 types a key's values as possibly undefined; `cf.*` keys come from the query itself.
+    const list = values ?? [];
+    const value = list[list.length - 1] ?? "";
     return field.type === "multiselect"
       ? sql`${column} -> ${key} @> ${JSON.stringify([value])}::jsonb`
       : sql`${column} ->> ${key} = ${value}`;

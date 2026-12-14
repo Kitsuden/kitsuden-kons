@@ -85,6 +85,14 @@ import {
   text,
 } from "./operations";
 
+/**
+ * A JSON request body this file checks by hand, field by field. hono 4 typed `c.req.json()` as
+ * `any` and hono 5 types it as `unknown`; these routes keep the typing they always had, under a
+ * name that can be found. Works with both majors.
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- the point of this type
+type LooseBody = Record<string, any>;
+
 // ═══════════════════════════════════════════════════════════════════════════
 // OPERATION SCHEMAS
 // ═══════════════════════════════════════════════════════════════════════════
@@ -605,7 +613,7 @@ export function gamesOperations(ctx: KonContext): AnyOperation[] {
       errors: ["KITSUDEN_E_CONFLICT"],
     },
     async (c) => {
-      const body = await c.req.json().catch(() => null);
+      const body = await c.req.json<LooseBody>().catch(() => null);
       // Without a title there is no collection: before, `body.title.toLowerCase()` blew up
       // (or the INSERT with title NULL) and the response was a 500 with the SQL inside.
       if (!body || typeof body.title !== "string" || !body.title.trim()) {
@@ -662,7 +670,7 @@ export function gamesOperations(ctx: KonContext): AnyOperation[] {
       errors: ["KITSUDEN_E_NOT_FOUND", "KITSUDEN_E_CONFLICT"],
     },
     async (c) => {
-      const body = await c.req.json().catch(() => null);
+      const body = await c.req.json<LooseBody>().catch(() => null);
       const id = c.req.param("id");
       if (!body || typeof body !== "object") {
         return c.json({ error: "The body must be a JSON object" }, 400);
@@ -772,7 +780,7 @@ export function gamesOperations(ctx: KonContext): AnyOperation[] {
       errors: ["KITSUDEN_E_CONFLICT"],
     },
     async (c) => {
-      const body = await c.req.json();
+      const body = await c.req.json<LooseBody>();
       const [row] = await dbInstance
         .insert(platforms)
         .values({
@@ -849,7 +857,7 @@ export function gamesOperations(ctx: KonContext): AnyOperation[] {
       errors: ["KITSUDEN_E_CONFLICT"],
     },
     async (c) => {
-      const body = await c.req.json();
+      const body = await c.req.json<LooseBody>();
       const [row] = await dbInstance
         .insert(tags)
         .values({
@@ -952,7 +960,7 @@ export function gamesOperations(ctx: KonContext): AnyOperation[] {
     },
     async (c, _input, h) => {
       if (!(await h.can({ id: "*" }))) return prohibited(c, "create");
-      const body = await c.req.json();
+      const body = await c.req.json<LooseBody>();
 
       /**
        * ── THE SLUG IS THE GAME'S ADDRESS ────────────────────────────────────
@@ -1149,7 +1157,7 @@ export function gamesOperations(ctx: KonContext): AnyOperation[] {
     async (c, _input, h) => {
       const { id } = c.req.param();
       if (!(await h.can({ id }))) return prohibited(c, "edit");
-      const body = await c.req.json();
+      const body = await c.req.json<LooseBody>();
 
       /**
        * Server fields are not written: `id` moved the primary key, and

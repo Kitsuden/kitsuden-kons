@@ -165,6 +165,14 @@ import {
 } from "./services/user-sync.service";
 
 /**
+ * A JSON request body this file checks by hand, field by field. hono 4 typed `c.req.json()` as
+ * `any` and hono 5 types it as `unknown`; these routes keep the typing they always had, under a
+ * name that can be found. Works with both majors.
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- the point of this type
+type LooseBody = Record<string, any>;
+
+/**
  * The relational query without declared `relations()` types nested `with`
  * as an object|array union; at runtime the one-to-one relation is an object.
  * One assertion here and the call sites stay typed. Once the schema
@@ -5445,7 +5453,7 @@ export function academyOperations(ctx: KonContext): AnyOperation[] {
       readOnly: true,
     },
     async (c) => {
-      const body = await c.req.json().catch(() => ({}));
+      const body = await c.req.json<LooseBody>().catch((): LooseBody => ({}));
       const { fileName, fileSize, mimeType, type } = body;
 
       const validation = validateFile({ name: fileName, size: fileSize, type: mimeType }, type);
@@ -5489,7 +5497,7 @@ export function academyOperations(ctx: KonContext): AnyOperation[] {
       readOnly: true,
     },
     async (c) => {
-      const body = await c.req.json().catch(() => ({}));
+      const body = await c.req.json<LooseBody>().catch((): LooseBody => ({}));
       const { url } = body;
 
       if (typeof url !== "string" || !url || url.length > 2000) {
@@ -5529,7 +5537,7 @@ export function academyOperations(ctx: KonContext): AnyOperation[] {
       readOnly: true,
     },
     async (c) => {
-      const body = await c.req.json().catch(() => ({}));
+      const body = await c.req.json<LooseBody>().catch((): LooseBody => ({}));
       const { url } = body;
 
       if (typeof url !== "string" || !url || url.length > 2000) {
