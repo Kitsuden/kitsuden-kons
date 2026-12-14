@@ -1,6 +1,6 @@
 {
   "name": "@kitsuden/kon-academy-lms",
-  "version": "1.2.1",
+  "version": "1.4.0",
   "description": "Academy LMS - Learning Management System for Kitsuden",
   "type": "module",
   "main": "./index.ts",
@@ -14,12 +14,15 @@
     "academy-lms.schema.ts",
     "academy.admin.ts",
     "academy.db.ts",
+    "academy.kit.ts",
     "academy.policy.ts",
     "academy.queries.ts",
+    "academy.schedules.ts",
     "index.ts",
     "kon.json",
     "migrations",
     "operations.ts",
+    "routes",
     "schemas.ts",
     "services",
     "src"

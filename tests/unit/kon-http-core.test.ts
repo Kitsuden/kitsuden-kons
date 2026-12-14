@@ -130,8 +130,9 @@ describe("the gates decide what the core's list decided", () => {
     expect(await status("user", "GET", "/api/dms/documents")).toBe(200);
   });
 
-  it("academy, dms, koe and vlkr keep their own body limit", () => {
-    expect(hasOwnLimit("/api/academy/media/upload")).toBe(true);
+  it("dms, koe and vlkr keep their own body limit; the academy no longer does", () => {
+    // academy-lms 1.3.0 stopped asking for it: none of its /media routes takes an upload.
+    expect(hasOwnLimit("/api/academy/media/upload")).toBe(false);
     expect(hasOwnLimit("/api/dms/versions/v1/files")).toBe(true);
     expect(hasOwnLimit("/api/koe/media")).toBe(true);
     expect(hasOwnLimit("/api/vlkr/documents")).toBe(true);

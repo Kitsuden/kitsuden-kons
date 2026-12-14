@@ -10,7 +10,8 @@
  *     the 2026-10-12 audit (any account could rewrite the blog, games or streamers), the
  *     2026-10-15 security round (the CRM has no per-organization isolation; DMS files go to the
  *     public store), and the owner's 2026-10-25 decision (booking and directory: any session).
- *   - `http.ownBodyLimit`: academy, dms, koe and vlkr apply their own body limit.
+ *   - `http.ownBodyLimit`: dms, koe and vlkr apply their own body limit. academy dropped it in
+ *     1.3.0: its /media routes take small JSON, so the API-wide limit applies.
  *   - kon-members' `rateLimits` on `/signin` (5 per hour, fail-closed): the magic link emails any
  *     address.
  *   - `events`: what the core's `DEFAULT_PUBLIC_EVENTS` and `LEGACY_EVENT_GRANTS` granted.
@@ -68,7 +69,6 @@ const GATES: Record<string, unknown[]> = {
 };
 
 const OWN_BODY_LIMIT: Record<string, string[]> = {
-  "kon-academy-lms": ["/media"],
   "kon-dms": ["/"],
   "kon-koe": ["/media"],
   "kon-vlkr": ["/"],
@@ -108,6 +108,10 @@ describe("kon.json http: the gates the core used to hold", () => {
 
   it.each(Object.entries(OWN_BODY_LIMIT))("%s declares its own body limit", (kon, paths) => {
     expect((manifest(kon).http as { ownBodyLimit?: unknown })?.ownBodyLimit).toEqual(paths);
+  });
+
+  it("kon-academy-lms keeps the API-wide body limit: its /media routes upload nothing", () => {
+    expect((manifest("kon-academy-lms").http as { ownBodyLimit?: unknown })?.ownBodyLimit).toBeUndefined();
   });
 
   it("kon-members limits its sign-in link: 5 per hour, fail-closed", () => {

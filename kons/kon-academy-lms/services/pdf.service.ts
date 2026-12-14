@@ -40,6 +40,22 @@ async function getPDFLib(): Promise<any> {
 // TYPES
 // ═══════════════════════════════════════════════════════════════════════════
 
+/** Longest name or course title a certificate renders: past it, an ellipsis. */
+export const CERTIFICATE_TEXT_MAX = 120;
+
+function clip(text: string | null | undefined, max = CERTIFICATE_TEXT_MAX): string {
+  const t = String(text ?? "").trim();
+  return t.length > max ? `${t.slice(0, max - 1)}…` : t;
+}
+
+/**
+ * A name or title of any length would make pdfkit wrap onto new pages, laid
+ * out synchronously: both entry points clip the text first.
+ */
+function clipped(data: CertificateData): CertificateData {
+  return { ...data, userName: clip(data.userName), courseName: clip(data.courseName) };
+}
+
 export interface CertificateData {
   userName: string;
   courseName: string;
@@ -89,6 +105,7 @@ export async function generateCertificateOverlay(
   templatePath: string,
   overlay: OverlayConfig
 ): Promise<Buffer> {
+  data = clipped(data);
   const { PDFDocument, rgb, StandardFonts } = await getPDFLib();
 
   // Load base PDF
@@ -246,6 +263,7 @@ export async function generateCertificatePdf(
   data: CertificateData,
   template?: CertificateTemplate
 ): Promise<Buffer> {
+  data = clipped(data);
   // If backgroundPdf is specified, use template mode
   if (template?.backgroundPdf) {
     return generateCertificateWithTemplate(data, template.backgroundPdf);

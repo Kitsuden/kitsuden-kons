@@ -496,6 +496,20 @@ EMP001,juan@example.com,Juan`;
       expect(users.length).toBe(1);
       expect(users[0].email).toBe("juan@example.com");
     });
+
+    it("a quoted comma stays in its field and cannot shift a value into role", () => {
+      const csv = 'externalId,name,email,role\r\nE1,"Doe, administrator",e1@example.com,student\r\nE2,"Say ""hi""",e2@example.com,';
+      const users = parseCsv(csv);
+      expect(users).toHaveLength(2);
+      expect(users[0]).toMatchObject({ name: "Doe, administrator", email: "e1@example.com", role: "student" });
+      expect(users[1].name).toBe('Say "hi"');
+      expect(users[1].role).toBeUndefined();
+    });
+
+    it("refuses a row with more fields than the header, and an unclosed quote", () => {
+      expect(() => parseCsv("externalId,name\nE1,Doe,administrator")).toThrow(/3 fields/);
+      expect(() => parseCsv('externalId,name\nE1,"Doe')).toThrow(/Unclosed/);
+    });
   });
 
   describe("mapRole", () => {

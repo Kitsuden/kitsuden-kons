@@ -243,15 +243,76 @@ export function normalizeExternalUser(
  * Parses CSV into external users
  * Expected format: externalId,email,name,lastName,department,jobTitle,phone,... (Spanish headers such as `Cargo` and `telefono` are accepted too)
  */
-export function parseCsv(csvContent: string): ExternalUser[] {
-  const lines = csvContent.trim().split("\n");
-  if (lines.length < 2) return [];
+/**
+ * Splits CSV text into records of fields (RFC 4180): a quoted field may hold commas, line breaks
+ * and doubled quotes. Splitting on every comma, as before, let a quoted "Doe, administrator"
+ * shift the columns after it, so a value landed in `role`.
+ */
+export function csvRecords(text: string): string[][] {
+  const records: string[][] = [];
+  let record: string[] = [];
+  let field = "";
+  let quoted = false;
+  let i = 0;
+  const endField = () => {
+    record.push(field);
+    field = "";
+  };
+  const endRecord = () => {
+    endField();
+    if (record.length > 1 || record[0].trim() !== "") records.push(record);
+    record = [];
+  };
+  while (i < text.length) {
+    const ch = text[i];
+    if (quoted) {
+      if (ch === '"') {
+        if (text[i + 1] === '"') {
+          field += '"';
+          i += 2;
+          continue;
+        }
+        quoted = false;
+      } else {
+        field += ch;
+      }
+      i++;
+      continue;
+    }
+    if (ch === '"' && field.trim() === "") {
+      field = "";
+      quoted = true;
+    } else if (ch === ",") {
+      endField();
+    } else if (ch === "\r" && text[i + 1] === "\n") {
+      endRecord();
+      i++;
+    } else if (ch === "\n" || ch === "\r") {
+      endRecord();
+    } else {
+      field += ch;
+    }
+    i++;
+  }
+  if (quoted) throw new Error("Unclosed quoted field");
+  if (field !== "" || record.length > 0) endRecord();
+  return records;
+}
 
-  const headers = lines[0].split(",").map((h) => h.trim());
+export function parseCsv(csvContent: string): ExternalUser[] {
+  const records = csvRecords(csvContent.replace(/^\uFEFF/, ""));
+  if (records.length < 2) return [];
+
+  const headers = records[0].map((h) => h.trim());
   const users: ExternalUser[] = [];
 
-  for (let i = 1; i < lines.length; i++) {
-    const values = lines[i].split(",").map((v) => v.trim());
+  for (let i = 1; i < records.length; i++) {
+    const values = records[i].map((v) => v.trim());
+    // More fields than headers means the columns no longer line up: refuse the file rather
+    // than guess which value is the role.
+    if (values.length > headers.length) {
+      throw new Error(`Row ${i + 1} has ${values.length} fields; the header has ${headers.length}`);
+    }
     const row: Record<string, string> = {};
 
     headers.forEach((header, index) => {

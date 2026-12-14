@@ -18,7 +18,7 @@
  * third party does it with the code), but the router-wide `requireAuth` gave it 401.
  */
 
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -31,6 +31,8 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createTestKonContext } from "../../.kitsuden/apps/api/src/lib/test-kon-context";
 import { createAcademyLMSRoutes } from "../../kons/kon-academy-lms/academy-lms.routes";
 import { registerAcademyPolicy } from "../../kons/kon-academy-lms/academy.policy";
+
+import { AGENT_FUNCTIONS } from "./helpers/safe-kons-bench";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const MIG = resolve(here, "../../kons/kon-academy-lms/migrations");
@@ -45,7 +47,10 @@ const BEA = { id: "u-bea", role: "user", name: "Bea" };
 
 beforeAll(async () => {
   client = await PGlite.create();
-  for (const f of ["0000_initial.sql", "0001_media_references.sql", "0002_unique_indexes.sql", "0006_english_names.sql", "0008_english_survey_columns.sql"]) {
+  // The whole chain after the core's agent functions, as the host applies them (as superuser,
+  // row security does not apply here).
+  await client.exec(readFileSync(AGENT_FUNCTIONS, "utf8"));
+  for (const f of readdirSync(MIG).filter((m) => /^\d{4}_.*\.sql$/.test(m)).sort()) {
     await client.exec(readFileSync(resolve(MIG, f), "utf8"));
   }
   registerAcademyPolicy();
@@ -138,6 +143,10 @@ describe("the course end to end", () => {
     expect(good.status).toBe(201);
     ids.good = good.json.option.id;
     expect((await request(ADMIN, "POST", `/questions/${ids.question}/options`, { text: "5" })).status).toBe(201);
+    // A new course is a draft (1.3.0): it is published before a learner sees it.
+    const published = await request(ADMIN, "POST", `/courses/${ids.course}/publish`);
+    expect(published.status).toBe(200);
+    expect(published.json.version).toBe(1);
     expect((await request(ADMIN, "POST", "/profiles", { userId: ANA.id })).status).toBe(201);
     const assign = await request(ADMIN, "POST", "/assignments", { courseId: ids.course, userId: ANA.id });
     expect(assign.status).toBe(201);
