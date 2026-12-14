@@ -95,6 +95,7 @@ export function registerLevelRoutes(app: Registry, kit: AcademyKit): void {
         "Your points over all time (courses completed and quizzes passed), your level and its name, and the next level with the points still to go (`next: null` at the top). 409 while levels are off. Only you see it; others see a level only in the ranking, if you join it. Any signed-in account.",
       access: "session",
       permission: ANY_ACCOUNT,
+      errors: ["KITSUDEN_E_CONFLICT"],
       output: { schema: Obj },
     },
     async (c) => {

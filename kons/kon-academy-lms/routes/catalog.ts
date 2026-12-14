@@ -111,7 +111,7 @@ export function registerCatalogRoutes(app: Registry, kit: AcademyKit): void {
       access: "session",
       permission: ANY_ACCOUNT,
       input: { params: ParamId("Course id") },
-      output: { schema: z.object({ enrolled: z.literal(true) }).passthrough() },
+      output: { status: 201, otherStatuses: [200], schema: z.object({ enrolled: z.literal(true) }).passthrough() },
       errors: ["KITSUDEN_E_NOT_FOUND"],
       idempotent: true,
     },

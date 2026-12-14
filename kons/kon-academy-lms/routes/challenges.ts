@@ -274,6 +274,7 @@ export function registerChallengeRoutes(app: Registry, kit: AcademyKit): void {
       access: "session",
       permission: ANY_ACCOUNT,
       input: { body: JoinBody, validatesHandler: true },
+      errors: ["KITSUDEN_E_CONFLICT"],
       output: { schema: Obj },
     },
     async (c, input) => {
@@ -338,6 +339,7 @@ export function registerChallengeRoutes(app: Registry, kit: AcademyKit): void {
       permission: ANY_ACCOUNT,
       before: [withAcademyRole],
       input: { params: ParamId("Course id"), query: PlayersQuery },
+      errors: ["KITSUDEN_E_CONFLICT"],
       output: { schema: z.object({ players: z.array(Obj), total: z.number() }).passthrough() },
     },
     async (c) => {

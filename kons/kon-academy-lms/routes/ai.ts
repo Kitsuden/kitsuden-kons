@@ -469,7 +469,7 @@ export function registerAiRoutes(app: Registry, kit: AcademyKit): void {
       permission: ADMINISTER,
       before: [withAcademyRole],
       input: { body: CourseDraftBody, validatesHandler: true },
-      output: { schema: z.object({ courseId: z.string() }).passthrough() },
+      output: { status: 201, schema: z.object({ courseId: z.string() }).passthrough() },
       errors: [...AI_ERRORS],
     },
     guarded(async (c, input) => {
@@ -513,7 +513,7 @@ export function registerAiRoutes(app: Registry, kit: AcademyKit): void {
       permission: ADMINISTER,
       before: [withAcademyRole],
       input: { params: ParamId("Topic id"), body: QuestionsBody, validatesHandler: true },
-      output: { schema: z.object({ questions: z.array(Row) }).passthrough() },
+      output: { status: 201, schema: z.object({ questions: z.array(Row) }).passthrough() },
       errors: [...AI_ERRORS],
     },
     guarded(async (c, input) => {
@@ -567,7 +567,7 @@ export function registerAiRoutes(app: Registry, kit: AcademyKit): void {
       permission: ADMINISTER,
       before: [withAcademyRole],
       input: { params: ParamId("Course id"), body: CardsBody, validatesHandler: true },
-      output: { schema: z.object({ cards: z.array(Row) }).passthrough() },
+      output: { status: 201, schema: z.object({ cards: z.array(Row) }).passthrough() },
       errors: [...AI_ERRORS],
     },
     guarded(async (c, input) => {
@@ -628,7 +628,7 @@ export function registerAiRoutes(app: Registry, kit: AcademyKit): void {
       permission: ADMINISTER,
       before: [withAcademyRole],
       input: { params: ParamId("Topic id"), body: SceneBody, validatesHandler: true },
-      output: { schema: z.object({ topic: Obj }).passthrough() },
+      output: { status: 201, schema: z.object({ topic: Obj }).passthrough() },
       errors: [...AI_ERRORS],
     },
     guarded(async (c, input) => {
@@ -690,7 +690,7 @@ export function registerAiRoutes(app: Registry, kit: AcademyKit): void {
       permission: ADMINISTER,
       before: [withAcademyRole],
       input: { params: ParamId("Course id"), body: TranslateBody, validatesHandler: true },
-      output: { schema: z.object({ courseId: z.string() }).passthrough() },
+      output: { status: 201, schema: z.object({ courseId: z.string() }).passthrough() },
       errors: [...AI_ERRORS],
     },
     guarded(async (c, input) => {
@@ -877,7 +877,7 @@ export function registerAiRoutes(app: Registry, kit: AcademyKit): void {
       permission: ADMINISTER,
       before: [withAcademyRole],
       input: { params: ParamId("Course id"), body: NewCardBody, validatesHandler: true },
-      output: { schema: z.object({ card: Obj }).passthrough() },
+      output: { status: 201, schema: z.object({ card: Obj }).passthrough() },
       errors: ["KITSUDEN_E_NOT_FOUND"],
     },
     async (c, input) => {
@@ -1039,7 +1039,7 @@ export function registerAiRoutes(app: Registry, kit: AcademyKit): void {
       permission: ANY_ACCOUNT,
       before: [withAcademyRole],
       input: { params: ParamId("Quiz id"), body: PracticeBody, validatesHandler: true },
-      output: { schema: z.object({ questions: z.array(Obj) }).passthrough() },
+      output: { status: 201, schema: z.object({ questions: z.array(Obj) }).passthrough() },
       errors: [...AI_ERRORS],
     },
     guarded(async (c, input) => {
@@ -1118,7 +1118,7 @@ export function registerAiRoutes(app: Registry, kit: AcademyKit): void {
       permission: ANY_ACCOUNT,
       before: [withAcademyRole],
       input: { params: ParamId("Topic id"), body: ExplainBody, validatesHandler: true },
-      output: { schema: z.object({ explanation: z.string() }).passthrough() },
+      output: { status: 201, schema: z.object({ explanation: z.string() }).passthrough() },
       errors: [...AI_ERRORS],
     },
     guarded(async (c, input) => {

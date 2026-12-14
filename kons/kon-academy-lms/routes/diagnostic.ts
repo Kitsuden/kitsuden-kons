@@ -201,7 +201,7 @@ export function registerDiagnosticRoutes(app: Registry, kit: AcademyKit): void {
       permission: ANY_ACCOUNT,
       before: [withAcademyRole],
       input: { params: ParamId("Course id") },
-      output: { schema: Obj },
+      output: { status: 201, otherStatuses: [200], schema: Obj },
       errors: ["KITSUDEN_E_NOT_FOUND", "KITSUDEN_E_CONFLICT"],
     },
     async (c) => {

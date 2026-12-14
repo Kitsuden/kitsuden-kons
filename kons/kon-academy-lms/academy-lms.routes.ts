@@ -608,7 +608,7 @@ export function academyOperations(ctx: KonContext): AnyOperation[] {
           .object({ success: z.literal(true), message: z.string(), moduleCompleted: z.boolean() })
           .passthrough(),
       },
-      errors: ["KITSUDEN_E_NOT_FOUND"],
+      errors: ["KITSUDEN_E_NOT_FOUND", "KITSUDEN_E_CONFLICT"],
       idempotent: true,
     },
     async (c) => {

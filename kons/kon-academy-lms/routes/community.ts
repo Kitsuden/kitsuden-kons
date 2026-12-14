@@ -306,7 +306,8 @@ export function registerCommunityRoutes(app: Registry, kit: AcademyKit): void {
       permission: ANY_ACCOUNT,
       before: [withAcademyRole],
       input: { params: ParamId("Course id"), body: AskBody, validatesHandler: true },
-      output: { schema: z.object({ post: Obj }) },
+      errors: ["KITSUDEN_E_CONFLICT"],
+      output: { status: 201, schema: z.object({ post: Obj }) },
     },
     async (c, input) => {
       const valid = await validatedAsBefore(c, AskBody, input.body);
@@ -461,7 +462,8 @@ export function registerCommunityRoutes(app: Registry, kit: AcademyKit): void {
       permission: ANY_ACCOUNT,
       before: [withAcademyRole],
       input: { params: ParamId("Topic id"), body: AskBody, validatesHandler: true },
-      output: { schema: z.object({ post: Obj }) },
+      errors: ["KITSUDEN_E_CONFLICT"],
+      output: { status: 201, schema: z.object({ post: Obj }) },
     },
     async (c, input) => {
       const valid = await validatedAsBefore(c, AskBody, input.body);
@@ -495,7 +497,8 @@ export function registerCommunityRoutes(app: Registry, kit: AcademyKit): void {
       permission: ANY_ACCOUNT,
       before: [withAcademyRole],
       input: { params: ParamId("Question id"), body: Body, validatesHandler: true },
-      output: { schema: z.object({ post: Obj }) },
+      errors: ["KITSUDEN_E_CONFLICT"],
+      output: { status: 201, schema: z.object({ post: Obj }) },
     },
     async (c, input) => {
       const valid = await validatedAsBefore(c, Body, input.body);
@@ -657,6 +660,7 @@ export function registerCommunityRoutes(app: Registry, kit: AcademyKit): void {
       permission: ANY_ACCOUNT,
       before: [withAcademyRole],
       input: { query: RankingQuery },
+      errors: ["KITSUDEN_E_CONFLICT"],
       output: { schema: z.object({ entries: z.array(Row) }).passthrough() },
     },
     async (c) => {
@@ -738,6 +742,7 @@ export function registerCommunityRoutes(app: Registry, kit: AcademyKit): void {
       access: "session",
       permission: ANY_ACCOUNT,
       input: { body: JoinBody, validatesHandler: true },
+      errors: ["KITSUDEN_E_CONFLICT"],
       output: { schema: Obj },
     },
     async (c, input) => {

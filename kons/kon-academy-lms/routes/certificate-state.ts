@@ -259,7 +259,7 @@ export function registerCertificateStateRoutes(app: Registry, kit: AcademyKit): 
       permission: ANY_ACCOUNT,
       input: { params: CodeParam },
       output: { schema: Obj },
-      errors: ["KITSUDEN_E_NOT_FOUND"],
+      errors: ["KITSUDEN_E_NOT_FOUND", "KITSUDEN_E_UNAVAILABLE"],
     },
     async (c) => {
       const actor = await actorOf(c);

@@ -165,7 +165,7 @@ export function registerBadgeRoutes(app: Registry, kit: AcademyKit): void {
       permission: ADMINISTER,
       before: [withAcademyRole],
       input: { body: CreateBody, validatesHandler: true },
-      output: { schema: Obj },
+      output: { status: 201, schema: Obj },
       errors: ["KITSUDEN_E_CONFLICT"],
     },
     async (c, input) => {
@@ -289,7 +289,7 @@ export function registerBadgeRoutes(app: Registry, kit: AcademyKit): void {
       permission: ADMINISTER,
       before: [withAcademyRole],
       input: { body: AwardBody, validatesHandler: true },
-      output: { schema: Obj },
+      output: { status: 201, otherStatuses: [200], schema: Obj },
       errors: ["KITSUDEN_E_NOT_FOUND"],
     },
     async (c, input) => {
