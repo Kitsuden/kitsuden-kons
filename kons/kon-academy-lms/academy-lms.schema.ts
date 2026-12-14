@@ -136,6 +136,10 @@ export const courseTable = pgTable("courses", {
   translatedFrom: text("translated_from"),
   /** 'assigned' (as before) or 'open': anyone signed in may enrol (migration 0012). */
   enrollment: text("enrollment").notNull().default("assigned"),
+  /** An entry exam from the module quizzes' questions (migration 0016): on, attempts, questions per module. */
+  diagnosticEnabled: boolean("diagnostic_enabled").notNull().default(false),
+  diagnosticAttempts: integer("diagnostic_attempts").notNull().default(1),
+  diagnosticQuestions: integer("diagnostic_questions").notNull().default(3),
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
 });
@@ -843,9 +847,11 @@ export const sceneResultTable = pgTable("scene_results", {
  */
 export const topicPostTable = pgTable("topic_posts", {
   id: text("id").primaryKey().$defaultFn(createId),
-  topicId: text("topic_id")
-    .notNull()
-    .references(() => topicTable.id, { onDelete: "cascade" }),
+  /** The topic it is about; null for a question about the whole course (migration 0018). */
+  topicId: text("topic_id").references(() => topicTable.id, { onDelete: "cascade" }),
+  /** The course of a course question and of its answers (migration 0018). */
+  courseId: text("course_id").references(() => courseTable.id, { onDelete: "cascade" }),
+  categoryId: text("category_id").references((): AnyPgColumn => forumCategoryTable.id, { onDelete: "set null" }),
   parentId: text("parent_id").references((): AnyPgColumn => topicPostTable.id, { onDelete: "cascade" }),
   userId: text("user_id").notNull(),
   authorName: text("author_name"),
@@ -862,6 +868,14 @@ export const communitySettingsTable = pgTable("academy_community_settings", {
   id: text("id").primaryKey().default("academy"),
   questionsEnabled: boolean("questions_enabled").notNull().default(true),
   rankingEnabled: boolean("ranking_enabled").notNull().default(false),
+  /** Levels from community points: off by default; null tiers: `DEFAULT_TIERS` (migration 0015). */
+  levelsEnabled: boolean("levels_enabled").notNull().default(false),
+  levelTiers: jsonb("level_tiers").$type<Array<{ name: string; minPoints: number }> | null>(),
+  /** 1-vs-1 challenges: off by default, a daily limit, questions and hours (migration 0019). */
+  challengesEnabled: boolean("challenges_enabled").notNull().default(false),
+  challengesPerDay: integer("challenges_per_day").notNull().default(5),
+  challengeQuestions: integer("challenge_questions").notNull().default(5),
+  challengeHours: integer("challenge_hours").notNull().default(48),
   updatedBy: text("updated_by"),
   updatedAt: timestamp("updated_at").defaultNow(),
 });
@@ -909,3 +923,116 @@ export const badgeAwardTable = pgTable("academy_badge_awards", {
 
 export type Badge = typeof badgeTable.$inferSelect;
 export type BadgeAward = typeof badgeAwardTable.$inferSelect;
+
+// ============================================
+// 1.4.0 (continued): levels, diagnostic, learner profile, forum, challenges
+// ============================================
+
+/** The last level announced to a learner (migration 0015), so `level.reached` is said once. */
+export const learnerLevelTable = pgTable("academy_learner_levels", {
+  userId: text("user_id").primaryKey(),
+  level: integer("level").notNull(),
+  points: integer("points").notNull(),
+  reachedAt: timestamp("reached_at").defaultNow(),
+});
+
+/** A learner's entry exam of a course (migration 0016). The questions served, the result per module. */
+export const diagnosticAttemptTable = pgTable("academy_diagnostic_attempts", {
+  id: text("id").primaryKey().$defaultFn(createId),
+  userId: text("user_id").notNull(),
+  courseId: text("course_id")
+    .notNull()
+    .references(() => courseTable.id, { onDelete: "cascade" }),
+  questionIds: jsonb("question_ids").$type<string[]>().notNull(),
+  startedAt: timestamp("started_at").defaultNow(),
+  submittedAt: timestamp("submitted_at"),
+  results: jsonb("results").$type<Array<{ moduleId: string; percent: number; passed: boolean }> | null>(),
+  placedModules: integer("placed_modules").notNull().default(0),
+});
+
+/** What a learner says about how they learn (migration 0017). Personal; the AI reads it only with consent. */
+export const learnerProfileTable = pgTable("academy_learner_profiles", {
+  userId: text("user_id").primaryKey(),
+  goal: text("goal"),
+  level: text("level"),
+  language: text("language"),
+  hoursPerWeek: integer("hours_per_week"),
+  explanationStyle: text("explanation_style"),
+  useForAi: boolean("use_for_ai").notNull().default(true),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+/** Forum categories the academy's administrators keep (migration 0018). */
+export const forumCategoryTable = pgTable("academy_forum_categories", {
+  id: text("id").primaryKey().$defaultFn(createId),
+  name: text("name").notNull(),
+  description: text("description").notNull().default(""),
+  position: integer("position").notNull().default(1),
+  active: boolean("active").notNull().default(true),
+  createdBy: text("created_by"),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+/** Who plays challenges, under which name (migration 0019). Nobody is challenged without joining. */
+export const challengePlayerTable = pgTable("academy_challenge_players", {
+  id: text("id").primaryKey().$defaultFn(createId),
+  userId: text("user_id").notNull().unique(),
+  displayName: text("display_name").notNull(),
+  joinedAt: timestamp("joined_at").defaultNow(),
+});
+
+/** A 1-vs-1 challenge on a course's questions, turn-based (migration 0019). */
+export const challengeTable = pgTable("academy_challenges", {
+  id: text("id").primaryKey().$defaultFn(createId),
+  courseId: text("course_id")
+    .notNull()
+    .references(() => courseTable.id, { onDelete: "cascade" }),
+  challengerId: text("challenger_id").notNull(),
+  opponentId: text("opponent_id").notNull(),
+  /** pending, declined, active, finished, expired or cancelled. */
+  status: text("status").notNull().default("pending"),
+  questionIds: jsonb("question_ids").$type<string[]>().notNull(),
+  maxScore: integer("max_score").notNull(),
+  deadline: timestamp("deadline").notNull(),
+  challengerScore: integer("challenger_score"),
+  opponentScore: integer("opponent_score"),
+  /** Null when it ended in a tie or did not end. */
+  winnerId: text("winner_id"),
+  createdAt: timestamp("created_at").defaultNow(),
+  acceptedAt: timestamp("accepted_at"),
+  finishedAt: timestamp("finished_at"),
+});
+
+/** One participant's answers to a challenge: theirs only, never sent back (migration 0019). */
+export const challengeAnswerTable = pgTable("academy_challenge_answers", {
+  id: text("id").primaryKey().$defaultFn(createId),
+  challengeId: text("challenge_id")
+    .notNull()
+    .references(() => challengeTable.id, { onDelete: "cascade" }),
+  userId: text("user_id").notNull(),
+  answers: jsonb("answers").$type<Record<string, string>>().notNull(),
+  score: integer("score").notNull(),
+  answeredAt: timestamp("answered_at").defaultNow(),
+});
+
+/** A participant reports a challenge (its opponent's name, behaviour) to the academy's team. */
+export const challengeReportTable = pgTable("academy_challenge_reports", {
+  id: text("id").primaryKey().$defaultFn(createId),
+  challengeId: text("challenge_id")
+    .notNull()
+    .references(() => challengeTable.id, { onDelete: "cascade" }),
+  reporterId: text("reporter_id").notNull(),
+  reportedId: text("reported_id").notNull(),
+  reason: text("reason").notNull(),
+  /** open, dismissed, cancelled (the challenge) or removed (the reported player). */
+  status: text("status").notNull().default("open"),
+  resolvedBy: text("resolved_by"),
+  resolvedAt: timestamp("resolved_at"),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export type DiagnosticAttempt = typeof diagnosticAttemptTable.$inferSelect;
+export type LearnerProfile = typeof learnerProfileTable.$inferSelect;
+export type ForumCategory = typeof forumCategoryTable.$inferSelect;
+export type Challenge = typeof challengeTable.$inferSelect;

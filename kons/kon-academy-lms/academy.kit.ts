@@ -63,6 +63,8 @@ export const ACADEMY_EVENTS = {
   taskGraded: "academy-lms:task.graded",
   appealOpened: "academy-lms:appeal.opened",
   appealResolved: "academy-lms:appeal.resolved",
+  levelReached: "academy-lms:level.reached",
+  challengeEnded: "academy-lms:challenge.ended",
 } as const;
 
 export type AcademyEvent = (typeof ACADEMY_EVENTS)[keyof typeof ACADEMY_EVENTS];

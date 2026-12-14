@@ -54,8 +54,13 @@ After installing, a global admin creates the first academy profiles
 | `grade_appeals` | Appeals of a task grade or a failed quiz result |
 | `course_cards` | A course's flashcards and glossary terms, drafts until a manager publishes them |
 | `academy_ai_settings` | The core agents the academy's AI runs as, whether learners get AI help, and the daily limits |
-| `topic_posts` | Questions about a topic and their answers (one level), with moderation |
-| `academy_community_settings` | Questions on or off (on) and the ranking on or off (off) |
+| `topic_posts` | Questions about a topic or a whole course and their answers (one level), with moderation |
+| `academy_forum_categories` | Forum categories administrators keep |
+| `academy_community_settings` | Questions on or off (on); the ranking, levels and challenges on or off (off); level tiers and challenge limits |
+| `academy_learner_levels` | The last level announced to each learner |
+| `academy_diagnostic_attempts` | Each learner's entry exams of a course: the questions served and the result per module |
+| `academy_learner_profiles` | A learner's goal, level, language, hours a week and explanation style |
+| `academy_challenge_players`, `academy_challenges`, `academy_challenge_answers`, `academy_challenge_reports` | Who plays challenges, the 1-vs-1 challenges, each player's graded answers, and reports to the team |
 | `ranking_entries` | Who chose to appear in the ranking, and under which name |
 | `scene_results` | Each learner's replies to the quiz of a scene topic |
 | `ai_consents`, `ai_usage`, `ai_learner_items` | Each learner's consent to the AI, model calls per day, and what the AI made for a learner |
@@ -101,6 +106,27 @@ module (`module.completed` with `subject: "moduleId"`) or for one course (`cours
 with `match: { "courseId": "…" }`). Awards are made once per badge, person and subject, after the
 request that earned them committed, and emit `academy-lms:badge.awarded`. A learner reads their
 own; erasing a learner deletes theirs.
+
+**Also new in 1.4.0: levels.** OFF by default. The same points as the ranking, over all time,
+make a level; administrators name the tiers and the points each starts at. A learner reads their
+own level, the ranking shows the level of who joined it, and each level reached emits
+`academy-lms:level.reached` once, which a badge rule may name (`match: { "level": "3" }`).
+
+**Also new in 1.4.0: an initial diagnostic.** A course may offer an entry exam: questions drawn
+from each module's quiz, graded on the server per module against that quiz's passing score. A
+module passed is marked as known, as placement does. Off per course, with 1 to 5 attempts.
+
+**Also new in 1.4.0: a learner profile.** A goal, a level, a language, hours a week and how one
+likes explanations. With the learner's AI consent, the tutor, practice and explanations adapt to
+it, without the learner's name; it is in the data export and goes with erasure.
+
+**Also new in 1.4.0: a broader forum.** Questions may be about a whole course, not only a topic,
+and name a category administrators keep; moderation and accepted answers work the same.
+
+**Also new in 1.4.0: 1-vs-1 challenges.** OFF by default. Two learners enrolled in the same
+course, both of whom chose to play, answer the same questions before a deadline, each in their
+own time; the server grades both and says who won, and never sends the answers back. A daily
+limit, reports to the team, and `academy-lms:challenge.ended` for badge rules.
 
 **Also new in 1.4.0: a person's data.** A learner downloads every academy row of theirs
 (`GET /me/data-export`); an administrator downloads or erases anyone's. Erasure keeps certificates
@@ -187,6 +213,15 @@ be downloaded as a signed credential until they are issued anew.
   `deactivateMissing` is accepted but not applied.
 - No file storage of its own: topic files are kon-media references or external video URLs, and the
   media helper routes only check and parse, they upload nothing.
+- Levels are counted from points each time; there is no history of levels beyond the last one
+  announced. A level once announced is not taken back if points drop or tiers change.
+- The diagnostic draws only from single-choice quiz questions with a right option; a module
+  without a quiz is not in it. It marks topics as known; it does not pass the module's quiz.
+- Challenges are turn-based, not live. A challenge past its deadline settles the next time
+  someone reads it; nothing runs on a timer. Questions come from the course's quizzes, so a
+  learner who studied the quizzes has an edge.
+- The learner profile is free text the learner writes (the goal); it reaches the model as data,
+  through the core's filters, only with the learner's AI consent.
 - Certificates use one built-in PDF layout; the template mode of `services/pdf.service.ts` is not
   reachable from any route.
 
@@ -282,10 +317,16 @@ when the model's answer is not usable (nothing written) and 422 when a core filt
 
 | Route | Who | What it does |
 | --- | --- | --- |
-| `GET /api/academy/community/settings` | signed in | `questionsEnabled` (on by default) and `rankingEnabled` (off by default) |
-| `PUT /api/academy/community/settings` | administrator | Turn questions or the ranking on or off |
+| `GET /api/academy/community/settings` | signed in | `questionsEnabled` (on by default), `rankingEnabled`, `levelsEnabled`, `challengesEnabled` (off by default) and challenge limits |
+| `PUT /api/academy/community/settings` | administrator | Turn questions, the ranking or challenges on or off; challenge limits |
 | `GET /api/academy/topics/:id/questions` | signed in | A topic's questions with their answers (`limit`, `offset`); hidden posts without text for learners |
-| `POST /api/academy/topics/:id/questions` | signed in | Ask about a topic you can read (≤ 5,000 characters; 20 posts an hour) |
+| `POST /api/academy/topics/:id/questions` | signed in | Ask about a topic you can read (≤ 5,000 characters; 20 posts an hour), optionally in a `categoryId` |
+| `GET /api/academy/courses/:id/questions` | signed in | Questions about the whole course with their answers (`limit`, `offset`, `categoryId`) |
+| `POST /api/academy/courses/:id/questions` | signed in | Ask about a course you can read, optionally in a `categoryId` |
+| `GET /api/academy/forum/categories` | signed in | The active categories (the team also sees switched-off ones) |
+| `POST /api/academy/forum/categories` | administrator | Create a category |
+| `PUT /api/academy/forum/categories/:id` | administrator | Rename, move or switch it off |
+| `DELETE /api/academy/forum/categories/:id` | administrator | Delete it; its questions stay without one |
 | `POST /api/academy/topic-posts/:id/answers` | signed in | Answer a question (one level) |
 | `PUT /api/academy/topic-posts/:id` | the author | Edit your post |
 | `DELETE /api/academy/topic-posts/:id` | the author, the team | Delete it; a question others answered is hidden instead |
@@ -294,6 +335,41 @@ when the model's answer is not usable (nothing written) and 422 when a core filt
 | `GET /api/academy/ranking` | signed in | Top 20 of who joined, plus your place (`period` 30/90/365/all, `groupId`); 409 while off |
 | `PUT /api/academy/ranking/me` | signed in | Join under `displayName`, or rename |
 | `DELETE /api/academy/ranking/me` | signed in | Leave the ranking |
+
+### Levels, diagnostic and learner profile (since 1.4.0)
+
+| Route | Who | What it does |
+| --- | --- | --- |
+| `GET /api/academy/levels` | signed in | Whether levels are on, the tiers and the points per course and quiz |
+| `PUT /api/academy/levels` | administrator | Turn levels on or off, set the tiers (`null`: the default ones) |
+| `GET /api/academy/me/level` | signed in | My points, level and the next one; 409 while off |
+| `PUT /api/academy/courses/:id/diagnostic-settings` | administrator | Offer the course's diagnostic, its attempts (1-5) and questions per module (1-10) |
+| `GET /api/academy/courses/:id/diagnostic` | signed in | Whether it is offered, my attempts and my last result per module |
+| `POST /api/academy/courses/:id/diagnostic` | signed in | Start it (or get my open attempt): questions without their solution |
+| `POST /api/academy/diagnostic-attempts/:id/answers` | signed in | Hand it in; modules passed are marked as known |
+| `GET /api/academy/me/learner-profile` | signed in | My learner profile |
+| `PUT /api/academy/me/learner-profile` | signed in | Fill it in; `useForAi` decides whether the AI tutor reads it |
+| `DELETE /api/academy/me/learner-profile` | signed in | Delete it |
+
+### Challenges (since 1.4.0)
+
+| Route | Who | What it does |
+| --- | --- | --- |
+| `GET /api/academy/challenges/me` | signed in | Whether challenges are on and whether I play |
+| `PUT /api/academy/challenges/me` | signed in | Play, under a `displayName`; 409 while off |
+| `DELETE /api/academy/challenges/me` | signed in | Stop playing; my open challenges are cancelled |
+| `GET /api/academy/courses/:id/challengers` | signed in | Players enrolled in the course I can challenge (`limit`, `offset`) |
+| `POST /api/academy/courses/:id/challenges` | signed in | Challenge a player of the course; daily limit (429), one open per pair (409) |
+| `GET /api/academy/challenges` | signed in | My challenges, newest first (pages: `limit`, `offset`) |
+| `GET /api/academy/challenges/:id` | a participant | One challenge: status, my score, the other's once ended |
+| `POST /api/academy/challenges/:id/accept` | the invited player | Accept: both get the answering time |
+| `POST /api/academy/challenges/:id/decline` | the invited player | Decline |
+| `POST /api/academy/challenges/:id/cancel` | the challenger | Take it back while pending |
+| `GET /api/academy/challenges/:id/questions` | a participant | The questions, without their solution, while active and before I answer |
+| `POST /api/academy/challenges/:id/answers` | a participant | Answer once; graded on the server, never sent back |
+| `POST /api/academy/challenges/:id/report` | a participant | Report the other player to the team, once |
+| `GET /api/academy/challenge-reports` | manager | Reports, open first (a supervisor only for their groups' learners) |
+| `POST /api/academy/challenge-reports/:id/resolve` | manager | `dismiss`, `cancel` the challenge, or `remove` the reported player |
 
 ### Badges (since 1.4.0)
 
@@ -423,6 +499,13 @@ reads the profiles), `academy:administer` also writes the profiles; a denial (`!
 `!academy-lms:*`) wins. A fine operation scope alone (`kon:academy-lms:<operation>`) passes the
 route but row security still limits the agent to its own rows.
 
+Since 1.4.0: `academy_learner_profiles` and `academy_challenge_players` are their owner's only;
+`academy_learner_levels`, `academy_diagnostic_attempts` and `academy_challenge_answers` are read
+by their owner and written only by the system context (the routes, after their checks), so a
+learner cannot rewrite a result; `academy_challenges` are read by their two participants and the
+team; `academy_challenge_reports` by their author and the team; forum categories are written by
+academy administrators (migrations `0015` to `0019`).
+
 **404 instead of 403.** A course, topic or group a learner is not assigned to or not a member of
 answers 404. So does a draft course, for a learner.
 
@@ -477,6 +560,10 @@ Details for agents: [AGENTS.md](AGENTS.md).
 | `tests/unit/kon-academy-lms-pagination.test.ts` | Pages of my courses, assignments and profiles (`limit`, `offset`, `hasMore`, `total`) |
 | `tests/unit/kon-academy-lms-ai.test.ts` | 1.4.0 AI with a double of the core's agent engine: settings, drafts and their origin, inactive in published courses, 502 on unusable answers, scene check, translation, grade proposals, consent, what reaches the model, quotas, row security of the new tables |
 | `tests/unit/kon-academy-lms-community.test.ts` | 1.4.0 questions per topic and moderation, module completion once, the opt-in ranking, row security of 0013, erasure in threads |
+| `tests/unit/kon-academy-lms-levels.test.ts` | 1.4.0 levels: tiers, my level, the ranking's levels, `level.reached` once and as a badge rule, row security of 0015 |
+| `tests/unit/kon-academy-lms-diagnostic.test.ts` | 1.4.0 diagnostic: settings, questions without solution, grading per module, placement, attempts, row security of 0016 |
+| `tests/unit/kon-academy-lms-profile-forum.test.ts` | 1.4.0 learner profile (owner only, AI only with consent, export and erasure) and the forum (course questions, categories, moderation) |
+| `tests/unit/kon-academy-lms-challenges.test.ts` | 1.4.0 challenges: opt-in, enrolment, daily limit, grading, answers never sent, expiry, reports, `challenge.ended`, erasure, row security of 0019 |
 | `tests/unit/kon-academy-lms-badges.test.ts` | 1.4.0 badge catalog, rules on academy events once per subject, awards by hand, owner-only reads, erasure |
 | `tests/unit/kon-academy-lms-privacy.test.ts` | 1.4.0 export of one's own data and anyone's by an administrator, erasure with anonymized certificates and surveys |
 | `tests/unit/kon-academy-lms-catalog.test.ts` | 1.4.0 open catalog, enrol and leave, scene topics without answers for learners, scene grading and completion, row security of `scene_results` |

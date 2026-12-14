@@ -5,7 +5,8 @@
  * A rule says which academy event earns a badge: `{ event, match, subject }`.
  *
  *   · `event`    one of `BADGE_EVENTS`: a module or a course completed, a quiz passed, a
- *                certificate issued.
+ *                certificate issued, a level reached (`{ "level": "3" }`), a challenge ended
+ *                (`{ "result": "won" }`).
  *   · `match`    payload values the event must carry, compared as text (`{ "courseId": "c1" }`).
  *                Empty: every such event.
  *   · `subject`  the payload key that tells awards apart (`moduleId`: one award per module).
@@ -32,6 +33,8 @@ export const BADGE_EVENTS = [
   ACADEMY_EVENTS.courseCompleted,
   ACADEMY_EVENTS.quizPassed,
   ACADEMY_EVENTS.certificateIssued,
+  ACADEMY_EVENTS.levelReached,
+  ACADEMY_EVENTS.challengeEnded,
 ] as const;
 
 const PAYLOAD_KEY = /^[A-Za-z][A-Za-z0-9_]{0,63}$/;

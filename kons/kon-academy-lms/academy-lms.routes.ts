@@ -95,6 +95,10 @@ import { registerAiRoutes } from "./routes/ai";
 import { registerCatalogRoutes } from "./routes/catalog";
 import { registerBadgeRoutes } from "./routes/badges";
 import { registerCommunityRoutes } from "./routes/community";
+import { registerDiagnosticRoutes } from "./routes/diagnostic";
+import { registerLearnerProfileRoutes } from "./routes/learner-profile";
+import { registerLevelRoutes } from "./routes/levels";
+import { registerChallengeRoutes } from "./routes/challenges";
 import { registerPrivacyRoutes } from "./routes/privacy";
 import { sceneForLearner, sceneProblem, sceneQuizOf } from "./services/scene";
 import { registerTaskRoutes } from "./routes/tasks";
@@ -5525,6 +5529,10 @@ export function academyOperations(ctx: KonContext): AnyOperation[] {
   registerPrivacyRoutes(app, kit);
   registerCommunityRoutes(app, kit);
   registerBadgeRoutes(app, kit);
+  registerLevelRoutes(app, kit);
+  registerDiagnosticRoutes(app, kit);
+  registerLearnerProfileRoutes(app, kit);
+  registerChallengeRoutes(app, kit);
 
   return app.ops;
 }

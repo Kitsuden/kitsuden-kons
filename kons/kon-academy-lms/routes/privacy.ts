@@ -20,7 +20,7 @@
  */
 import { randomBytes } from "node:crypto";
 
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { and, eq, isNull, or, sql } from "drizzle-orm";
 import { z } from "@kitsuden/engine/zod";
 
 import {
@@ -31,12 +31,19 @@ import {
   assignmentTable,
   badgeAwardTable,
   certificateTable,
+  challengeAnswerTable,
+  challengePlayerTable,
+  challengeReportTable,
+  challengeTable,
   courseProgressTable,
+  diagnosticAttemptTable,
   feedbackTable,
   flashcardReviewTable,
   gradeAppealTable,
   groupSupervisorTable,
   groupUserTable,
+  learnerLevelTable,
+  learnerProfileTable,
   learningPathAssignmentTable,
   learningPathProgressTable,
   quizResultTable,
@@ -101,6 +108,29 @@ export async function eraseLearner(
     )
     .returning({ id: topicPostTable.id });
   anonymized.topic_posts = questions.length;
+  // A challenge is also the other player's: it stays, with this person's side made anonymous
+  // (their answers go with OWNED). A report they filed or that names them stays for the team.
+  let challenges = 0;
+  for (const [column, set] of [
+    [challengeTable.challengerId, { challengerId: erasedAs }],
+    [challengeTable.opponentId, { opponentId: erasedAs }],
+    [challengeTable.winnerId, { winnerId: erasedAs }],
+  ] as const) {
+    const rows = await db.update(challengeTable).set(set).where(eq(column, userId)).returning({ id: challengeTable.id });
+    if (column !== challengeTable.winnerId) challenges += rows.length;
+  }
+  anonymized.academy_challenges = challenges;
+  const filed = await db
+    .update(challengeReportTable)
+    .set({ reporterId: erasedAs })
+    .where(eq(challengeReportTable.reporterId, userId))
+    .returning({ id: challengeReportTable.id });
+  const named = await db
+    .update(challengeReportTable)
+    .set({ reportedId: erasedAs })
+    .where(eq(challengeReportTable.reportedId, userId))
+    .returning({ id: challengeReportTable.id });
+  anonymized.academy_challenge_reports = filed.length + named.length;
   // Appeals before submissions and results (they point to them); the rest in any order.
   for (const t of OWNED) {
     const gone = await db.delete(t.table).where(eq(t.column, userId)).returning({ one: sql`1` });
@@ -174,6 +204,11 @@ const OWNED: Array<{ name: string; table: any; column: any }> = [
   { name: "ai_usage", table: aiUsageTable, column: aiUsageTable.subject },
   { name: "ranking_entries", table: rankingEntryTable, column: rankingEntryTable.userId },
   { name: "academy_badge_awards", table: badgeAwardTable, column: badgeAwardTable.userId },
+  { name: "academy_learner_levels", table: learnerLevelTable, column: learnerLevelTable.userId },
+  { name: "academy_diagnostic_attempts", table: diagnosticAttemptTable, column: diagnosticAttemptTable.userId },
+  { name: "academy_learner_profiles", table: learnerProfileTable, column: learnerProfileTable.userId },
+  { name: "academy_challenge_players", table: challengePlayerTable, column: challengePlayerTable.userId },
+  { name: "academy_challenge_answers", table: challengeAnswerTable, column: challengeAnswerTable.userId },
   // Last: a question of theirs that others answered was anonymized first and is no longer theirs.
   { name: "topic_posts", table: topicPostTable, column: topicPostTable.userId },
 ];
@@ -204,6 +239,28 @@ export function registerPrivacyRoutes(app: Registry, kit: AcademyKit): void {
         if (rows.length > EXPORT_ROWS) truncated.push(t.name);
         tables[t.name] = rows.slice(0, EXPORT_ROWS);
       }
+      // Rows with two people: the challenges they played, the reports they filed.
+      for (const [name, rows] of [
+        [
+          "academy_challenges",
+          await dbInstance
+            .select()
+            .from(challengeTable)
+            .where(or(eq(challengeTable.challengerId, userId), eq(challengeTable.opponentId, userId)))
+            .limit(EXPORT_ROWS + 1),
+        ],
+        [
+          "academy_challenge_reports",
+          await dbInstance
+            .select()
+            .from(challengeReportTable)
+            .where(eq(challengeReportTable.reporterId, userId))
+            .limit(EXPORT_ROWS + 1),
+        ],
+      ] as const) {
+        if (rows.length > EXPORT_ROWS) truncated.push(name);
+        tables[name] = rows.slice(0, EXPORT_ROWS);
+      }
       return {
         kon: "kon-academy-lms",
         userId,
@@ -220,7 +277,7 @@ export function registerPrivacyRoutes(app: Registry, kit: AcademyKit): void {
       id: "export-my-data",
       summary: "Download everything the academy holds about you",
       description:
-        "Every row of the academy that belongs to you, by table, as JSON: profile, groups, assignments, progress, answers and results, feedback, surveys, certificates, reviews, tasks and appeals, scene results, activity, AI consent, AI items and AI usage. At most 10,000 rows a table (`truncated` lists any cut). Any signed-in account.",
+        "Every row of the academy that belongs to you, by table, as JSON: profile, groups, assignments, progress, answers and results, feedback, surveys, certificates, reviews, tasks and appeals, scene results, activity, AI consent, AI items and AI usage, community posts, ranking, badges, level, diagnostics, learner profile, challenges and the reports you filed. At most 10,000 rows a table (`truncated` lists any cut). Any signed-in account.",
       access: "session",
       permission: ANY_ACCOUNT,
       output: { schema: Obj },

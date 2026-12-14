@@ -13,6 +13,7 @@ import { KON_ID } from "../operations";
 import { academySchedules } from "../academy.schedules";
 import { listenToAccountDeletion } from "../routes/privacy";
 import { listenToBadgeEvents } from "../services/badges";
+import { listenToLevelEvents } from "../services/levels";
 // The schema is re-exported below so that whoever imports the kon gets the
 // tables without knowing the internal path.
 import {
@@ -59,6 +60,14 @@ import {
   rankingEntryTable,
   badgeTable,
   badgeAwardTable,
+  learnerLevelTable,
+  diagnosticAttemptTable,
+  learnerProfileTable,
+  forumCategoryTable,
+  challengePlayerTable,
+  challengeTable,
+  challengeAnswerTable,
+  challengeReportTable,
   trainingRoleEnum,
   courseTypeEnum,
   assignmentMethodEnum,
@@ -108,6 +117,8 @@ const definition = defineKonSdk({
       listenToAccountDeletion(ctx);
       // Badges earned by rules on the academy's own events (services/badges.ts).
       listenToBadgeEvents(ctx);
+      // Levels reached, from the points a course or a quiz earns (services/levels.ts).
+      listenToLevelEvents(ctx);
 
       /**
        * Tables are NOT created here. They are created by the kon's migrations.
@@ -223,6 +234,14 @@ export {
   rankingEntryTable,
   badgeTable,
   badgeAwardTable,
+  learnerLevelTable,
+  diagnosticAttemptTable,
+  learnerProfileTable,
+  forumCategoryTable,
+  challengePlayerTable,
+  challengeTable,
+  challengeAnswerTable,
+  challengeReportTable,
   trainingRoleEnum,
   courseTypeEnum,
   assignmentMethodEnum,

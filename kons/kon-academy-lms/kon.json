@@ -155,6 +155,25 @@
           "userId": "learner id",
           "subject": "the award's subject"
         }
+      },
+      "academy-lms:level.reached": {
+        "description": "A learner reached a level of the academy's community points (levels on). Said once per level.",
+        "payload": {
+          "userId": "learner id",
+          "level": "the level reached, as a string ('3')",
+          "name": "the level's name"
+        }
+      },
+      "academy-lms:challenge.ended": {
+        "description": "A 1-vs-1 challenge was graded: one per participant, with that participant's result.",
+        "payload": {
+          "challengeId": "challenge id",
+          "courseId": "course id",
+          "userId": "the participant",
+          "result": "won, lost or tied",
+          "score": "the participant's score, as a string",
+          "maxScore": "the highest score possible, as a string"
+        }
       }
     }
   },
@@ -392,6 +411,14 @@
     "academy_community_settings",
     "ranking_entries",
     "academy_badges",
-    "academy_badge_awards"
+    "academy_badge_awards",
+    "academy_learner_levels",
+    "academy_diagnostic_attempts",
+    "academy_learner_profiles",
+    "academy_forum_categories",
+    "academy_challenge_players",
+    "academy_challenges",
+    "academy_challenge_answers",
+    "academy_challenge_reports"
   ]
 }

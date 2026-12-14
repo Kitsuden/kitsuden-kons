@@ -150,7 +150,13 @@ describe("erasure", () => {
     const r = await call("admin", "DELETE", `/people/${A}/data?confirm=${A}`);
     expect(r.status, JSON.stringify(r.body)).toBe(200);
     expect(r.body.deleted).toMatchObject({ feedback: 1, assignments: 1, ai_usage: 1, ai_learner_items: 1, ai_consents: 1 });
-    expect(r.body.anonymized).toEqual({ certificates: 1, satisfaction_surveys: 1, topic_posts: 0 });
+    expect(r.body.anonymized).toEqual({
+      certificates: 1,
+      satisfaction_surveys: 1,
+      topic_posts: 0,
+      academy_challenges: 0,
+      academy_challenge_reports: 0,
+    });
     expect(events.some((e) => e.name === "academy-lms:learner.erased" && e.payload.userId === A)).toBe(true);
 
     // Nothing left that points to the person.
