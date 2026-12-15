@@ -6,6 +6,7 @@
   "files": [
     "AGENTS.md",
     "README.md",
+    "admin",
     "conta.billing.routes.ts",
     "conta.billing.ts",
     "conta.bridge.ts",

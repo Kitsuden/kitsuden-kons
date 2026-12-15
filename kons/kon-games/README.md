@@ -6,7 +6,7 @@ let the team and agents edit the text of those pages without fighting the data l
 
 | Maturity | Category | Version | Mounted at | Requires |
 | --- | --- | --- | --- | --- |
-| beta | gaming | 2.2.2 | `/api/games` | — (core: `auth`; images from the core media library, `/api/media`) |
+| beta | gaming | 2.3.0 | `/api/games` | — (core: `auth`; images from the core media library, `/api/media`) |
 
 ## Install
 
@@ -36,7 +36,8 @@ Optional environment variable: `KITSUDEN_RESERVED_SEGMENTS` (see [Configuration]
 cover in the media library.
 
 The admin panel gets the views of `kon.json`: **All Games** (grid), **By Status** (kanban by
-`status`) and **Collections**.
+`status`) and **Collections**, the kon's own screen (`<games-collections>`, built from
+`admin-src/`) for games, collections, platforms and tags.
 
 ## Limits
 
