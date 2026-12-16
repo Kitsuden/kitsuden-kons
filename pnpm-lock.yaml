@@ -305,6 +305,16 @@ importers:
         specifier: ^5.7.0
         version: 5.9.3
 
+  kons/kon-koe-baileys:
+    dependencies:
+      '@kitsuden/kon-koe':
+        specifier: workspace:^
+        version: link:../kon-koe
+    devDependencies:
+      typescript:
+        specifier: ^5.7.0
+        version: 5.9.3
+
   kons/kon-listings: {}
 
   kons/kon-lore: {}

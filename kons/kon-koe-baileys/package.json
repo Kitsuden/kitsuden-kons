@@ -44,7 +44,7 @@
     "id": "kon-koe-baileys",
     "core": false,
     "defaultEnabled": false,
-    "host": "Provided by the Kitsuden server: @kitsuden/kon-sdk (and @kitsuden/shared), hono, drizzle-orm, zod (compatibility = \"sdk\" in kon.json); kon-koe installed first; the sidecar in sidecar/ runs apart"
+    "host": "Provided by the Kitsuden server: @kitsuden/kon-sdk (and @kitsuden/shared), hono, drizzle-orm, zod (compatibility = \"sdk\" in kon.json)"
   },
   "repository": {
     "type": "git",

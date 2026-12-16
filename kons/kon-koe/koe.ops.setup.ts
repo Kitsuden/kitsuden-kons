@@ -5,7 +5,7 @@
 
 import { createHash, timingSafeEqual } from "node:crypto";
 
-import { AppError, afterCommit, asSystem } from "@kitsuden/kon-sdk";
+import { AppError, asSystem, queue } from "@kitsuden/kon-sdk";
 import { and, asc, eq, inArray } from "drizzle-orm";
 import { z } from "@kitsuden/kon-sdk/zod";
 
@@ -14,7 +14,7 @@ import { graph } from "./channels/graph";
 import { verifySignature } from "./channels/graph";
 import { webchatMessage } from "./channels/webchat";
 import { appSecretOf, authOf, channelById, publicChannel, seal } from "./koe.channels";
-import { dbOf, emit, newId, type Db } from "./koe.common";
+import { dbOf, emit, newId, QUEUES, type Db } from "./koe.common";
 import { channelDefinition, registeredChannels } from "./koe.extensions";
 import { applyMessage, parseAny, receiveWebhook, SIGNED_FOR, signerKeyOf } from "./koe.inbound";
 import { visitorChannel } from "./koe.realtime";
@@ -357,9 +357,10 @@ export const setupOperations: OperationsModule = (app, ctx) => {
       const [gone] = (await db().delete(koeChannels).where(eq(koeChannels.id, input.params.id)).returning()) as Channel[];
       const definition = gone && !isBuiltinChannelKind(gone.kind) ? channelDefinition(gone.kind) : undefined;
       if (gone && definition?.onDisconnect) {
-        // After the commit: the session is logged out only once the row is really gone.
-        const hook = definition.onDisconnect;
-        afterCommit(() => void hook(ctx, gone).catch(() => undefined));
+        // A job in this transaction: the session is logged out only if the row is really gone, and the
+        // kon is asked again if its service was down.
+        const channel = { id: gone.id, kind: gone.kind, externalId: gone.externalId };
+        await queue.dispatch(QUEUES.disconnect, "disconnect", { channel }, { attempts: 5 });
       }
       return c.json({ data: { deleted: input.params.id } });
     }

@@ -148,8 +148,11 @@ export interface KoeChannelDefinition {
   // templates, which only the Cloud API has, so a registered channel never does either.
   /** `check-channel` asks this (the session is up, the number is paired). Without it the check says ok. */
   check?(ctx: KonContext, channel: Channel): Promise<{ ok: boolean; info?: Record<string, unknown>; error?: string }>;
-  /** Told after the channel's row is deleted (log the session out). Errors are ignored. */
-  onDisconnect?(ctx: KonContext, channel: Channel): Promise<void>;
+  /**
+   * Told once the channel's row is deleted (log the session out), from a koe queue job: it runs only if the
+   * delete committed, at least once, and is retried when it throws. Make it idempotent.
+   */
+  onDisconnect?(ctx: KonContext, channel: Pick<Channel, "id" | "kind" | "externalId">): Promise<void>;
 }
 
 type Ingest = (ctx: KonContext, kind: string, dedupeKey: string, payload: unknown) => Promise<boolean>;

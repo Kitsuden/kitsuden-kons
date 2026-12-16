@@ -281,7 +281,7 @@ describe("the whatsapp-web channel", () => {
   it("disconnecting the channel in koe logs the session out", async () => {
     const before = calls.length;
     expect((await k.request("admin", "DELETE", `/channels/${channelId}`)).status).toBeLessThan(300);
-    await new Promise((r) => setTimeout(r, 20));
+    await k.drain();
     expect(calls.slice(before).some((c) => c.path === `/sessions/${session}/logout`)).toBe(true);
   });
 

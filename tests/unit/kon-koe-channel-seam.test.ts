@@ -241,7 +241,8 @@ describe("a channel from another kon", () => {
 
   it("disconnecting tells the kon", async () => {
     expect((await k.request("admin", "DELETE", `/channels/${channelId}`)).status).toBe(200);
-    await new Promise((r) => setTimeout(r, 20));
+    expect(disconnected).toEqual([]); // a queued job, not a call inside the request
+    expect(await k.drain()).toContainEqual({ queue: "koe-disconnect", name: "disconnect" });
     expect(disconnected).toEqual(["fake-1"]);
   });
 });

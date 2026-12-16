@@ -39,7 +39,7 @@ import {
 import { dbOf, KON_ID, QUEUES, setKoeContext } from "./koe.common.js";
 import { DOCUMENT_REPLIES, processDocumentReply } from "./koe.documents.js";
 import { koeEvents } from "./koe.events.js";
-import { setChannelIngest } from "./koe.extensions.js";
+import { channelDefinition, setChannelIngest } from "./koe.extensions.js";
 import { setChannelState } from "./koe.channels.js";
 import { processWebhook, receiveWebhook } from "./koe.inbound.js";
 import { processMedia, mediaOperations } from "./koe.media.js";
@@ -121,6 +121,15 @@ export function registerKoeQueues(ctx: KonContext): void {
   queue.handle(QUEUES.botReplies, (job) => processBotReply(ctx, job as never), { concurrency: 4, senders: ["kon-assistant", "kon-chat"] });
   queue.handle(QUEUES.notify, (job) => processNotify(ctx, job as never), { concurrency: 4 });
   queue.handle(QUEUES.automation, (job) => processAutomation(ctx, job as never), { concurrency: 2 });
+  // A registered channel was deleted: its kon logs the session out. Gone with its kon, nothing to tell.
+  queue.handle(
+    QUEUES.disconnect,
+    async (job) => {
+      const { channel } = job.payload as { channel: { id: string; kind: string; externalId: string } };
+      await channelDefinition(channel.kind)?.onDisconnect?.(ctx, channel);
+    },
+    { concurrency: 2 }
+  );
   // kon-vlkr's answers about documents contacts sent (koe.documents.ts): only kon-vlkr may queue them.
   queue.handle(DOCUMENT_REPLIES, (job) => processDocumentReply(ctx, job as never), { concurrency: 2, senders: ["kon-vlkr"] });
 }
