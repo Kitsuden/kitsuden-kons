@@ -6,7 +6,7 @@ fields (BLUF, FAQ) for answer engines. For any site that publishes articles; mos
 
 | Maturity | Category | Version | Mounted at | Requires |
 | --- | --- | --- | --- | --- |
-| stable (tier `essential`) | core | 2.1.0 | `/api/blog` | kon-media (part of the core), core `auth` |
+| stable (tier `essential`) | core | 2.2.0 | `/api/blog` | kon-media (part of the core), core `auth` |
 
 ## Install
 
@@ -179,7 +179,7 @@ default. Notes for agents: [AGENTS.md](AGENTS.md).
 | [SEO_GUIDE.md](SEO_GUIDE.md) | The SEO route, `seoOverrides`, limits, warnings and score. |
 | [GEO_IMPLEMENTATION_GUIDE.md](GEO_IMPLEMENTATION_GUIDE.md) | BLUF, FAQ and dataset fields, the GEO payload, BLUF validation. |
 | [WHATSAPP_OG_GUIDE.md](WHATSAPP_OG_GUIDE.md) | Open Graph images for WhatsApp, Facebook and LinkedIn; the image check. |
-| [SOCIAL_PREVIEW_GUIDE.md](SOCIAL_PREVIEW_GUIDE.md) | The admin panel's social preview component (Kitsuden core) and the routes it reads. |
+| [SOCIAL_PREVIEW_GUIDE.md](SOCIAL_PREVIEW_GUIDE.md) | The editor's share previews and the routes that check a shared post. |
 | [DATAEXPLORER_CONFIG.md](DATAEXPLORER_CONFIG.md) | Pointing the admin panel's DataExplorer (Kitsuden core) at the blog list. |
 
 ## Tests

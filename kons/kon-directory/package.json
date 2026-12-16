@@ -1,12 +1,13 @@
 {
   "name": "@kitsuden/kon-directory",
-  "version": "1.1.1",
+  "version": "1.2.0",
   "description": "Employee profiles, departments, positions, and organizational hierarchy",
   "type": "module",
   "main": "./index.ts",
   "files": [
     "AGENTS.md",
     "README.md",
+    "admin",
     "directory.context.ts",
     "directory.db.ts",
     "directory.policy.ts",

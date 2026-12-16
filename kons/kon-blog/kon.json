@@ -2,7 +2,7 @@
   "id": "kon-blog",
   "name": "Blog & Content Publishing",
   "description": "Complete CMS publishing platform. Includes all content management features: rich text editing, SEO metadata, slugs, editorial workflow, scheduling, and public content API.",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "sdk": 1,
   "type": "kon",
   "tier": "essential",
@@ -69,7 +69,9 @@
     "views": [
       {
         "id": "posts",
-        "type": "custom",
+        "type": "element",
+        "element": "blog-posts",
+        "src": "admin/posts.js",
         "title": "All",
         "icon": "FileText"
       },
