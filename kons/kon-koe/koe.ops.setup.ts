@@ -5,19 +5,21 @@
 
 import { createHash, timingSafeEqual } from "node:crypto";
 
-import { AppError, asSystem } from "@kitsuden/kon-sdk";
+import { AppError, afterCommit, asSystem } from "@kitsuden/kon-sdk";
 import { and, asc, eq, inArray } from "drizzle-orm";
 import { z } from "@kitsuden/kon-sdk/zod";
 
+import { isKnownChannelKind } from "./channels";
 import { graph } from "./channels/graph";
 import { verifySignature } from "./channels/graph";
 import { webchatMessage } from "./channels/webchat";
 import { appSecretOf, authOf, channelById, publicChannel, seal } from "./koe.channels";
 import { dbOf, emit, newId, type Db } from "./koe.common";
+import { channelDefinition, registeredChannels } from "./koe.extensions";
 import { applyMessage, parseAny, receiveWebhook, SIGNED_FOR, signerKeyOf } from "./koe.inbound";
 import { visitorChannel } from "./koe.realtime";
 import { CONFIGURE, requireLead, requireMember, USE } from "./koe.policy";
-import { koeChannels, koeConfig, koeConversations, koeIdentities, koeMedia, koeMembers, koeMessages, koeTeamMembers, koeTeams, koeTemplates, type Channel, type Message, type Template } from "./koe.schema";
+import { BUILTIN_CHANNEL_KINDS, isBuiltinChannelKind, koeChannels, koeConfig, koeConversations, koeIdentities, koeMedia, koeMembers, koeMessages, koeTeamMembers, koeTeams, koeTemplates, type Channel, type Message, type Template } from "./koe.schema";
 import { createTemplate, deleteTemplate, fillTemplate, syncTemplates } from "./koe.templates";
 import { Output, ParamId, type OperationsModule } from "./operations";
 
@@ -41,9 +43,18 @@ const Settings = z
   .strict();
 
 const ChannelFields = z.object({
-  kind: z.enum(["whatsapp", "messenger", "instagram", "webchat"]),
+  kind: z
+    .string()
+    .regex(/^[a-z][a-z0-9-]{1,39}$/)
+    .describe("whatsapp, messenger, instagram, webchat, or a kind another kon registered (see list-channel-kinds)"),
   name: z.string().trim().min(1).max(200),
-  externalId: z.string().trim().min(1).max(100).optional().describe("WhatsApp phone_number_id, Facebook page id, Instagram account id. Web chat: generated"),
+  externalId: z
+    .string()
+    .trim()
+    .min(1)
+    .max(100)
+    .optional()
+    .describe("WhatsApp phone_number_id, Facebook page id, Instagram account id. Web chat: generated. A registered kind: generated when left out"),
   accountId: z.string().trim().max(100).nullable().optional().describe("WhatsApp Business Account id (templates live there)"),
   display: z.string().trim().max(200).nullable().optional(),
   accessToken: z.string().min(10).max(2000).optional().describe("System user token (WhatsApp) or page token. Stored sealed, never returned"),
@@ -220,6 +231,46 @@ export const setupOperations: OperationsModule = (app, ctx) => {
     }
   );
 
+  app.get(
+    "/channel-kinds",
+    {
+      id: "list-channel-kinds",
+      summary: "Channel kinds",
+      description:
+        "The kinds of channel this installation can connect: koe's own four and those other kons registered (kon-koe-baileys adds whatsapp-web), with what each allows.",
+      access: "session",
+      permission: USE,
+      unpaginated: "koe's four kinds plus the few that installed kons add.",
+      output: { schema: Output },
+    },
+    async (c, _i, h) => {
+      await requireMember(db(), h.user);
+      const own = BUILTIN_CHANNEL_KINDS.map((kind) => ({
+        kind,
+        label: { whatsapp: "WhatsApp Cloud API", messenger: "Messenger", instagram: "Instagram", webchat: "Web chat" }[kind],
+        builtin: true,
+        campaigns: kind === "whatsapp",
+        kon: "kon-koe",
+        requiresToken: kind !== "webchat",
+        startConversation: kind === "whatsapp",
+        templates: kind === "whatsapp",
+      }));
+      const others = registeredChannels().map((d) => ({
+        kind: d.kind,
+        label: d.label,
+        builtin: false,
+        kon: d.kon,
+        requiresToken: !!d.requiresToken,
+        campaigns: false,
+        startConversation: false,
+        templates: false,
+        window: d.window,
+        maxRatePerSecond: d.maxRatePerSecond ?? null,
+      }));
+      return c.json({ data: [...own, ...others] });
+    }
+  );
+
   app.post(
     "/channels",
     {
@@ -236,8 +287,16 @@ export const setupOperations: OperationsModule = (app, ctx) => {
     },
     async (c, input) => {
       const b = input.body as z.infer<typeof ChannelFields>;
-      if (b.kind !== "webchat" && (!b.externalId || !b.accessToken || !b.appSecret)) throw AppError.validation("A Meta channel needs externalId, accessToken and appSecret");
-      const externalId = b.kind === "webchat" ? `wc${newId()}` : b.externalId!;
+      if (!isKnownChannelKind(b.kind)) throw AppError.validation(`Unknown channel kind "${b.kind}": install the kon that provides it`);
+      const definition = channelDefinition(b.kind);
+      let externalId: string;
+      if (definition) {
+        if (definition.requiresToken && !b.accessToken) throw AppError.validation(`A ${definition.label} channel needs accessToken`);
+        externalId = b.externalId ?? `${b.kind}-${newId()}`;
+      } else {
+        if (b.kind !== "webchat" && (!b.externalId || !b.accessToken || !b.appSecret)) throw AppError.validation("A Meta channel needs externalId, accessToken and appSecret");
+        externalId = b.kind === "webchat" ? `wc${newId()}` : b.externalId!;
+      }
       const [dup] = (await db().select({ id: koeChannels.id }).from(koeChannels).where(and(eq(koeChannels.kind, b.kind), eq(koeChannels.externalId, externalId))).limit(1)) as unknown[];
       if (dup) throw AppError.conflict("That channel is already connected");
       const [row] = (await db()
@@ -295,7 +354,13 @@ export const setupOperations: OperationsModule = (app, ctx) => {
     "/channels/:id",
     { id: "delete-channel", summary: "Disconnect a channel", description: "Deletes the channel with its conversations and messages. Admins only.", access: "session", permission: CONFIGURE, input: { params: ParamId }, output: { schema: Output } },
     async (c, input) => {
-      await db().delete(koeChannels).where(eq(koeChannels.id, input.params.id));
+      const [gone] = (await db().delete(koeChannels).where(eq(koeChannels.id, input.params.id)).returning()) as Channel[];
+      const definition = gone && !isBuiltinChannelKind(gone.kind) ? channelDefinition(gone.kind) : undefined;
+      if (gone && definition?.onDisconnect) {
+        // After the commit: the session is logged out only once the row is really gone.
+        const hook = definition.onDisconnect;
+        afterCommit(() => void hook(ctx, gone).catch(() => undefined));
+      }
       return c.json({ data: { deleted: input.params.id } });
     }
   );
@@ -316,6 +381,17 @@ export const setupOperations: OperationsModule = (app, ctx) => {
       const [channel] = (await db().select().from(koeChannels).where(eq(koeChannels.id, input.params.id)).limit(1)) as Channel[];
       if (!channel) throw AppError.notFound("Channel not found");
       if (channel.kind === "webchat") return c.json({ data: { ok: true } });
+      if (!isBuiltinChannelKind(channel.kind)) {
+        const definition = channelDefinition(channel.kind);
+        const result = definition
+          ? definition.check
+            ? await definition.check(ctx, channel).catch((err: unknown) => ({ ok: false, error: err instanceof Error ? err.message : String(err) }))
+            : { ok: true }
+          : { ok: false, error: `The kon that provides "${channel.kind}" is not loaded` };
+        const set = result.ok ? { status: "active", statusDetail: null, updatedAt: new Date() } : { status: "error", statusDetail: (result.error ?? "not connected").slice(0, 500), updatedAt: new Date() };
+        await db().update(koeChannels).set(set).where(eq(koeChannels.id, channel.id));
+        return c.json({ data: result });
+      }
       try {
         const auth = await authOf(ctx, channel, "check-channel");
         const fields = channel.kind === "whatsapp" ? "display_phone_number,verified_name,quality_rating,messaging_limit_tier,throughput" : "name,username";

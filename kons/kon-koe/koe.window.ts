@@ -8,6 +8,7 @@
  *   Messenger  the HUMAN_AGENT tag, up to 7 days, only for messages a person wrote
  *   Instagram  the same as Messenger
  *   Web chat   our own channel: no window
+ *   Others     a channel another kon registered says its own policy (`registerKoeChannel`), or none
  *
  * The window is never stored as a state: it is computed from `last_inbound_at` every time. The column
  * `window_expires_at` is only an index for reminders. Every outbound message goes through
@@ -17,7 +18,8 @@
  * not code paths: POLICIES is the one place to change them.
  */
 
-import type { AuthorKind, ChannelKind } from "./koe.schema";
+import { channelDefinition } from "./koe.extensions";
+import { isBuiltinChannelKind, type AuthorKind, type BuiltinChannelKind, type ChannelKind } from "./koe.schema";
 
 const HOUR = 3_600_000;
 
@@ -30,12 +32,20 @@ export interface WindowPolicy {
   templatesOutside: boolean;
 }
 
-export const POLICIES: Record<ChannelKind, WindowPolicy> = {
+export const POLICIES: Record<BuiltinChannelKind, WindowPolicy> = {
   whatsapp: { serviceMs: 24 * HOUR, humanAgentMs: null, templatesOutside: true },
   messenger: { serviceMs: 24 * HOUR, humanAgentMs: 7 * 24 * HOUR, templatesOutside: false },
   instagram: { serviceMs: 24 * HOUR, humanAgentMs: 7 * 24 * HOUR, templatesOutside: false },
   webchat: { serviceMs: null, humanAgentMs: null, templatesOutside: false },
 };
+
+const NO_WINDOW: WindowPolicy = { serviceMs: null, humanAgentMs: null, templatesOutside: false };
+
+/** The policy of any kind: koe's own, a registered channel's, or no window. */
+export function policyOf(kind: ChannelKind): WindowPolicy {
+  if (isBuiltinChannelKind(kind)) return POLICIES[kind];
+  return channelDefinition(kind)?.window ?? NO_WINDOW;
+}
 
 export interface WindowState {
   open: boolean;
@@ -52,7 +62,7 @@ export function windowOf(
   freeEntryUntil: Date | null = null,
   now: Date = new Date()
 ): WindowState {
-  const p = POLICIES[kind];
+  const p = policyOf(kind);
   if (p.serviceMs === null) return { open: true, expiresAt: null, humanAgentUntil: null, freeEntryUntil: null };
   const service = lastInboundAt ? new Date(lastInboundAt.getTime() + p.serviceMs) : null;
   const free = kind === "whatsapp" && freeEntryUntil && freeEntryUntil > now ? freeEntryUntil : null;
@@ -79,7 +89,7 @@ export function checkWindow(
   freeEntryUntil: Date | null = null,
   now: Date = new Date()
 ): WindowDecision {
-  const p = POLICIES[kind];
+  const p = policyOf(kind);
   if (intent === "template") {
     if (kind === "whatsapp") return { ok: true };
     return { ok: false, code: "TEMPLATE_NOT_SUPPORTED", message: `${kind} has no message templates` };
@@ -91,7 +101,10 @@ export function checkWindow(
     return {
       ok: false,
       code: "TAG_NOT_ALLOWED",
-      message: "The 24-hour window is closed. Only a person may still answer (human agent tag, up to 7 days).",
+      message:
+        kind === "messenger" || kind === "instagram"
+          ? "The 24-hour window is closed. Only a person may still answer (human agent tag, up to 7 days)."
+          : "The window for automated messages is closed. Only a person may still answer.",
     };
   }
   return {
@@ -107,7 +120,7 @@ export function checkWindow(
 /** For the inbox and the reminders sweep: how long is left (ms), or null when there is no window. */
 export function remainingMs(kind: ChannelKind, lastInboundAt: Date | null, freeEntryUntil: Date | null = null, now = new Date()): number | null {
   const w = windowOf(kind, lastInboundAt, freeEntryUntil, now);
-  if (POLICIES[kind].serviceMs === null) return null;
+  if (policyOf(kind).serviceMs === null) return null;
   return w.expiresAt ? Math.max(0, w.expiresAt.getTime() - now.getTime()) : 0;
 }
 

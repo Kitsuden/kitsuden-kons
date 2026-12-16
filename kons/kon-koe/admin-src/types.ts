@@ -1,6 +1,21 @@
 /** The shapes koe's operations answer (koe.ops.inbox.ts, koe.ops.setup.ts), as the views read them. */
 
-export type ChannelKind = "whatsapp" | "messenger" | "instagram" | "webchat";
+export type BuiltinChannelKind = "whatsapp" | "messenger" | "instagram" | "webchat";
+/** koe's own kinds, or one another kon registered (`whatsapp-web` from kon-koe-baileys). */
+export type ChannelKind = BuiltinChannelKind | (string & {});
+export const META_KINDS: readonly string[] = ["whatsapp", "messenger", "instagram"];
+
+/** GET /channel-kinds */
+export interface ChannelKindInfo {
+  kind: ChannelKind;
+  label: string;
+  builtin: boolean;
+  kon: string;
+  requiresToken: boolean;
+  campaigns: boolean;
+  startConversation: boolean;
+  templates: boolean;
+}
 export type ConversationState = "bot" | "queued" | "human" | "snoozed" | "resolved";
 export type MemberRole = "agent" | "supervisor" | "admin";
 export type MessageStatus = "received" | "queued" | "sent" | "delivered" | "read" | "failed";
@@ -248,3 +263,72 @@ export interface Sticker {
   name: string | null;
   media: MediaView | null;
 }
+
+// ── Automation: campaigns, sequences, bot flows ────────────────────────────
+
+export type CampaignStatus = "draft" | "scheduled" | "running" | "paused" | "done" | "cancelled";
+
+export interface Campaign {
+  id: string;
+  channelId: string;
+  name: string;
+  templateId: string;
+  variables: Record<string, string>;
+  segment: { contactIds?: string[]; labels?: string[]; attributes?: Record<string, string | number | boolean> };
+  status: CampaignStatus;
+  scheduledAt: string | null;
+  ratePerMinute: number;
+  quietHours: { from: string; to: string; timezone: string } | null;
+  approvedBy: string | null;
+  stats: Record<string, number>;
+  createdAt: string;
+  /** Only from get-campaign. */
+  recipients?: Record<string, number>;
+}
+
+export interface CampaignEstimate {
+  recipients: number;
+  eligible: number;
+  alreadyProcessed: number;
+  skipped: { noConsent: number; optedOut: number; blocked: number; noPhone: number };
+  template: { category: string; status: string } | null;
+  cost: { currency: string | null; estimated: number | null; recipientsWithoutPrice: number; complete: boolean; note: string | null };
+}
+
+export type SequenceStep = { delayMinutes: number; text: string } | { delayMinutes: number; templateId: string; variables?: Record<string, string> };
+
+export interface Sequence {
+  id: string;
+  name: string;
+  channelId: string;
+  steps: SequenceStep[];
+  stopOnReply: boolean;
+  active: boolean;
+  createdAt: string;
+}
+
+export interface FlowSummary {
+  id: string;
+  name: string;
+  channelId: string | null;
+  active: boolean;
+  nodes: number;
+  updatedAt: string;
+}
+
+export interface Flow {
+  id: string;
+  name: string;
+  channelId: string | null;
+  active: boolean;
+  definition: { start: string; nodes: Record<string, Record<string, unknown>> };
+  check: { problems: string[]; warnings: string[] };
+  updatedAt: string;
+}
+
+export type TranscriptLine =
+  | { from: "bot"; text?: string; interactive?: { body?: string; buttons?: Array<{ title: string }>; sections?: Array<{ rows: Array<{ title: string }> }> } }
+  | { from: "contact"; text: string; id: string | null }
+  | { action: "set"; labels?: string[]; priority?: string; attributes?: Record<string, string>; contact?: Record<string, string> }
+  | { action: "handoff"; teamId: string | null; summary: string }
+  | { action: "resolve" };

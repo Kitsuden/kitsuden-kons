@@ -93,13 +93,37 @@ in through the public extension API below; koe never imports it, and without it 
 - `onAccess(event)` hears reads and changes (`view`, `messages`, `send`, `state`, `note`,
   `contact-view`, `contact-update`) inside the same transaction; if it throws, the request fails.
 
+### Channels from other kons
+
+`registerKoeChannel({ kind, label, kon, adapter, window, identity, requiresToken?, maxRatePerSecond?, check?, onDisconnect? })`
+adds a channel kind koe does not ship. kon-koe-baileys uses it to add `whatsapp-web` (WhatsApp paired by
+QR); a kon that does not install it leaves koe as it is.
+
+- The adapter has the same contract as koe's own (`channels/types.ts`): `parse` a body into normalized
+  events, `send` one message, and optionally `fetchMedia`, `markRead`, `typing`.
+- The kon checks who sent a body (its sidecar's token) and hands it to `receiveChannelEvents(ctx, kind,
+  dedupeKey, body)`. koe stores it once and parses it in its inbound job with that kind's adapter,
+  keeping only the events that name the kind.
+- Everything else is koe's: contacts, conversations, the state machine, `send()` and every check in it,
+  the delivery queue, the inbox. `window` is the kind's own policy (`serviceMs` for automated authors,
+  `humanAgentMs` for people, or `null` for none); `identity: "phone"` joins the contact with the same
+  number on WhatsApp Cloud API; `maxRatePerSecond` caps the pace whatever the channel's settings say.
+- A registered channel never sends templates, so campaigns and writing first to a contact stay WhatsApp
+  Cloud API only.
+- The kon tells koe the channel's state with `reportChannelState(ctx, kind, externalId, { status,
+  detail?, display? })`: paired, or logged out and why. Going into error announces `koe:channel.broken`.
+- An adapter throws `KoeChannelError(message, code, retryable, authBroken)` to say whether delivery
+  retries or the channel is marked broken (`koe:channel.broken`).
+- `GET /api/koe/channel-kinds` lists koe's kinds and the registered ones. A channel whose kon is no
+  longer loaded keeps its rows; sending answers `UNSUPPORTED` and queued messages fail with the reason.
+
 ## Limits
 
 - Experimental (0.3.0). The suite talks to a fake Graph API, never to Meta, and sending web push
   notices has no test. Meta's limits are copied into `koe.window.ts`; the default Graph API is
   `v23.0`.
-- Four channels only: WhatsApp Cloud API, Messenger, Instagram and web chat. No SMS, e-mail or other
-  messengers.
+- Four channels of its own: WhatsApp Cloud API, Messenger, Instagram and web chat. Others come from
+  kons that register them (kon-koe-baileys: WhatsApp by QR). No SMS or e-mail.
 - Meta channels need `KITSUDEN_SECRETS_KEY`: without it connecting one answers 409, and only web
   chat works.
 - No voice-note transcripts: `KOE_MEDIA_TRANSCRIBE` asks the sidecar for them, and the bundled
@@ -164,6 +188,7 @@ refuses with 409 and `details.koe` naming why: `WINDOW_CLOSED`, `TAG_NOT_ALLOWED
 | DELETE `/api/koe/teams/:id` | member | Delete a team |
 | PUT `/api/koe/teams/:id/members` | member | Who is on a team |
 | GET `/api/koe/channels` | member | Channels |
+| GET `/api/koe/channel-kinds` | member | Kinds of channel this installation can connect |
 | POST `/api/koe/channels` | admin | Connect a channel |
 | PATCH `/api/koe/channels/:id` | admin | Change a channel |
 | DELETE `/api/koe/channels/:id` | admin | Disconnect a channel |

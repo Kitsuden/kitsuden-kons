@@ -1,4 +1,5 @@
 [
   { "entry": "KoeAdmin.svelte", "out": "koe-admin.js" },
-  { "entry": "KoeInbox.svelte", "out": "koe-inbox.js" }
+  { "entry": "KoeInbox.svelte", "out": "koe-inbox.js" },
+  { "entry": "KoeAutomation.svelte", "out": "koe-automation.js" }
 ]

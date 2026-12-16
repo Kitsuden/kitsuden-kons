@@ -11,7 +11,18 @@ import { bigint, boolean, date, integer, jsonb, numeric, pgTable, primaryKey, sm
 
 const ts = (name: string) => timestamp(name, { withTimezone: true });
 
-export type ChannelKind = "whatsapp" | "messenger" | "instagram" | "webchat";
+/** The channels koe ships with. */
+export const BUILTIN_CHANNEL_KINDS = ["whatsapp", "messenger", "instagram", "webchat"] as const;
+export type BuiltinChannelKind = (typeof BUILTIN_CHANNEL_KINDS)[number];
+/**
+ * A built-in kind, or one another kon registered with `registerKoeChannel` (koe.extensions.ts), such as
+ * `whatsapp-web`. The database only checks its shape (migration 0002); koe checks it is known.
+ */
+export type ChannelKind = BuiltinChannelKind | (string & {});
+
+export function isBuiltinChannelKind(kind: string): kind is BuiltinChannelKind {
+  return (BUILTIN_CHANNEL_KINDS as readonly string[]).includes(kind);
+}
 export type ConversationState = "bot" | "queued" | "human" | "snoozed" | "resolved";
 export type MemberRole = "agent" | "supervisor" | "admin";
 export type AuthorKind = "contact" | "bot" | "ai" | "agent" | "rule" | "campaign" | "system";

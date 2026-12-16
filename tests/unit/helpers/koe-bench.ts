@@ -165,6 +165,8 @@ export async function koeBench(extra: Record<string, unknown> = {}) {
     client,
     ctx,
     request,
+    /** Mounts another kon's router on the same host and database (a kon that extends koe). */
+    mount: (router: Parameters<typeof host.mount>[0]) => requestAs(host.mount(router)),
     jobs,
     events,
     broadcasts,

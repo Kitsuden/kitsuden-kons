@@ -107,6 +107,7 @@ use a kon has had, not how many features it has:
 | `kon-dms` | beta | 2.2.0 | 1 | `/api/dms` | Versioned document management with hierarchical categories, approval workflows, semantic versioning, and… |
 | `kon-ecommerce` | beta | 1.3.1 | 1 | `/api/shop` | Sale of digital products and made-to-order items: online payment, downloads and license keys, discount codes… |
 | `kon-koe` | experimental | 0.4.0 | 1 | `/api/koe` | One inbox for WhatsApp Cloud API, Messenger, Instagram and web chat: bot and human handoff, Meta windows and… |
+| `kon-koe-baileys` | experimental | 0.1.0 | 1 | `/api/koe-baileys` | A WhatsApp number paired by QR as a koe channel, through Baileys, an unofficial WhatsApp Web client in a… |
 | `kon-listings` | experimental | 0.2.0 | 1 | `/api/listings` | Listings of any kind (real estate, vehicles, jobs) with a public search for your own site, inquiries from… |
 | `kon-odoo` | experimental | 0.1.0 | 1 | `/api/odoo` | Odoo as the ERP behind a shop: a mirror of its catalog, stock and prices kept in step by signed notices… |
 | `kon-office` | experimental | 0.1.0 | 1 | `/api/office` | Watch your agents work: each one drawn at a desk, with what it is doing now, what waits for approval and how… |

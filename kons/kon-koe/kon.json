@@ -165,6 +165,14 @@
         "element": "koe-admin",
         "src": "admin/koe-admin.js",
         "icon": "MessagesSquare"
+      },
+      {
+        "id": "koe-automation",
+        "type": "element",
+        "title": "koe automation",
+        "element": "koe-automation",
+        "src": "admin/koe-automation.js",
+        "icon": "Timer"
       }
     ]
   },

@@ -1,0 +1,57 @@
+{
+  "name": "@kitsuden/kon-koe-baileys",
+  "version": "0.1.0",
+  "description": "A WhatsApp number paired by QR as a koe channel, through Baileys in a sidecar: for self-hosted trials, with ban risk",
+  "type": "module",
+  "main": "./index.ts",
+  "files": [
+    "AGENTS.md",
+    "README.md",
+    "admin",
+    "baileys.adapter.ts",
+    "baileys.sidecar.ts",
+    "index.ts",
+    "kon.json",
+    "operations.ts",
+    "sidecar"
+  ],
+  "types": "./index.ts",
+  "scripts": {
+    "build": "pnpm exec tsc",
+    "typecheck": "tsc --noEmit"
+  },
+  "keywords": [
+    "kitsuden",
+    "kon",
+    "koe",
+    "whatsapp",
+    "baileys",
+    "qr"
+  ],
+  "license": "MIT",
+  "devDependencies": {
+    "typescript": "^5.7.0"
+  },
+  "peerDependencies": {
+    "@kitsuden/kon-sdk": "^0.9.5-beta",
+    "@kitsuden/shared": "^0.9.5-beta",
+    "drizzle-orm": "^0.45.0",
+    "hono": "^4.7.0 || ^5.0.0",
+    "zod": "^4.6.7"
+  },
+  "kitsuden": {
+    "type": "kon",
+    "id": "kon-koe-baileys",
+    "core": false,
+    "defaultEnabled": false,
+    "host": "Provided by the Kitsuden server: @kitsuden/kon-sdk (and @kitsuden/shared), hono, drizzle-orm, zod (compatibility = \"sdk\" in kon.json); kon-koe installed first; the sidecar in sidecar/ runs apart"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Kitsuden/kitsuden-kons.git",
+    "directory": "kons/kon-koe-baileys"
+  },
+  "dependencies": {
+    "@kitsuden/kon-koe": "workspace:^"
+  }
+}
