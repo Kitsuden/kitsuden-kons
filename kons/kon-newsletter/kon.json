@@ -3,7 +3,7 @@
   "id": "kon-newsletter",
   "name": "Newsletter",
   "description": "Members, double opt-in, segments and campaigns. Delivery delegated to Resend, Mailgun, Postal or any SMTP",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "sdk": 1,
   "type": "kon",
   "tier": "common",
@@ -22,6 +22,11 @@
         "newsletter:member.subscribed",
         "newsletter:address.suppressed",
         "newsletter:address.unsuppressed"
+      ],
+      "kon-members": [
+        "newsletter:member.subscribed",
+        "newsletter:member.linked",
+        "newsletter:member.unsubscribed"
       ]
     }
   },
@@ -48,7 +53,8 @@
     "kons": [],
     "optionalKons": [
       "kon-blog",
-      "kon-payments"
+      "kon-payments",
+      "kon-members"
     ],
     "core": [
       "auth"

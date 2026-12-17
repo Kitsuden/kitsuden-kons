@@ -353,6 +353,11 @@ function sanitizeUrlsOf(value: unknown, depth = 0): unknown {
 /**
  * An entry's blocks: `richtext` sanitized according to its format and all the
  * URLs of any block checked. What is not an array is returned as is.
+ *
+ * A `richtext` with no `format` comes out with `format: "markdown"`: that is how every reader
+ * already took it (the site's `RichtextBlock`, the shared renderer), and stating it means no
+ * reader has to guess. It runs on every write and every read, so the rule holds for blocks
+ * an agent sends without a format and for rows written before migration 0012.
  */
 export function sanitizeBlocks(blocks: unknown): unknown {
   if (!Array.isArray(blocks)) return blocks;
@@ -363,6 +368,7 @@ export function sanitizeBlocks(blocks: unknown): unknown {
       const html = b.data.format === "html";
       b.data = {
         ...b.data,
+        ...(b.data.format === undefined || b.data.format === null ? { format: "markdown" } : {}),
         content: html ? sanitizeHtml(b.data.content) : sanitizeMarkdown(b.data.content),
       };
     }

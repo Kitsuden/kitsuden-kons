@@ -1,6 +1,6 @@
 {
   "name": "@kitsuden/kon-newsletter",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "description": "Newsletter kon for Kitsuden — members, double opt-in, segments and campaigns with delegated delivery",
   "type": "module",
   "main": "./index.ts",
@@ -17,6 +17,7 @@
     "newsletter.exclusions.ts",
     "newsletter.limits.ts",
     "newsletter.mails.ts",
+    "newsletter.members.ts",
     "newsletter.policy.ts",
     "newsletter.routes.ts",
     "newsletter.schema.ts",

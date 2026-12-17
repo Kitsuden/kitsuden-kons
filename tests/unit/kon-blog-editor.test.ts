@@ -39,6 +39,8 @@ import {
 } from "../../kons/kon-blog/admin-src/post-body";
 import { postRow, postVisibility, readingMinutes, toCsv } from "../../kons/kon-blog/admin-src/posts";
 import { calculateSeoScore, seoChecklist, seoVerdict, type SeoInput } from "../../kons/kon-blog/admin-src/seo";
+import { autosaveBody, autosaveKey, formWithSnapshot, snapshotDiffers } from "../../kons/kon-blog/admin-src/server-draft";
+import { blocksForSave, bodyText, inRenderOrder, isHtmlBlock, isTextBlock, newTextBlock, withText, withTextBlock } from "../../kons/kon-blog/admin-src/body-blocks";
 
 const ROOT = resolve(__dirname, "../..");
 const KON = join(ROOT, "kons/kon-blog");
@@ -376,10 +378,14 @@ describe("the post editor's sources", () => {
     expect(content).toBeLessThan(excerpt);
   });
 
-  it("the blocks tab exists and is reachable", () => {
-    expect(/\(\[[^\]]*"blocks"/.test(editor.slice(editor.indexOf("const EDITOR_TABS")))).toBe(true);
+  it("every block of the post is in the writing panel, in the site's order (there is no separate Blocks tab)", () => {
+    const panel = editor.slice(editor.indexOf('activeTab === "content"'), editor.indexOf('activeTab === "seo"'));
+    expect(panel).toContain("{#each form.blocks as block, i (i)}");
+    expect(panel).toContain("isTextBlock(block)");
+    expect(panel).toContain("isHtmlBlock(block)");
+    expect(panel).toContain("blockLabel(block)");
+    expect(/activeTab === "blocks"/.test(editor)).toBe(false);
     expect(/items=\{EDITOR_TABS\}\s*bind:value=\{\(\) => activeTab/.test(editor)).toBe(true);
-    expect(/activeTab === "blocks"/.test(editor)).toBe(true);
   });
 
   it("`/image` opens the library, and both writing modes can insert", () => {
@@ -520,5 +526,129 @@ describe("media and datasets", () => {
     // The editor only takes it as the cover when it is a media id (the API takes a uuid).
     expect(isUuid(post.featuredImageId!)).toBe(false);
     expect(isUuid("11111111-1111-4111-8111-111111111111")).toBe(true);
+  });
+});
+
+// ── 7. Unsaved work and history on the server ─────────────────────────────────
+
+describe("what travels to the server's autosave, and how a stored version comes back", () => {
+  const form = (over: Partial<PostForm> = {}): PostForm => ({ ...emptyForm(), title: " Guide ", content: "text", excerpt: "sum", ...over });
+
+  it("an autosave carries editorial fields only: the API refuses a status, a date or a relation there", () => {
+    const body = autosaveBody(form({ status: "published", slug: "guide", categoryIds: ["c1"], authorId: "u1" }), "2026-12-01T10:00:00.123Z")!;
+    expect(Object.keys(body).sort()).toEqual(
+      ["baseUpdatedAt", "blocks", "content", "excerpt", "featuredImageId", "layout", "seoOverrides", "title"].sort()
+    );
+    expect(body.title).toBe("Guide");
+    expect(body.featuredImageId).toBeNull();
+    expect(body.baseUpdatedAt).toBe("2026-12-01T10:00:00.123Z");
+  });
+
+  it("a scheduled post without a date can still be autosaved (a save could not be built)", () => {
+    expect(autosaveBody(form({ status: "scheduled", publishedAt: "" }), null)).not.toBeNull();
+  });
+
+  it("the same content gives the same key whatever version it started from", () => {
+    expect(autosaveKey(autosaveBody(form(), "a"))).toBe(autosaveKey(autosaveBody(form(), "b")));
+    expect(autosaveKey(autosaveBody(form(), null))).not.toBe(autosaveKey(autosaveBody(form({ content: "other" }), null)));
+  });
+
+  it("a stored version moves the text and SEO fields, and nothing else", () => {
+    const before = form({ status: "published", slug: "guide", locale: "en", authorId: "u1", featuredImageId: "img-1", featuredImageUrl: "/media/a.png" });
+    const after = formWithSnapshot(before, {
+      title: "Old title",
+      content: "old text",
+      excerpt: null,
+      layout: "tips",
+      featuredImageId: "img-2",
+      seoOverrides: { metaTitle: "Old meta", facebookGroupUrl: null },
+      status: "draft",
+      slug: "moved",
+    });
+    expect(after).toMatchObject({ title: "Old title", content: "old text", excerpt: "", layout: "tips", featuredImageId: "img-2" });
+    // Another image: its address is not in the version, so the old one must not be shown for it.
+    expect(after.featuredImageUrl).toBe("");
+    expect(after.seoOverrides.metaTitle).toBe("Old meta");
+    expect(after.seoOverrides.facebookGroupUrl).toBe("");
+    // What a version does not keep stays as the form had it.
+    expect(after).toMatchObject({ status: "published", slug: "guide", locale: "en", authorId: "u1" });
+    expect(before.title).toBe(" Guide ");
+  });
+
+  it("a version that says what the form already holds is not a difference", () => {
+    const f = form();
+    expect(snapshotDiffers(f, { title: "Guide", content: "text" })).toBe(false);
+    expect(snapshotDiffers(f, { title: "Guide", content: "text!" })).toBe(true);
+  });
+});
+
+// ── 8. The body is the post's blocks ─────────────────────────────────────────
+
+describe("the body the editor writes is a richtext block, not content", () => {
+  const md = (content: string, extra: Record<string, unknown> = {}) => ({ type: "richtext", ...extra, data: { content } });
+
+  it("a block with no format is Markdown; an html one is not; a card is neither", () => {
+    expect(isTextBlock(md("a"))).toBe(true);
+    expect(isTextBlock({ type: "richtext", data: { content: "<p>a</p>", format: "html" } })).toBe(false);
+    expect(isHtmlBlock({ type: "richtext", data: { content: "<p>a</p>", format: "html" } })).toBe(true);
+    expect(isTextBlock({ type: "tier-list", data: {} })).toBe(false);
+    expect(isTextBlock(null)).toBe(false);
+  });
+
+  it("blocks are shown in the order the site draws them: by order, a missing one as 0, ties as they came", () => {
+    const blocks = [
+      { type: "deck", order: 2 },
+      { type: "a" },
+      { type: "tier-list", order: 1 },
+      { type: "b" },
+    ];
+    expect(inRenderOrder(blocks).map((b) => b.type)).toEqual(["a", "b", "tier-list", "deck"]);
+    expect(inRenderOrder("nope")).toEqual([]);
+  });
+
+  it("there is always a text block to write in, and only one is added", () => {
+    const cards = withTextBlock([{ type: "deck", data: {} }]);
+    expect(cards.map((b) => b.type)).toEqual(["richtext", "deck"]);
+    expect(withTextBlock([md("x")])).toHaveLength(1);
+    expect(withTextBlock(null)).toHaveLength(1);
+    expect(emptyForm().blocks.filter(isTextBlock)).toHaveLength(1);
+  });
+
+  it("what is saved: an empty text block dropped, format stated, numbers following the order shown, cards untouched", () => {
+    const card = { id: "c", type: "tier-list", order: 0, data: { list: "x" } };
+    const saved = blocksForSave([newTextBlock(), md("Intro", { order: 1 }), card]);
+    expect(saved).toEqual([card, { type: "richtext", order: 1, data: { content: "Intro", format: "markdown" } }]);
+    expect(saved[0]).toBe(card);
+    // Unnumbered posts stay unnumbered.
+    expect(blocksForSave([md("a"), { type: "deck", data: {} }])).toEqual([
+      { type: "richtext", data: { content: "a", format: "markdown" } },
+      { type: "deck", data: {} },
+    ]);
+    // An html block is kept as HTML.
+    const html = { type: "richtext", data: { content: "<p>a</p>", format: "html" } };
+    expect(blocksForSave([html])).toEqual([html]);
+  });
+
+  it("a new post saves its text in a block and an empty content", () => {
+    const form = emptyForm();
+    form.title = "Guide";
+    form.blocks = withText(form.blocks as never, 0, "## Hello");
+    const body = buildPostBody(form, { postId: null, loadedVersion: null, gameKonOn: false, gameIdsLoaded: false });
+    expect(body.content).toBe("");
+    expect(body.blocks).toEqual([expect.objectContaining({ type: "richtext", data: { content: "## Hello", format: "markdown" } })]);
+    // Nothing written: no block at all.
+    expect(buildPostBody(emptyForm(), { postId: null, loadedVersion: null, gameKonOn: false, gameIdsLoaded: false }).blocks).toEqual([]);
+  });
+
+  it("an opened post keeps its old content as it was, and its text is what the SEO score counts", () => {
+    const { form } = formFromPost({ title: "t", content: "<p>Old</p>", blocks: [md("New text")] }, []);
+    expect(form.content).toBe("<p>Old</p>");
+    expect(bodyText(form.blocks, form.content)).toBe("New text\n\n<p>Old</p>");
+  });
+
+  it("an autosave that only adds an empty text block is not a change", () => {
+    const { form } = formFromPost({ title: "t", blocks: [{ type: "deck", data: {} }] }, []);
+    expect(snapshotDiffers(form, { blocks: [{ type: "deck", data: {} }] })).toBe(false);
+    expect(snapshotDiffers(form, { blocks: [md("Written elsewhere"), { type: "deck", data: {} }] })).toBe(true);
   });
 });

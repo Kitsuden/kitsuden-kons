@@ -17,6 +17,11 @@
     says which one it is for first; the cursor is remembered before it opens; the alt text comes
     from the library (the file name otherwise).
   · The body it saves fits the API's schema: see ./post-body.ts.
+  · On the server (./server-draft.ts): a saved post is autosaved there every 20 seconds WITHOUT
+    changing the post, so the work can be picked up on another device; unsaved work found on
+    opening is offered, never applied by itself. History is the server's list of saved versions
+    (./PostHistory.svelte); restoring one reloads the post. A preview link (./PreviewLink.svelte)
+    and the translations of the post (./Translations.svelte) need a saved post too.
 -->
 <script lang="ts">
   import {
@@ -44,6 +49,7 @@
 
   import { ApiError, seg, type Api } from "./api";
   import { autosaveStore } from "./autosave.svelte";
+  import { blockLabel, bodyText, isHtmlBlock, isTextBlock, newTextBlock, textOf, withText, withTextBlock, type Block } from "./body-blocks";
   import ContentPreview from "./ContentPreview.svelte";
   import { isUuid, type PostFromEntry } from "./dataset";
   import DraftIndicator from "./DraftIndicator.svelte";
@@ -64,8 +70,12 @@
     type PostForm,
     type Tag,
   } from "./post-body";
+  import PostHistory from "./PostHistory.svelte";
+  import PreviewLink from "./PreviewLink.svelte";
   import PromoteFromDataset from "./PromoteFromDataset.svelte";
   import { calculateSeoScore, seoChecklist, seoVerdict } from "./seo";
+  import { autosaveBody, autosaveKey, formWithSnapshot, snapshotDiffers, type ServerAutosave } from "./server-draft";
+  import Translations from "./Translations.svelte";
   import { confirmDialog } from "./ui/confirm.svelte";
   import { message } from "./ui/load.svelte";
   import { toast } from "./ui/notify";
@@ -77,6 +87,7 @@
     postId = null,
     onDone,
     onBack,
+    onOpen,
   }: {
     api: Api;
     apiBase: string;
@@ -85,6 +96,8 @@
     onDone: () => void;
     /** Leave without saving (asked first when something changed). */
     onBack: () => void;
+    /** Open another post (a translation of this one). */
+    onOpen?: (postId: string) => void;
   } = $props();
 
   interface Category {
@@ -108,9 +121,9 @@
   let loadFailed = $state(false);
   let conflict = $state<Conflict | null>(null);
 
-  type TabId = "content" | "blocks" | "seo" | "settings";
+  type TabId = "content" | "seo" | "settings";
   let activeTab = $state<TabId>("content");
-  /** Two ways of writing the SAME field (`content`): switching loses nothing. */
+  /** Two ways of writing the SAME text block: switching loses nothing. */
   let contentMode = $state<"markdown" | "fast">("markdown");
   let showPreview = $state(false);
 
@@ -149,6 +162,16 @@
   /** A local draft newer than the server's, waiting for Recover or Discard. */
   let pendingDraft = $state<{ when: number; data: Record<string, unknown> } | null>(null);
 
+  // On the server: history, preview link, and this writer's unsaved work.
+  let showHistory = $state(false);
+  let showPreviewLink = $state(false);
+  /** Unsaved work kept on the server (another device, a closed tab), waiting for Apply or Discard. */
+  let serverDraft = $state<ServerAutosave | null>(null);
+  /** What the server already holds of this form: the same content is not sent twice. */
+  let serverKey = "";
+  let serverTimer: ReturnType<typeof setInterval> | null = null;
+  const SERVER_AUTOSAVE_MS = 20000;
+
   const LANGUAGES = [
     { value: "es", label: "Spanish" },
     { value: "en", label: "English" },
@@ -162,15 +185,17 @@
   ];
 
   // ─── Derived ──────────────────────────────────────────────────────────────
-  const seoScore = $derived(calculateSeoScore(form));
-  const checklist = $derived(seoChecklist(form));
+  /** The body is the blocks: the score counts the text they hold, not the old `content` alone. */
+  const seoInput = $derived({ ...form, content: bodyText(form.blocks, form.content) });
+  const seoScore = $derived(calculateSeoScore(seoInput));
+  const checklist = $derived(seoChecklist(seoInput));
   const metaTitlePreview = $derived(form.seoOverrides.metaTitle || form.title);
   const metaDescPreview = $derived(form.seoOverrides.metaDescription || form.excerpt);
   const scoreVariant = $derived(seoScore >= 80 ? "success" : seoScore >= 50 ? "warning" : "error");
 
-  const EDITOR_TABS: TabItem[] = (["content", "blocks", "seo", "settings"] as const).map((id) => ({
+  const EDITOR_TABS: TabItem[] = (["content", "seo", "settings"] as const).map((id) => ({
     id,
-    label: { content: "Content", blocks: "Blocks", seo: "SEO", settings: "Settings" }[id],
+    label: { content: "Content", seo: "SEO", settings: "Settings" }[id],
     controls: `post-panel-${id}`,
     tabId: `post-tab-${id}`,
   }));
@@ -190,7 +215,7 @@
     next.title = text(d.title);
     next.slug = text(d.slug);
     next.content = text(d.content);
-    next.blocks = Array.isArray(d.blocks) ? d.blocks : [];
+    next.blocks = withTextBlock(d.blocks);
     next.excerpt = text(d.excerpt);
     next.status = (["draft", "published", "scheduled", "archived"].includes(String(d.status)) ? d.status : "draft") as PostForm["status"];
     next.layout = d.layout === "tips" ? "tips" : "article";
@@ -229,6 +254,115 @@
 
   // Leaving STOPS the clock; the draft survives, which is what it is for.
   onDestroy(() => autosaveStore.stopAutosave());
+  // And the server's clock with it: what it already sent stays there until the post is saved.
+  onDestroy(() => {
+    if (serverTimer) clearInterval(serverTimer);
+  });
+  // The edit lock is let go on leaving: whoever opens the post next can save at once.
+  onDestroy(() => {
+    if (lockTimer) clearInterval(lockTimer);
+    if (postId && lockHeld) void api.del(`blog/${seg(postId)}/lock`).catch(() => {});
+  });
+
+  // ─── Edit lock ────────────────────────────────────────────────────────────
+  /** Someone else is editing the post: who and until when. Saving would be a 409. */
+  let lockedBy = $state<{ name: string | null; expiresAt: string | null } | null>(null);
+  let lockHeld = false;
+  let lockTimer: ReturnType<typeof setInterval> | null = null;
+  const LOCK_RENEW_MS = 60000;
+
+  /** Takes (or renews) the post's lock; `takeOver` takes it from whoever holds it. */
+  async function takeLock(takeOver = false) {
+    if (!postId || loadFailed) return;
+    try {
+      await api.put(`blog/${seg(postId)}/lock`, takeOver ? { takeOver: true } : {});
+      lockHeld = true;
+      lockedBy = null;
+    } catch (e) {
+      lockHeld = false;
+      if (e instanceof ApiError && e.status === 409) {
+        const holder = (e.body?.holder ?? null) as { name?: string | null } | null;
+        lockedBy = { name: holder?.name ?? null, expiresAt: typeof e.body?.expiresAt === "string" ? e.body.expiresAt : null };
+      }
+      // Any other answer (an older API without locks): the editor works as before.
+    }
+  }
+
+  async function startLock() {
+    await takeLock();
+    if (lockTimer) clearInterval(lockTimer);
+    // Renewed while held; while someone else holds it, asked again so the warning clears when they leave.
+    lockTimer = setInterval(() => void takeLock(), LOCK_RENEW_MS);
+  }
+
+  // ─── Unsaved work on the server ───────────────────────────────────────────
+  /** Sends the form's editorial fields when they changed since the last time. Never the post itself. */
+  async function pushServerAutosave() {
+    if (!postId || loadFailed || saving || serverDraft) return;
+    const body = autosaveBody(form, loadedVersion);
+    const key = autosaveKey(body);
+    if (!body || key === serverKey) return;
+    try {
+      await api.put(`blog/${seg(postId)}/autosave`, body);
+      serverKey = key;
+    } catch {
+      // The local draft still holds it; the next tick tries again.
+    }
+  }
+
+  /** After the post loads: what the server holds is what was loaded, and its autosave is read. */
+  async function startServerAutosave() {
+    if (!postId || loadFailed) return;
+    serverKey = autosaveKey(autosaveBody(form, loadedVersion));
+    try {
+      const { autosave } = await api.get<{ autosave: ServerAutosave | null }>(`blog/${seg(postId)}/autosave`);
+      if (autosave && snapshotDiffers(form, autosave.snapshot)) serverDraft = autosave;
+    } catch {
+      // An older API without the route: the editor works as before.
+    }
+    if (serverTimer) clearInterval(serverTimer);
+    serverTimer = setInterval(() => void pushServerAutosave(), SERVER_AUTOSAVE_MS);
+  }
+
+  function applyServerDraft() {
+    if (!serverDraft) return;
+    form = formWithSnapshot(form, serverDraft.snapshot);
+    serverKey = autosaveKey(autosaveBody(form, loadedVersion));
+    serverDraft = null;
+  }
+
+  async function discardServerDraft() {
+    if (!postId) return;
+    serverDraft = null;
+    try {
+      await api.del(`blog/${seg(postId)}/autosave`);
+    } catch {
+      // It is replaced by the next autosave anyway.
+    }
+  }
+
+  /** A version was restored on the server: the form is the post again, with nothing pending. */
+  async function reloadAfterRestore() {
+    if (!postId) return;
+    showHistory = false;
+    autosaveStore.clearCurrentAutosave();
+    pendingDraft = null;
+    serverDraft = null;
+    await loadPost(postId);
+    if (!loadFailed) autosaveStore.startAutosave(draftKey, snapshot());
+    baseline = snapshot();
+    serverKey = autosaveKey(autosaveBody(form, loadedVersion));
+  }
+
+  /** The post joined a translation group on the server: the form must not send "no group" back. */
+  function joinedGroup(groupId: string) {
+    form.translationGroupId = groupId;
+    if (baseline) baseline = { ...baseline, translationGroupId: groupId };
+  }
+
+  async function openOther(id: string) {
+    if (onOpen && (await guard.canClose())) onOpen(id);
+  }
 
   function recoverDraft() {
     if (!pendingDraft) return;
@@ -257,7 +391,7 @@
       const user = session?.user ?? null;
       gameKonOn = await hasGameKon(user?.role);
       availableAuthors = user?.id ? [{ id: user.id, name: user.name || user.email || "Current User", email: user.email ?? "" }] : [];
-      await Promise.all([loadTags(), loadCategories(), loadGames()]);
+      await Promise.all([loadTags(), loadCategories(), loadGames(), loadAuthors()]);
       if (postId) await loadPost(postId);
 
       // The draft starts AFTER the post loads: started before, loading the post would count as
@@ -272,6 +406,8 @@
       }
       if (!loadFailed) autosaveStore.startAutosave(draftKey, snapshot());
       baseline = snapshot();
+      await startServerAutosave();
+      await startLock();
     } catch (e) {
       error = message(e) || "Failed to initialize editor";
     } finally {
@@ -335,7 +471,24 @@
     }
   }
 
-  /** The post's own author stays among the options (there is no account listing). */
+  /**
+   * Everyone who has signed a post (the blog's `GET /authors`), added to the current user. An API
+   * without the route leaves the selector as it was: only whoever is editing.
+   */
+  async function loadAuthors() {
+    try {
+      const r = await api.get<{ docs?: Array<{ id: string; name: string }> }>("blog/authors");
+      const known = new Set(availableAuthors.map((a) => a.id));
+      availableAuthors = [
+        ...availableAuthors,
+        ...(r.docs ?? []).filter((a) => !known.has(a.id)).map((a) => ({ id: a.id, name: a.name, email: "" })),
+      ];
+    } catch {
+      // as above
+    }
+  }
+
+  /** The post's own author stays among the options (an account that never signed is not listed). */
   function keepPostAuthor(post: Record<string, unknown>) {
     const author = post.author as { id?: string; displayName?: string | null; name?: string | null } | null | undefined;
     const id = (post.authorId as string | null | undefined) || author?.id;
@@ -398,6 +551,41 @@
     }
   }
 
+  // ─── Body: the blocks ─────────────────────────────────────────────────────
+  /** The text block being written; the first one when the chosen one is gone. */
+  let chosenText = $state(-1);
+  const activeText = $derived(isTextBlock(form.blocks[chosenText]) ? chosenText : form.blocks.findIndex(isTextBlock));
+  const textBlockCount = $derived(form.blocks.filter(isTextBlock).length);
+
+  function setText(index: number, value: string) {
+    form.blocks = withText(form.blocks as Block[], index, value);
+  }
+
+  function addTextBlock() {
+    form.blocks = [...form.blocks, newTextBlock()];
+    chosenText = form.blocks.length - 1;
+  }
+
+  async function removeTextBlock(index: number) {
+    if (textOf(form.blocks[index]).trim()) {
+      const ok = await confirmDialog({
+        title: "Remove this text?",
+        description: "It leaves the post when you save. Until then, History and Discard bring it back.",
+        confirmLabel: "Remove",
+        variant: "danger",
+      });
+      if (!ok) return;
+    }
+    form.blocks = form.blocks.filter((_, i) => i !== index);
+    if (!form.blocks.some(isTextBlock)) form.blocks = [newTextBlock(), ...form.blocks];
+  }
+
+  /** A short look at a text block that is not being written. */
+  const glimpse = (text: string) => {
+    const flat = text.replace(/\s+/g, " ").trim();
+    return flat.length > 180 ? `${flat.slice(0, 180)}…` : flat;
+  };
+
   // ─── Images ───────────────────────────────────────────────────────────────
   const activeEditor = () => (contentMode === "markdown" ? editorMarkdown : quickEditor);
 
@@ -453,7 +641,9 @@
   function handleDatasetSelect(data: PostFromEntry) {
     form.title = data.title;
     form.slug = generateSlug(data.title);
-    form.content = data.content;
+    // The entry's text goes in the text block being written (the post's body is its blocks).
+    const at = form.blocks.findIndex(isTextBlock);
+    form.blocks = at >= 0 ? withText(form.blocks as Block[], at, data.content) : [newTextBlock(data.content), ...form.blocks];
     form.excerpt = data.excerpt;
     // The API takes a media id; an entry's image field may be a URL, which would be a 400.
     form.featuredImageId = data.featuredImageId && isUuid(data.featuredImageId) ? data.featuredImageId : "";
@@ -479,18 +669,26 @@
     conflict = null;
     try {
       const body = buildPostBody(form, { postId, loadedVersion, gameKonOn, gameIdsLoaded, tagsLoaded });
-      if (postId) await api.patch(`blog/${seg(postId)}`, body);
-      else await api.post("blog", body);
+      type Saved = { warnings?: Array<{ type: string }> };
+      const saved = (postId ? await api.patch(`blog/${seg(postId)}`, body) : await api.post("blog", body)) as Saved | null;
       // Saved on the server: the local draft is no longer needed.
       autosaveStore.clearCurrentAutosave();
       toast.success("Post saved");
+      // Saved anyway, but the sites draw nothing for these blocks: said, not hidden.
+      const unknown = (saved?.warnings ?? []).map((w) => w.type);
+      if (unknown.length) toast.warning(`The site will not show blocks of type ${unknown.join(", ")}: its renderer does not know them.`);
       onDone();
     } catch (e) {
       // A 409 with the current version: someone else saved first and nothing was written. The
       // local draft is NOT touched: it is what keeps what was just written.
       const found = e instanceof ApiError ? conflictOf(e.status, e.body, e.message) : null;
+      const lock = e instanceof ApiError && e.status === 409 ? (e.body?.lock as { name?: string | null; expiresAt?: string } | undefined) : undefined;
       if (found) conflict = found;
-      else error = message(e) || "Failed to save post";
+      else if (lock) {
+        // Someone else took the post while it was open: nothing was written, the draft keeps the work.
+        lockHeld = false;
+        lockedBy = { name: lock.name ?? null, expiresAt: lock.expiresAt ?? null };
+      } else error = message(e) || "Failed to save post";
     } finally {
       saving = false;
     }
@@ -534,6 +732,8 @@
         {showPreview ? "Hide Preview" : "Preview"}
       </Button>
       {#if postId}
+        <Button variant="ghost" size="sm" onclick={() => (showHistory = true)} disabled={loading || loadFailed}>History</Button>
+        <Button variant="ghost" size="sm" onclick={() => (showPreviewLink = true)} disabled={loading || loadFailed}>Preview link</Button>
         <Button variant="danger-ghost" size="sm" onclick={handleDelete} disabled={loading}>Delete</Button>
       {/if}
       <Button size="sm" onclick={handleSave} loading={saving} disabled={saving || loading || loadFailed}>
@@ -554,6 +754,35 @@
     </Alert>
   {/if}
 
+  {#if lockedBy}
+    <Alert variant="warning">
+      <div class="draft">
+        <span>
+          <strong>{lockedBy.name ?? "Someone"}</strong> is editing this post{#if lockedBy.expiresAt} (until {when(lockedBy.expiresAt)}){/if}. Your saves are refused
+          until they close it.
+        </span>
+        <span class="draft-actions">
+          <Button size="sm" variant="outline" onclick={() => takeLock(true)}>Take over</Button>
+        </span>
+      </div>
+    </Alert>
+  {/if}
+
+  {#if serverDraft}
+    <Alert variant="warning">
+      <div class="draft">
+        <span>
+          You have unsaved work on the server from <strong>{when(serverDraft.savedAt)}</strong> (another device, or a tab that closed).
+          {#if serverDraft.stale}The post was saved by someone else since: applying it writes over their text when you save.{/if}
+        </span>
+        <span class="draft-actions">
+          <Button size="sm" onclick={applyServerDraft}>Apply</Button>
+          <Button variant="ghost" size="sm" onclick={discardServerDraft}>Discard</Button>
+        </span>
+      </div>
+    </Alert>
+  {/if}
+
   {#if conflict}
     <Alert variant="error" title="The post has changed since you opened it" onDismiss={() => (conflict = null)} dismissLabel="Close">
       {conflict.message}
@@ -568,9 +797,7 @@
   <Tabs items={EDITOR_TABS} bind:value={() => activeTab, (v) => (activeTab = v as TabId)} panels={false} ariaLabel="Post sections">
     {#snippet tab(item)}
       {item.label}
-      {#if item.id === "blocks" && form.blocks.length > 0}
-        <Badge variant="secondary">{form.blocks.length}</Badge>
-      {:else if item.id === "seo"}
+      {#if item.id === "seo"}
         <Badge variant={seoScore >= 80 ? "success" : "accent-2"}>{seoScore}</Badge>
       {/if}
     {/snippet}
@@ -614,22 +841,60 @@
                   </div>
                 </div>
 
-                {#if contentMode === "markdown"}
-                  <MarkdownEditor
-                    bind:this={editorMarkdown}
-                    value={form.content}
-                    onChange={(v) => (form.content = v)}
-                    onUploadFiles={uploadFilesToContent}
-                  />
-                {:else}
-                  <QuickEditor
-                    bind:this={quickEditor}
-                    value={form.content}
-                    onChange={(v) => (form.content = v)}
-                    onRequestImage={requestImageForContent}
-                    onUploadFiles={uploadFilesToContent}
-                    placeholder="Start writing... Type '/' for commands"
-                  />
+                <!-- The body as the site draws it: text blocks to write in, cards that travel as they are. -->
+                <ol class="body-blocks">
+                  {#each form.blocks as block, i (i)}
+                    <li class="body-block">
+                      {#if isTextBlock(block)}
+                        {#if i === activeText}
+                          {#if contentMode === "markdown"}
+                            <MarkdownEditor
+                              bind:this={editorMarkdown}
+                              value={textOf(block)}
+                              onChange={(v) => setText(i, v)}
+                              onUploadFiles={uploadFilesToContent}
+                            />
+                          {:else}
+                            <QuickEditor
+                              bind:this={quickEditor}
+                              value={textOf(block)}
+                              onChange={(v) => setText(i, v)}
+                              onRequestImage={requestImageForContent}
+                              onUploadFiles={uploadFilesToContent}
+                              placeholder="Start writing... Type '/' for commands"
+                            />
+                          {/if}
+                        {:else}
+                          <button type="button" class="text-glimpse" onclick={() => (chosenText = i)} aria-label={`Write in text block ${i + 1}`}>
+                            {glimpse(textOf(block)) || "Empty text. Click to write."}
+                          </button>
+                        {/if}
+                        {#if textBlockCount > 1}
+                          <div class="block-tools">
+                            <Button variant="ghost" size="sm" onclick={() => removeTextBlock(i)}>Remove text</Button>
+                          </div>
+                        {/if}
+                      {:else if isHtmlBlock(block)}
+                        <Field label="HTML (older format)" hint="This text was written as HTML. It is saved as HTML, so its styled boxes are kept.">
+                          <textarea class="html-source" rows="10" aria-label={`HTML text block ${i + 1}`} value={textOf(block)} oninput={(e) => setText(i, e.currentTarget.value)}></textarea>
+                        </Field>
+                      {:else}
+                        <div class="card-block">
+                          <Badge variant="secondary">{blockLabel(block)}</Badge>
+                          <span class="dim">Drawn by the site and saved as it is. It is edited where it was made.</span>
+                        </div>
+                      {/if}
+                    </li>
+                  {/each}
+                </ol>
+                <div>
+                  <Button variant="outline" size="sm" onclick={addTextBlock}>Add text</Button>
+                </div>
+
+                {#if form.content.trim()}
+                  <Field label="Old body (HTML)" hint="Before blocks, a post kept its body here. The site draws it after the blocks; it is saved as it is.">
+                    <textarea class="html-source" rows="10" aria-label="Old HTML body" bind:value={form.content}></textarea>
+                  </Field>
                 {/if}
 
                 {#if !showMediaModal && (uploadingImage || uploadError)}
@@ -708,6 +973,17 @@
               </Card>
 
               <Card>
+                <CardHeader><CardTitle level={3}>Translations</CardTitle></CardHeader>
+                <CardContent>
+                  {#if postId}
+                    <Translations {api} {postId} languages={LANGUAGES} onGrouped={joinedGroup} onOpen={onOpen ? openOther : undefined} />
+                  {:else}
+                    <p class="dim">Save the post first: a translation starts from a saved post.</p>
+                  {/if}
+                </CardContent>
+              </Card>
+
+              <Card>
                 <CardHeader><CardTitle level={3}>Categories</CardTitle></CardHeader>
                 <CardContent>
                   {#if availableCategories.length === 0}
@@ -771,21 +1047,6 @@
                 </CardContent>
               </Card>
             </aside>
-          </div>
-        {/if}
-
-        {#if activeTab === "blocks"}
-          <div id="post-panel-blocks" role="tabpanel" aria-labelledby="post-tab-blocks" tabindex="-1" class="pad">
-            {#if form.blocks.length === 0}
-              <p class="dim">This post has no blocks.</p>
-            {:else}
-              <ol class="blocks">
-                {#each form.blocks as block, i (i)}
-                  <li><code>{(block as { type?: string })?.type ?? "block"}</code></li>
-                {/each}
-              </ol>
-            {/if}
-            <p class="dim">Blocks are saved with the post exactly as they are. Editing them is not part of this view yet.</p>
           </div>
         {/if}
 
@@ -978,6 +1239,11 @@
   onSelect={chooseImage}
   onClose={() => (showMediaModal = false)}
 />
+
+{#if postId}
+  <PostHistory {api} {postId} open={showHistory} dirty={guard.changed} onClose={() => (showHistory = false)} onRestored={reloadAfterRestore} />
+  <PreviewLink {api} {apiBase} {postId} open={showPreviewLink} onClose={() => (showPreviewLink = false)} />
+{/if}
 
 <Dialog open={showTagModal} title="Manage Tags" closeLabel="Close" onClose={() => (showTagModal = false)}>
   <div class="stack">
@@ -1222,8 +1488,57 @@
     display: flex;
     gap: 0.5rem;
   }
-  .blocks {
-    margin: 0 0 1rem;
+  .body-blocks {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+  }
+  .body-block {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+  }
+  .block-tools {
+    display: flex;
+    justify-content: flex-end;
+  }
+  .text-glimpse {
+    text-align: left;
+    width: 100%;
+    min-height: 3rem;
+    padding: 0.75rem 1rem;
+    border: 1px dashed rgb(var(--ta-border));
+    border-radius: var(--ta-radius-lg);
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    cursor: text;
+  }
+  .text-glimpse:focus-visible {
+    outline: 2px solid rgb(var(--ta-accent));
+    outline-offset: 2px;
+  }
+  .card-block {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.75rem 1rem;
+    border: 1px solid rgb(var(--ta-border));
+    border-radius: var(--ta-radius-lg);
+  }
+  .html-source {
+    width: 100%;
+    font-family: var(--ta-font-mono);
+    font-size: var(--kon-text-sm);
+    padding: 0.5rem;
+    border: 1px solid rgb(var(--ta-border));
+    border-radius: var(--ta-radius-lg);
+    background: transparent;
+    color: inherit;
   }
   .seo-grid {
     display: grid;

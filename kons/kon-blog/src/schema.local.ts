@@ -257,6 +257,26 @@ export const blogPosts = pgTable("blog_posts", {
   locale: varchar("locale", { length: 5 }).default("es").notNull(),
   translationGroupId: uuid("translation_group_id"),
 
+  /**
+   * Who scheduled the post (an account; migration 0013). The scheduler publishes only a
+   * `scheduled` post that has it: one scheduled before 0013 waits for a person, as it always did.
+   */
+  scheduledBy: text("scheduled_by"),
+  /**
+   * When a draft is meant to come out (migration 0014), for the editorial calendar. A plan only:
+   * nothing publishes on it.
+   */
+  plannedAt: timestamp("planned_at", { withTimezone: true }),
+  /** The post this one was translated from, and when it was last up to date with it. */
+  translatedFromId: uuid("translated_from_id"),
+  translatedFromAt: timestamp("translated_from_at", { withTimezone: true }),
+  /** The review before publishing: none, requested, approved, changes_requested. */
+  reviewState: varchar("review_state", { length: 20 }).default("none").notNull(),
+  reviewRequestedBy: text("review_requested_by"),
+  reviewRequestedAt: timestamp("review_requested_at", { withTimezone: true }),
+  reviewedBy: text("reviewed_by"),
+  reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow(),
 });
@@ -285,6 +305,8 @@ export const blogPostsToGames = pgTable(
       .notNull()
       .references(() => blogPosts.id, { onDelete: "cascade" }),
     gameId: uuid("game_id").notNull(),
+    /** Order of the post's games: the first one in a collection decides the site (migration 0014). */
+    position: integer("position").notNull().default(0),
   },
   (t) => [primaryKey({ columns: [t.postId, t.gameId] })]
 );
@@ -338,6 +360,81 @@ export const blogPostsToCategories = pgTable(
   },
   (t) => [primaryKey({ columns: [t.postId, t.categoryId] })]
 );
+
+/**
+ * A post's history on the server, and each writer's unsaved work.
+ *
+ * `kind = "revision"`: the editorial fields as they were after a save. `kind = "autosave"`: work
+ * in progress that was NOT saved to the post (one row per post and writer). See
+ * migrations/0011_revisions_and_preview_links.sql and src/editorial.ts.
+ */
+export const blogPostRevisions = pgTable(
+  "blog_post_revisions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    postId: uuid("post_id")
+      .notNull()
+      .references(() => blogPosts.id, { onDelete: "cascade" }),
+    kind: varchar("kind", { length: 10 }).default("revision").notNull(),
+    /** An account id or an agent id; no foreign key, a revision outlives its writer. */
+    savedBy: text("saved_by"),
+    snapshot: jsonb("snapshot").$type<Record<string, unknown>>().notNull(),
+    postUpdatedAt: timestamp("post_updated_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [index("blog_post_revisions_post_idx").on(t.postId, t.createdAt)]
+);
+
+/**
+ * A link that shows one unpublished post to whoever holds it. Only the SHA-256 of the token is
+ * stored.
+ */
+export const blogPreviewLinks = pgTable("blog_preview_links", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  postId: uuid("post_id")
+    .notNull()
+    .references(() => blogPosts.id, { onDelete: "cascade" }),
+  tokenHash: text("token_hash").notNull(),
+  createdBy: text("created_by"),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+});
+
+/**
+ * Who is editing a post, until when (migration 0013). One row per post; an expired row is free.
+ */
+export const blogPostLocks = pgTable("blog_post_locks", {
+  postId: uuid("post_id")
+    .primaryKey()
+    .references(() => blogPosts.id, { onDelete: "cascade" }),
+  heldBy: text("held_by").notNull(),
+  acquiredAt: timestamp("acquired_at", { withTimezone: true }).defaultNow().notNull(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+});
+
+/** The team's notes on a post: not the public comments (migration 0013). */
+export const blogPostNotes = pgTable(
+  "blog_post_notes",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    postId: uuid("post_id")
+      .notNull()
+      .references(() => blogPosts.id, { onDelete: "cascade" }),
+    authorId: text("author_id"),
+    body: text("body").notNull(),
+    resolvedBy: text("resolved_by"),
+    resolvedAt: timestamp("resolved_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [index("blog_post_notes_post_idx").on(t.postId, t.createdAt)]
+);
+
+/** Accounts that may write drafts of their own without being staff (migration 0013). */
+export const blogContributors = pgTable("blog_contributors", {
+  userId: text("user_id").primaryKey(),
+  addedBy: text("added_by"),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+});
 
 // ═══════════════════════════════════════════════════════════════════════════
 // RELATIONS
@@ -441,6 +538,11 @@ export type BlogPostToGame = typeof blogPostsToGames.$inferSelect;
 export type BlogCategory = typeof blogCategories.$inferSelect;
 export type NewBlogCategory = typeof blogCategories.$inferInsert;
 export type BlogPostToCategory = typeof blogPostsToCategories.$inferSelect;
+export type BlogPostRevision = typeof blogPostRevisions.$inferSelect;
+export type BlogPreviewLink = typeof blogPreviewLinks.$inferSelect;
+export type BlogPostLock = typeof blogPostLocks.$inferSelect;
+export type BlogPostNote = typeof blogPostNotes.$inferSelect;
+export type BlogContributor = typeof blogContributors.$inferSelect;
 
 // Additional types
 export interface BlogPostSource {

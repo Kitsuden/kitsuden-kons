@@ -7,7 +7,7 @@ newsletter service.
 
 | Maturity | Category | Version | Mounted at | Requires |
 | --- | --- | --- | --- | --- |
-| beta | content | 1.3.0 | `/api/newsletter` | core `auth`; optional: kon-blog, kon-payments |
+| beta | content | 1.4.0 | `/api/newsletter` | core `auth`; optional: kon-blog, kon-payments, kon-members |
 
 ## Install
 
@@ -81,6 +81,29 @@ The public sign-up can set only one attribute, `web` (lowercase letters, digits 
 other attribute in the sign-up body is dropped, so a visitor cannot put themselves in a segment.
 No route creates or edits a segment or a newsletter: they are rows you add yourself.
 
+### Readers from kon-members
+
+With kon-members (2.0.0 or later) a reader of the publication is a Kitsuden account, and whether
+they want the newsletter is kept there. This kon follows it by events (`newsletter.members.ts`):
+
+- `members:newsletter.subscribed`: the address becomes `subscribed` here, linked to the account
+  (`userId`) and to the default public newsletter, with the consent sealed then
+  (`consent_source = "members"`). No confirmation e-mail: the reader chose it while signed in, with
+  a proven address. The suppression their own earlier unsubscribe made is lifted; a bounce, a
+  complaint or a manual suppression is not, and nothing is sent to that address.
+- `members:newsletter.unsubscribed`: `unsubscribed` and suppressed, like any unsubscribe.
+- The other way: the unsubscribe link and the one-click, and a provider's complaint or unsubscribe,
+  announce `newsletter:member.unsubscribed` with `{ email, userId }`, and the member's flag turns
+  off. A confirmed sign-up (`newsletter:member.subscribed`, now also with `userId`) turns on the
+  flag of the member with that address, if any.
+- Someone who signed up through the form and later makes an account (`auth:user.created`, from
+  the core) is tied to it here, only when the address is verified; if they are subscribed,
+  `newsletter:member.linked` `{ email, userId }` tells kon-members, which marks the member
+  subscribed. Their profile no longer says "no newsletter" while they keep receiving it.
+
+`nl_members` stays this kon's delivery record (consent, unsubscribe token, subscriptions,
+deliveries). A visitor without an account still signs up through the public form.
+
 ### Scheduling
 
 A campaign created with `scheduledAt` is sent by a scheduler that runs every 30 seconds, once the
@@ -96,7 +119,10 @@ one wins the `scheduled` to `sending` transition.
   answers 409, so nothing resumes it. The unsent deliveries stay `pending`.
 - No route edits, cancels or deletes a campaign (the `canceled` status exists, nothing sets it), and
   none creates a newsletter, a segment or a member: those are rows you add yourself.
-- No import or export of members. Every address comes in through the public double opt-in sign-up.
+- No import or export of members. An address comes in through the public double opt-in sign-up, or
+  as a signed-in reader of kon-members.
+- A reader who turns the newsletter on and off in the same instant may leave this kon one step
+  behind: the two events are handled as they arrive, not in order.
 - Bounces and complaints are read only from Mailgun, Resend, SES and Postmark webhooks. Postal has a
   transport but no feedback adapter, so bounces from a Postal server are never seen.
 - A campaign is one subject and one HTML body, so one language per campaign. The confirmation and
@@ -252,6 +278,7 @@ Notes for agents: [AGENTS.md](AGENTS.md).
 | `tests/unit/ses-only-your-topic.test.ts` | SES feedback only from your own SNS topic. |
 | `tests/unit/event-blog-newsletter.test.ts` | Auto-send listens to the event kon-blog emits. |
 | `tests/unit/kon-newsletter-segments-locale.test.ts` | The segment `newsletters` filter, the default language of the portal, widget and mails. |
+| `tests/unit/members-newsletter-bridge.test.ts` | With kon-members on one bus: a reader's subscribe and unsubscribe, which suppressions are lifted, the unsubscribe link back to the member. |
 
 ```bash
 pnpm vitest run tests/unit/newsletter.test.ts
@@ -259,6 +286,7 @@ pnpm vitest run tests/unit/kon-newsletter-security.test.ts
 pnpm vitest run tests/unit/ses-only-your-topic.test.ts
 pnpm vitest run tests/unit/event-blog-newsletter.test.ts
 pnpm vitest run tests/unit/kon-newsletter-segments-locale.test.ts
+pnpm vitest run tests/unit/members-newsletter-bridge.test.ts
 ```
 
 ## License
