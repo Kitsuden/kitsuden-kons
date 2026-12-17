@@ -37,7 +37,7 @@ import {
   reservedSlug,
   type Db,
 } from "./wordpress.blog";
-import { decodeHtmlEntities, wordpressToBlocks, type ConvertedBody } from "./wordpress.blocks";
+import { decodeHtmlEntities, stripHtmlTags, wordpressToBlocks, type ConvertedBody } from "./wordpress.blocks";
 import { parseWxr, WxrError, type WxrDocument, type WxrItem } from "./wordpress.wxr";
 
 /** The largest export one request takes. A bigger site is exported by date range. */
@@ -458,12 +458,13 @@ function redirectFor(link: string, site: string, slug: string): { from: string; 
 }
 
 /** A block tag separates words; an inline one (`<b>`) does not. */
+const WORD_BREAKS: ReadonlySet<string> = new Set([
+  "p", "div", "br", "li", "ul", "ol", "h1", "h2", "h3", "h4", "h5", "h6",
+  "blockquote", "figure", "figcaption", "tr", "td", "th",
+]);
+
 function stripTags(html: string): string {
-  return decodeHtmlEntities(
-    html
-      .replace(/<\/?(?:p|div|br|li|ul|ol|h[1-6]|blockquote|figure|figcaption|tr|td|th)\b[^>]*>/gi, " ")
-      .replace(/<[^>]+>/g, "")
-  )
+  return decodeHtmlEntities(stripHtmlTags(html, WORD_BREAKS))
     .replace(/\s+/g, " ")
     .trim();
 }

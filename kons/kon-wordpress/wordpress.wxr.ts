@@ -10,6 +10,8 @@
  * contains `</item>` or `<wp:post_name>` cannot break the reading.
  */
 
+import { replaceSpans } from "./wordpress.blocks";
+
 export class WxrError extends Error {}
 
 export interface WxrAuthor {
@@ -87,7 +89,8 @@ export function parseWxr(xml: string): WxrDocument {
 
   // CDATA out: each section becomes a marker that no tag pattern can match.
   const cdata: string[] = [];
-  const masked = xml.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, (_, inner: string) => {
+  // indexOf, not a pattern: an export full of unclosed `<![CDATA[` costs one pass.
+  const masked = replaceSpans(xml, "<![CDATA[", "", "]]>", (inner) => {
     cdata.push(inner);
     return `\u0000${cdata.length - 1}\u0000`;
   });

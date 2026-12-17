@@ -64,6 +64,77 @@ export function decodeHtmlEntities(text: string): string {
   });
 }
 
+// ── Scanning someone else's text ─────────────────────────────────────────────
+// An export is text from another site. These walk it with indexOf, in one pass:
+// a body built to stall a regular expression (many `<`, many `[caption`) costs no more.
+
+const asciiLower = (s: string) => s.replace(/[A-Z]+/g, (c) => c.toLowerCase());
+
+/** Each `open…openEnd inner close` span, ASCII case ignored: where it starts and ends, and its inner text. */
+export function* spans(
+  text: string,
+  open: string,
+  openEnd: string,
+  close: string
+): Generator<{ start: number; end: number; inner: string }> {
+  const lower = asciiLower(text);
+  const [o, oe, c] = [asciiLower(open), asciiLower(openEnd), asciiLower(close)];
+  let at = 0;
+  for (;;) {
+    const start = lower.indexOf(o, at);
+    if (start < 0) return;
+    let innerStart = start + o.length;
+    if (oe) {
+      const e = lower.indexOf(oe, innerStart);
+      if (e < 0) return;
+      innerStart = e + oe.length;
+    }
+    const innerEnd = lower.indexOf(c, innerStart);
+    if (innerEnd < 0) return;
+    at = innerEnd + c.length;
+    yield { start, end: at, inner: text.slice(innerStart, innerEnd) };
+  }
+}
+
+/** The text with each span replaced by what `fn` makes of its inner text. */
+export function replaceSpans(
+  text: string,
+  open: string,
+  openEnd: string,
+  close: string,
+  fn: (inner: string) => string
+): string {
+  let out = "";
+  let last = 0;
+  for (const s of spans(text, open, openEnd, close)) {
+    out += text.slice(last, s.start) + fn(s.inner);
+    last = s.end;
+  }
+  return out + text.slice(last);
+}
+
+const firstSpan = (text: string, open: string, openEnd: string, close: string): string | undefined =>
+  spans(text, open, openEnd, close).next().value?.inner;
+
+/**
+ * HTML with its tags taken out. `spaced` says which tags separate words (`p`, `li`…) and
+ * become a space; the others (`b`, `a`) leave nothing. Entities stay as they are.
+ */
+export function stripHtmlTags(html: string, spaced: ReadonlySet<string> | "all"): string {
+  let out = "";
+  let at = 0;
+  for (;;) {
+    const lt = html.indexOf("<", at);
+    if (lt < 0) break;
+    const gt = html.indexOf(">", lt + 1);
+    if (gt < 0) break;
+    const name = /^\/?([a-z][a-z0-9]*)/i.exec(html.slice(lt + 1, gt))?.[1]?.toLowerCase() ?? "";
+    out += html.slice(at, lt) + (spaced === "all" || spaced.has(name) ? " " : "");
+    at = gt + 1;
+  }
+  return out + html.slice(at);
+}
+
 // ── A small HTML tree ────────────────────────────────────────────────────────
 
 interface El {
@@ -85,28 +156,87 @@ function attrsOf(raw: string): Record<string, string> {
   return out;
 }
 
+interface Tag {
+  index: number;
+  length: number;
+  /** A comment: skipped. */
+  comment?: true;
+  /** `</name>`. */
+  closes?: string;
+  /** `<name attrs>` or `<name attrs/>`. */
+  opens?: string;
+  attrs?: string;
+  selfClosing?: boolean;
+}
+
+/** The comments and tags of some HTML, in order, in one pass. */
+function* htmlTags(html: string): Generator<Tag> {
+  const closeTag = /\/([a-zA-Z][a-zA-Z0-9-]*)\s*>/y;
+  const openName = /[a-zA-Z][a-zA-Z0-9-]*/y;
+  let commentsEnd = true;
+  let at = 0;
+  for (;;) {
+    const lt = html.indexOf("<", at);
+    if (lt < 0) return;
+    at = lt + 1;
+    if (commentsEnd && html.startsWith("<!--", lt)) {
+      const end = html.indexOf("-->", lt + 4);
+      if (end >= 0) {
+        at = end + 3;
+        yield { index: lt, length: at - lt, comment: true };
+        continue;
+      }
+      commentsEnd = false; // none ends after this one either
+    }
+    closeTag.lastIndex = lt + 1;
+    const close = closeTag.exec(html);
+    if (close) {
+      at = lt + 1 + close[0].length;
+      yield { index: lt, length: at - lt, closes: close[1]! };
+      continue;
+    }
+    openName.lastIndex = lt + 1;
+    const name = openName.exec(html);
+    if (!name) continue;
+    const nameEnd = lt + 1 + name[0].length;
+    const gt = html.indexOf(">", nameEnd);
+    if (gt < 0) return; // no tag can end after this point
+    const rest = html.slice(nameEnd, gt);
+    if (rest && !/^[\s/]/.test(rest)) continue;
+    const trimmed = rest.trimEnd();
+    const selfClosing = trimmed.endsWith("/");
+    if (rest.startsWith("/") && trimmed !== "/") continue;
+    at = gt + 1;
+    yield { index: lt, length: at - lt, opens: name[0], attrs: selfClosing ? trimmed.slice(0, -1) : trimmed, selfClosing };
+  }
+}
+
+/** How deep the tree goes. Real posts stay far below; more is a broken or hostile body. */
+const MAX_DEPTH = 200;
+
 export function parseHtml(html: string): El {
   const root: El = { tag: "#root", attrs: {}, children: [] };
   const stack: El[] = [root];
   const top = () => stack[stack.length - 1]!;
-  const re = /<!--[\s\S]*?-->|<\/([a-zA-Z][a-zA-Z0-9-]*)\s*>|<([a-zA-Z][a-zA-Z0-9-]*)((?:\s+[^>]*?)?)\s*(\/?)>/g;
   let last = 0;
-  for (const m of html.matchAll(re)) {
-    if (m.index! > last) top().children.push(html.slice(last, m.index));
-    last = m.index! + m[0].length;
-    if (m[0].startsWith("<!--")) continue;
-    if (m[1]) {
-      const tag = m[1].toLowerCase();
+  for (const m of htmlTags(html)) {
+    if (m.index > last) top().children.push(html.slice(last, m.index));
+    last = m.index + m.length;
+    if (m.comment) continue;
+    if (m.closes) {
+      const tag = m.closes.toLowerCase();
       const at = stack.map((e) => e.tag).lastIndexOf(tag);
       if (at > 0) stack.length = at;
       continue;
     }
-    const tag = m[2]!.toLowerCase();
+    const tag = m.opens!.toLowerCase();
     const closes = Object.entries(AUTO_CLOSE).find(([open, by]) => top().tag === open && by.includes(tag));
     if (closes) stack.pop();
-    const el: El = { tag, attrs: attrsOf(m[3] ?? ""), children: [] };
+    const el: El = { tag, attrs: attrsOf(m.attrs ?? ""), children: [] };
     top().children.push(el);
-    if (!VOID.has(tag) && m[4] !== "/") stack.push(el);
+    // Past MAX_DEPTH an element takes no children: what it would hold goes to its parent,
+    // so a body of thousands of unclosed tags cannot overflow the stack of the walks below.
+    if (!VOID.has(tag) && !m.selfClosing && stack.length < MAX_DEPTH) stack.push(el);
   }
   if (last < html.length) top().children.push(html.slice(last));
   return root;
@@ -153,8 +283,15 @@ function inlineNode(n: Node, images: string[]): string {
       const t = inner();
       return t.trim() ? `~~${t.trim()}~~` : t;
     }
-    case "code":
-      return "`" + decodeHtmlEntities(textOf(n)).replace(/`/g, "\\`") + "`";
+    case "code": {
+      // Markdown has no escapes inside a code span: the fence is one backtick longer than
+      // the longest run inside it, with a space when the code starts or ends with one.
+      const code = decodeHtmlEntities(textOf(n));
+      const longest = (code.match(/`+/g) ?? []).reduce((max, run) => Math.max(max, run.length), 0);
+      const fence = "`".repeat(longest + 1);
+      const pad = code.startsWith("`") || code.endsWith("`") ? " " : "";
+      return `${fence}${pad}${code}${pad}${fence}`;
+    }
     case "br":
       return "  \n";
     case "a": {
@@ -301,12 +438,12 @@ function autop(html: string): string {
 
 /** `[caption]<img …> Text[/caption]` → a figure; a bare video link on its own line → an embed. */
 function classicShortcodes(html: string, notes: string[]): string {
-  let out = html.replace(/\[caption[^\]]*\]([\s\S]*?)\[\/caption\]/gi, (_, inner: string) => {
+  let out = replaceSpans(html, "[caption", "]", "[/caption]", (inner) => {
     const img = /(<a\b[^>]*>\s*)?<img\b[^>]*>(\s*<\/a>)?/i.exec(inner);
     const caption = img ? inner.replace(img[0], "").trim() : inner.trim();
     return `<figure>${img ? img[0] : ""}${caption ? `<figcaption>${caption}</figcaption>` : ""}</figure>`;
   });
-  out = out.replace(/\[embed\]([\s\S]*?)\[\/embed\]/gi, (_, url: string) => `\n\n${url.trim()}\n\n`);
+  out = replaceSpans(out, "[embed]", "", "[/embed]", (url) => `\n\n${url.trim()}\n\n`);
   const left = new Set([...out.matchAll(/\[([a-z][a-z0-9_-]*)(?:\s[^\]]*)?\]/gi)].map((m) => m[1]!.toLowerCase()));
   for (const code of left) notes.push(`shortcode [${code}] left as text`);
   return out;
@@ -321,15 +458,49 @@ interface Segment {
 }
 
 /** The top-level blocks of a Gutenberg body; the text between them is a `classic` segment. */
+interface BlockComment {
+  index: number;
+  length: number;
+  closing: boolean;
+  rawName: string;
+  json?: string;
+  selfClosing: boolean;
+}
+
+/** Each `<!-- wp:name {json} -->`, `<!-- /wp:name -->` and `<!-- wp:name /-->` of a body, in one pass. */
+function* blockComments(body: string): Generator<BlockComment> {
+  let at = 0;
+  for (;;) {
+    const start = body.indexOf("<!--", at);
+    if (start < 0) return;
+    const end = body.indexOf("-->", start + 4);
+    if (end < 0) return;
+    at = end + 3;
+    const inner = body.slice(start + 4, end);
+    if (!/^\s/.test(inner) || !/\s\/?$/.test(inner)) continue;
+    let t = inner.trim();
+    const selfClosing = t.endsWith("/");
+    if (selfClosing) t = t.slice(0, -1).trimEnd();
+    const closing = t.startsWith("/");
+    if (closing) t = t.slice(1);
+    const name = /^wp:([a-z0-9-]+(?:\/[a-z0-9-]+)?)/.exec(t);
+    if (!name) continue;
+    const rest = t.slice(name[0].length);
+    if (rest && !/^\s/.test(rest)) continue;
+    const json = rest.trim();
+    if (json && !(json.startsWith("{") && json.endsWith("}"))) continue;
+    yield { index: start, length: at - start, closing, rawName: name[1]!, json: json || undefined, selfClosing };
+  }
+}
+
 function gutenbergSegments(body: string): Segment[] {
-  const re = /<!--\s+(\/)?wp:([a-z0-9-]+(?:\/[a-z0-9-]+)?)(\s+(\{[\s\S]*?\}))?\s+(\/)?-->/g;
   const out: Segment[] = [];
   let depth = 0;
   let open: { name: string; attrs: Record<string, unknown>; start: number } | null = null;
   let last = 0;
-  for (const m of body.matchAll(re)) {
-    const [whole, closing, rawName, , json, selfClosing] = m;
-    const name = rawName!.includes("/") ? rawName! : `core/${rawName}`;
+  for (const m of blockComments(body)) {
+    const { closing, rawName, json, selfClosing } = m;
+    const name = rawName.includes("/") ? rawName : `core/${rawName}`;
     if (depth === 0 && !closing) {
       const between = body.slice(last, m.index);
       if (between.trim()) out.push({ name: "classic", attrs: {}, html: between });
@@ -341,9 +512,9 @@ function gutenbergSegments(body: string): Segment[] {
       }
       if (selfClosing) {
         out.push({ name, attrs, html: "" });
-        last = m.index! + whole.length;
+        last = m.index + m.length;
       } else {
-        open = { name, attrs, start: m.index! + whole.length };
+        open = { name, attrs, start: m.index + m.length };
         depth = 1;
       }
       continue;
@@ -354,7 +525,7 @@ function gutenbergSegments(body: string): Segment[] {
       if (depth === 0 && open) {
         out.push({ name: open.name, attrs: open.attrs, html: body.slice(open.start, m.index) });
         open = null;
-        last = m.index! + whole.length;
+        last = m.index + m.length;
       }
     } else {
       depth++;
@@ -447,8 +618,9 @@ function segmentUnits(s: Segment, images: string[], notes: string[]): Unit[] {
       const url = String(s.attrs.url ?? /https?:\/\/[^\s<"]+/.exec(s.html)?.[0] ?? "");
       if (!url) return [];
       if (VIDEO_HOST.test(url)) {
-        const caption = /<figcaption[^>]*>([\s\S]*?)<\/figcaption>/i.exec(s.html)?.[1];
-        return [{ kind: "block", type: "embed", data: { url, ...(caption ? { caption: decodeHtmlEntities(caption.replace(/<[^>]+>/g, "")).trim() } : {}) } }];
+        const figcaption = firstSpan(s.html, "<figcaption", ">", "</figcaption>");
+        const caption = figcaption === undefined ? "" : decodeHtmlEntities(stripHtmlTags(figcaption, new Set())).trim();
+        return [{ kind: "block", type: "embed", data: { url, ...(caption ? { caption } : {}) } }];
       }
       // Another service (X, Instagram, Spotify…): the sites do not embed it; a link keeps it.
       notes.push(`embed from ${safeHost(url)} kept as a link`);
@@ -495,7 +667,7 @@ export function wordpressToBlocks(body: string): ConvertedBody {
       if (prev?.type === "richtext" && prev.data.format === "markdown") prev.data.content += `\n\n${u.text}`;
       else blocksOut.push(block("richtext", { content: u.text, format: "markdown" }, blocksOut.length));
     } else if (u.kind === "html") {
-      texts.push(u.html.replace(/<[^>]+>/g, " "));
+      texts.push(stripHtmlTags(u.html, "all"));
       if (prev?.type === "richtext" && prev.data.format === "html") prev.data.content += `\n${u.html}`;
       else blocksOut.push(block("richtext", { content: u.html, format: "html" }, blocksOut.length));
     } else {

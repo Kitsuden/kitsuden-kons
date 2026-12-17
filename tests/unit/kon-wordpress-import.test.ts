@@ -281,6 +281,33 @@ describe("a WordPress body as blocks", () => {
     // A link or image that would run code is dropped; its text stays.
     expect(htmlToMarkdown('<p><a href="javascript:alert(1)">clic</a> y <img src="data:text/html,x" alt="i"></p>')).toBe("clic y");
   });
+
+  it("inline code with backticks gets a longer fence, since Markdown has no escapes inside it", () => {
+    expect(htmlToMarkdown("<p>usa <code>a`b</code></p>")).toBe("usa ``a`b``");
+    expect(htmlToMarkdown("<p><code>`x\\`</code></p>")).toBe("`` `x\\` ``");
+    expect(htmlToMarkdown("<p><code>c:\\dir</code></p>")).toBe("`c:\\dir`");
+  });
+
+  it("an embed's caption is its text, tags out", () => {
+    const { blocks } = wordpressToBlocks(
+      '<!-- wp:embed {"url":"https://youtu.be/abc"} --><figure><div>https://youtu.be/abc</div><figcaption>Mira <b>esto</b> &amp; <script>x</script>más</figcaption></figure><!-- /wp:embed -->'
+    );
+    expect(blocks[0]!.data).toEqual({ url: "https://youtu.be/abc", caption: "Mira esto & xmás" });
+  });
+
+  it("a body built to stall a pattern is read in one pass", () => {
+    const n = 50_000;
+    const started = Date.now();
+    wordpressToBlocks("<!-- wp:paragraph -->" + "<p".repeat(n) + "<!-- wp:- {{".repeat(n));
+    wordpressToBlocks("[caption]".repeat(n) + "<figcaption>".repeat(n) + "<a ".repeat(n));
+    htmlToMarkdown("<!--".repeat(n) + "<a" + " ".repeat(n) + "x");
+    try {
+      parseWxr(`<rss xmlns:wp="x"><channel>${"<![CDATA[a".repeat(n)}</channel></rss>`);
+    } catch (error) {
+      expect(error).toBeInstanceOf(WxrError);
+    }
+    expect(Date.now() - started).toBeLessThan(5_000);
+  });
 });
 
 // ── The operation ────────────────────────────────────────────────────────────
