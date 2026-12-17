@@ -14,7 +14,8 @@ import { and, eq } from "drizzle-orm";
 
 import { DEFAULT_GRAPH_VERSION } from "./channels/graph";
 import type { ChannelAuth } from "./channels/types";
-import { KON_ID, type Db } from "./koe.common";
+import { emit, KON_ID, type Db } from "./koe.common";
+import type { ChannelState } from "./koe.extensions";
 import { koeChannels, type Channel, type ChannelKind } from "./koe.schema";
 
 export function seal(ctx: KonContext, value: string): SealedSecret {
@@ -28,12 +29,16 @@ async function open(ctx: KonContext, sealed: unknown, purpose: string, channelId
   return ctx.secrets.open(KON_ID, sealed as SealedSecret, { purpose, subject: `channel:${channelId}` });
 }
 
-/** What an adapter needs for one call. Web chat needs nothing. */
+/**
+ * What an adapter needs for one call. Web chat needs nothing; a registered channel gets its token only
+ * when it stored one. A Meta channel without a token fails here, before any call.
+ */
 export async function authOf(ctx: KonContext, channel: Channel, purpose: string): Promise<ChannelAuth> {
+  const needsToken = channel.kind === "whatsapp" || channel.kind === "messenger" || channel.kind === "instagram";
   return {
     externalId: channel.externalId,
     accountId: channel.accountId,
-    accessToken: channel.kind === "webchat" ? "" : await open(ctx, channel.accessToken, purpose, channel.id),
+    accessToken: needsToken || channel.accessToken ? await open(ctx, channel.accessToken, purpose, channel.id) : "",
     graphVersion: channel.settings?.graphVersion ?? DEFAULT_GRAPH_VERSION,
   };
 }
@@ -53,6 +58,24 @@ export async function channelBy(db: Db, kind: ChannelKind, externalId: string): 
 export async function channelById(db: Db, id: string): Promise<Channel | undefined> {
   const [row] = (await asSystem(() => db.select().from(koeChannels).where(eq(koeChannels.id, id)).limit(1))) as Channel[];
   return row;
+}
+
+/**
+ * A registered channel's kon reports its state. A disabled channel stays disabled (a person chose that);
+ * going from anything else into error announces `koe:channel.broken` once.
+ */
+export async function setChannelState(ctx: KonContext, db: Db, kind: ChannelKind, externalId: string, state: ChannelState): Promise<boolean> {
+  return asSystem(async () => {
+    const channel = await channelBy(db, kind, externalId);
+    if (!channel) return false;
+    const set: Record<string, unknown> = { updatedAt: new Date() };
+    if (channel.status !== "disabled") set.status = state.status;
+    set.statusDetail = state.status === "error" ? (state.detail ?? "Not connected").slice(0, 500) : null;
+    if (state.display !== undefined) set.display = state.display ? state.display.slice(0, 200) : null;
+    await db.update(koeChannels).set(set).where(eq(koeChannels.id, channel.id));
+    if (state.status === "error" && channel.status === "active") emit(ctx, "channel.broken", { channelId: channel.id, kind, code: "disconnected" });
+    return true;
+  });
 }
 
 /** Without credentials, for anything that leaves the API. */

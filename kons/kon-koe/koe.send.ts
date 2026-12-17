@@ -54,7 +54,7 @@ import {
   type Template,
 } from "./koe.schema";
 import { botMaySpeak } from "./koe.states";
-import { checkSend, reportAccess } from "./koe.extensions";
+import { asChannelError, channelDefinition, checkSend, reportAccess } from "./koe.extensions";
 import { channelFileOf } from "./koe.media";
 import { fillTemplate, slotsOf } from "./koe.templates";
 import { checkWindow } from "./koe.window";
@@ -310,7 +310,9 @@ export async function send(sc: SendContext, input: SendInput): Promise<Message> 
 /** One message at a time per channel, at the channel's pace (Meta's per-number throughput). */
 const paces = new Map<string, Promise<void>>();
 async function paced<T>(channel: Channel, fn: () => Promise<T>): Promise<T> {
-  const perSecond = Math.max(1, Math.min(500, channel.settings?.ratePerSecond ?? 20));
+  // A registered channel may cap its pace below what its settings ask (a number that can be banned).
+  const cap = channelDefinition(channel.kind)?.maxRatePerSecond ?? 500;
+  const perSecond = Math.max(0.05, Math.min(cap, 500, channel.settings?.ratePerSecond ?? 20));
   const gap = 1000 / perSecond;
   const prior = paces.get(channel.id) ?? Promise.resolve();
   let release!: () => void;
@@ -462,6 +464,16 @@ export async function deliver(ctx: KonContext, job: QueueJob<{ messageId?: strin
         }
         if (err.retryable && job.attempt < job.maxAttempts) throw err;
         return fail(ctx, db, message, err.code, err.details ? `${err.message} — ${err.details}` : err.message);
+      }
+      const channelError = asChannelError(err);
+      if (channelError) {
+        if (channelError.authBroken) {
+          await db.update(koeChannels).set({ status: "error", statusDetail: `${channelError.message.slice(0, 400)}. Reconnect the channel.`, updatedAt: new Date() }).where(eq(koeChannels.id, channel.id));
+          emit(ctx, "channel.broken", { channelId: channel.id, kind: channel.kind, code: channelError.code });
+          return fail(ctx, db, message, channelError.code, channelError.message);
+        }
+        if (channelError.retryable && job.attempt < job.maxAttempts) throw err;
+        return fail(ctx, db, message, channelError.code, channelError.message);
       }
       if (err instanceof PermanentError) return fail(ctx, db, message, "permanent", err.message);
       throw err;

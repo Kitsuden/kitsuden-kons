@@ -923,7 +923,11 @@ export const flowOperations: OperationsModule = (app, ctx) => {
             .max(50)
             .default([])
             .describe("A text, or {id} for a tapped button or list row"),
-          channelKind: z.enum(["whatsapp", "messenger", "instagram", "webchat"]).default("whatsapp").describe("Without interactive messages, menus become numbered text"),
+          channelKind: z
+            .string()
+            .regex(/^[a-z][a-z0-9-]{1,39}$/)
+            .default("whatsapp")
+            .describe("whatsapp, messenger, instagram, webchat or a registered kind. Without interactive messages, menus become numbered text"),
           definition: Definition.optional(),
         }),
       },

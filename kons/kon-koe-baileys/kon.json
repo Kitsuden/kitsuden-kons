@@ -1,0 +1,48 @@
+{
+  "$schema": "../../schemas/kon-schema.json",
+  "id": "kon-koe-baileys",
+  "name": "WhatsApp (QR) for koe",
+  "description": "A WhatsApp number paired by QR as a koe channel, through Baileys, an unofficial WhatsApp Web client in a sidecar: for self-hosted trials with your own number; no campaigns, templates or cold messages, and the number can be banned",
+  "version": "0.1.0",
+  "sdk": 1,
+  "type": "kon",
+  "tier": "specialized",
+  "maturity": "experimental",
+  "icon": "MessageCircle",
+  "license": "MIT",
+  "kitsuden": ">=0.9.0",
+  "mount": {
+    "path": "/api/koe-baileys",
+    "router": "createKonKoeBaileys"
+  },
+  "entryPoint": "./index.ts",
+  "tables": [],
+  "admin": {
+    "category": "tools",
+    "icon": "MessageCircle",
+    "defaultView": "koe-baileys",
+    "views": [
+      {
+        "id": "koe-baileys",
+        "type": "element",
+        "title": "WhatsApp (QR)",
+        "element": "koe-baileys-admin",
+        "src": "admin/koe-baileys-admin.js",
+        "icon": "MessageCircle"
+      }
+    ]
+  },
+  "dependencies": {
+    "kons": [
+      "kon-koe"
+    ],
+    "core": [
+      "auth"
+    ]
+  },
+  "schema": {
+    "entry": null,
+    "strategy": "sql"
+  },
+  "category": "business"
+}

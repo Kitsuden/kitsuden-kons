@@ -1,0 +1,25 @@
+{
+  "name": "koe-baileys-sidecar",
+  "version": "0.1.0",
+  "private": true,
+  "description": "WhatsApp Web sessions for koe's whatsapp-web channel (kon-koe-baileys), through Baileys",
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "start": "node dist/src/server.js",
+    "test": "tsc -p tsconfig.json && node --test dist/test/sidecar.test.js"
+  },
+  "dependencies": {
+    "baileys": "7.2.2",
+    "qrcode": "1.5.4"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "@types/qrcode": "^1.5.5",
+    "typescript": "^5.7.0"
+  }
+}

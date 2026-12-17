@@ -14,6 +14,8 @@
  *        account  → the number's quality and messaging limit, and a notice for the admins.
  *
  * Web chat builds the same message events from its public operations and calls `applyMessage` directly.
+ * A channel another kon registered hands its bodies to `receiveChannelEvents` (koe.extensions.ts), which
+ * lands here as `receiveWebhook` with the channel's kind: its job parses with that kind's adapter only.
  */
 
 import { asSystem, PermanentError, queue, type QueueJob } from "@kitsuden/kon-sdk";
@@ -23,6 +25,7 @@ import { and, eq, ne, or, sql } from "drizzle-orm";
 import { adapterOf } from "./channels";
 import type { InboundMessageEvent, NormalizedEvent, StatusEvent } from "./channels/types";
 import { authOf, channelBy } from "./koe.channels";
+import { channelDefinition } from "./koe.extensions";
 import { dbOf, emit, knownOnlyThroughWebchat, newId, previewOf, QUEUES, STATUS_RANK, type Db } from "./koe.common";
 import { autoAssign, changeState, recordEvent } from "./koe.conversations";
 import { channelOf, conversationChanged, publish } from "./koe.realtime";
@@ -41,9 +44,10 @@ import {
   type Conversation,
   type ConversationState,
   type Message,
+  isBuiltinChannelKind,
 } from "./koe.schema";
 import { applyTemplateStatus } from "./koe.templates";
-import { FREE_ENTRY_MS, POLICIES } from "./koe.window";
+import { FREE_ENTRY_MS, policyOf } from "./koe.window";
 
 /** Stores one webhook body and queues its processing. Returns false when it was already received. */
 export async function receiveWebhook(db: Db, kind: ChannelKind | "meta", dedupeKey: string, payload: unknown): Promise<boolean> {
@@ -87,6 +91,24 @@ export function signedEvents(payload: unknown): NormalizedEvent[] {
   return events.filter((e) => signers.has(signerKeyOf(e)));
 }
 
+/**
+ * The events of a stored body that is not Meta's. A registered channel's body is parsed by its own adapter,
+ * and only the events that name its kind are kept: one kon's adapter never speaks for another channel.
+ */
+function eventsOf(kind: string, payload: unknown): NormalizedEvent[] {
+  if (isBuiltinChannelKind(kind)) return parseAny(payload);
+  const definition = channelDefinition(kind);
+  if (!definition) throw new Error(`The "${kind}" channel is not available: the kon that provides it is not loaded`);
+  return definition.adapter.parse(payload).filter((e) => e.channelKind === kind);
+}
+
+/** Whether a contact's external id on this kind is a phone number (it joins contacts across channels). */
+export function identityIsPhone(kind: ChannelKind): boolean {
+  if (kind === "whatsapp") return true;
+  if (isBuiltinChannelKind(kind)) return false;
+  return channelDefinition(kind)?.identity === "phone";
+}
+
 export async function processWebhook(ctx: KonContext, job: QueueJob<{ eventId?: string }>): Promise<void> {
   const id = job.payload?.eventId;
   if (!id) throw new PermanentError("job without eventId");
@@ -94,7 +116,7 @@ export async function processWebhook(ctx: KonContext, job: QueueJob<{ eventId?: 
   await asSystem(async () => {
     const [row] = (await db.select().from(koeWebhookEvents).where(eq(koeWebhookEvents.id, id)).limit(1)) as Array<typeof koeWebhookEvents.$inferSelect>;
     if (!row || row.processedAt) return;
-    const events = row.channelKind === "meta" ? signedEvents(row.payload) : parseAny(row.payload);
+    const events = row.channelKind === "meta" ? signedEvents(row.payload) : eventsOf(row.channelKind, row.payload);
     for (const e of events) await applyEvent(ctx, db, e);
     await db.update(koeWebhookEvents).set({ processedAt: new Date(), error: null }).where(eq(koeWebhookEvents.id, id));
   });
@@ -211,7 +233,10 @@ async function contactFor(ctx: KonContext, db: Db, channel: Channel, e: InboundM
   // person's orders and deals (audit 2026-11-19). Web chat starts its own contact, and its claim stays
   // on the identity's profile, not on the contact, where it would be the key for the next join.
   const claimed = channel.kind === "webchat";
-  const phone = claimed ? undefined : channel.kind === "whatsapp" ? e.contactExternalId : profile?.phone;
+  // A registered phone channel may still name a sender by an opaque id (WhatsApp Web's `…@lid`): only
+  // digits are a phone number, and only a phone number joins another contact.
+  const asPhone = identityIsPhone(channel.kind) && (channel.kind === "whatsapp" || /^\d{6,20}$/.test(e.contactExternalId));
+  const phone = claimed ? undefined : asPhone ? e.contactExternalId : profile?.phone;
   const email = claimed ? undefined : profile?.email;
   let contact: Contact | undefined;
   if (phone || email) {
@@ -363,7 +388,7 @@ export async function applyMessage(ctx: KonContext, db: Db, e: InboundMessageEve
   }
 
   // The window reopens with every message of the contact.
-  const policy = POLICIES[channel.kind];
+  const policy = policyOf(channel.kind);
   const patch: Record<string, unknown> = {
     lastInboundAt: now,
     lastMessageAt: now,

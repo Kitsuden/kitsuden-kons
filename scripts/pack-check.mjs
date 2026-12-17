@@ -18,6 +18,10 @@
  *   · a relative file that `files` in package.json leaves out of the tarball.
  *   · a bare import of a package the kon does not declare (hoisted here by pnpm, absent there).
  *
+ * A folder of the package with its own package.json (kon-koe-baileys' sidecar/) is a separate
+ * program shipped as source, like kon-dc's Go gateway: its bare imports are checked against
+ * that package.json, which is what `npm install` reads when someone builds it.
+ *
  * The list of files is npm's own (`npm pack --dry-run --json --ignore-scripts`), so `files`,
  * `.npmignore` and npm's defaults are applied exactly as at publish time.
  */
@@ -86,8 +90,24 @@ export function checkFiles(kon, pkg, files, read) {
     ...Object.keys(pkg.peerDependencies ?? {}),
     ...Object.keys(pkg.optionalDependencies ?? {}),
   ]);
+  // Separate programs inside the package: "sidecar/package.json" → "sidecar/".
+  const programs = files
+    .filter((f) => f !== "package.json" && posix.basename(f) === "package.json")
+    .map((f) => posix.dirname(f) + "/")
+    .sort((a, b) => b.length - a.length);
+  const programDeps = new Map();
+  function declaredFor(file) {
+    const root = programs.find((p) => file.startsWith(p));
+    if (!root) return declared;
+    if (!programDeps.has(root)) {
+      const own = JSON.parse(read(root + "package.json"));
+      programDeps.set(root, new Set([...Object.keys(own.dependencies ?? {}), ...Object.keys(own.optionalDependencies ?? {})]));
+    }
+    return programDeps.get(root);
+  }
   for (const file of files) {
     if (!SOURCE.test(file) || TESTS.test(file)) continue;
+    const fileDeclared = declaredFor(file);
     for (const spec of specifiers(read(file))) {
       if (spec.startsWith(".")) {
         const target = posix.normalize(posix.join(posix.dirname(file), spec));
@@ -113,7 +133,7 @@ export function checkFiles(kon, pkg, files, read) {
           problems.push(`${file}: imports "${spec}": declare ${name} as a peerDependency`);
         continue;
       }
-      if (!declared.has(name)) {
+      if (!fileDeclared.has(name)) {
         problems.push(`${file}: imports "${spec}", which package.json does not declare`);
       }
     }

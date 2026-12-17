@@ -1,7 +1,8 @@
 <!--
   The channels: WhatsApp numbers, Facebook pages, Instagram accounts and web chats. Connect one (a form per
   kind), change who answers it (a kon-assistant bot, a flow, or people), check its connection with Meta, and
-  copy a web chat's embed code.
+  copy a web chat's embed code. Channels another kon adds (GET /channel-kinds: kon-koe-baileys adds
+  WhatsApp by QR) are connected from that kon's screen; here they are listed, edited, checked and removed.
 -->
 <script lang="ts">
   import {
@@ -22,7 +23,7 @@
   import { untrack } from "svelte";
 
   import { seg, type Api } from "../api";
-  import type { Channel, ChannelKind, ChannelSettings, Team } from "../types";
+  import { META_KINDS, type BuiltinChannelKind, type Channel, type ChannelKind, type ChannelKindInfo, type ChannelSettings, type Team } from "../types";
   import FormGrid from "../ui/FormGrid.svelte";
   import { CANCEL, CLOSE } from "../ui/labels";
   import type { Load } from "../ui/load.svelte";
@@ -40,14 +41,14 @@
     load,
   }: { api: Api; chatApi: Api; base: string; channels: Channel[]; teams: Team[]; load: Load } = $props();
 
-  const KINDS: Record<ChannelKind, string> = { whatsapp: "WhatsApp", messenger: "Messenger", instagram: "Instagram", webchat: "Web chat" };
-  const ID_LABEL: Record<ChannelKind, string> = {
+  const KINDS: Record<BuiltinChannelKind, string> = { whatsapp: "WhatsApp", messenger: "Messenger", instagram: "Instagram", webchat: "Web chat" };
+  const ID_LABEL: Record<string, string> = {
     whatsapp: "Phone number id",
     messenger: "Facebook page id",
     instagram: "Instagram account id",
     webchat: "Key",
   };
-  const TOKEN_LABEL: Record<ChannelKind, string> = {
+  const TOKEN_LABEL: Record<string, string> = {
     whatsapp: "System user access token",
     messenger: "Page access token",
     instagram: "Page access token",
@@ -64,6 +65,20 @@
     name: string;
     channelId?: string | null;
   }
+
+  // The kinds other kons add (kon-koe-baileys: WhatsApp by QR). Without the operation, only koe's own.
+  let extraKinds = $state<ChannelKindInfo[]>([]);
+  $effect(() => {
+    untrack(async () => {
+      try {
+        extraKinds = ((await api.get<{ data?: ChannelKindInfo[] }>("channel-kinds")).data ?? []).filter((k) => !k.builtin);
+      } catch {
+        extraKinds = [];
+      }
+    });
+  });
+  const kindLabel = (k: ChannelKind) => (KINDS as Record<string, string>)[k] ?? extraKinds.find((x) => x.kind === k)?.label ?? k;
+  const isMeta = (k: ChannelKind) => META_KINDS.includes(k);
 
   // What can answer in the `bot` state: kon-assistant bots and koe flows, when each exists here.
   let bots = $state<Bot[] | null>(null);
@@ -120,7 +135,7 @@
 
   const columns: DataColumn<Channel>[] = [
     { key: "name", header: "Channel", sortable: true, hideable: false },
-    { key: "kind", header: "Kind", sortable: true, value: (c) => KINDS[c.kind], filter: "select" },
+    { key: "kind", header: "Kind", sortable: true, value: (c) => kindLabel(c.kind), filter: "select" },
     { key: "display", header: "Account", value: (c) => c.display || c.externalId },
     { key: "status", header: "State", sortable: true, filter: "select" },
     { key: "answers", header: "Answers", value: answeredBy },
@@ -169,7 +184,7 @@
 
   function validate(): boolean {
     const e: Record<string, string> = {};
-    const meta = form.kind !== "webchat";
+    const meta = isMeta(form.kind);
     if (!form.name.trim()) e.name = "Give it a name";
     if (meta && !editing) {
       if (!form.externalId.trim()) e.externalId = "Required";
@@ -218,7 +233,7 @@
       defaultTeamId: form.defaultTeamId || null,
       settings: settingsOf(),
     };
-    if (form.kind !== "webchat") {
+    if (isMeta(form.kind)) {
       if (form.externalId.trim()) body.externalId = form.externalId.trim();
       body.accountId = form.accountId.trim() || null;
       if (form.accessToken.trim()) body.accessToken = form.accessToken.trim();
@@ -332,7 +347,7 @@
       {#if col.key === "name"}
         <span class="name">{c.name}</span>
       {:else if col.key === "kind"}
-        <Badge variant={c.kind === "webchat" ? "info" : c.kind === "whatsapp" ? "success" : "accent"}>{KINDS[c.kind]}</Badge>
+        <Badge variant={c.kind === "webchat" ? "info" : c.kind === "whatsapp" ? "success" : "accent"}>{kindLabel(c.kind)}</Badge>
       {:else if col.key === "status"}
         <span title={c.statusDetail ?? undefined}>
           <Badge variant={statusVariant(c.status)} dot>{statusLabel(c.status)}</Badge>
@@ -368,6 +383,12 @@
       <EmptyState size="sm" level={null} title="No channels yet" description="Connect a WhatsApp number, a page, an Instagram account or a web chat." actionLabel="Connect channel" onAction={openNew} />
     {/snippet}
   </DataTable>
+  {#if extraKinds.length}
+    <p class="extra">
+      Also available here:
+      {#each extraKinds as k, i (k.kind)}{i ? ", " : ""}<strong>{k.label}</strong> (connect it from the {k.kon} screen){/each}.
+    </p>
+  {/if}
 </Panel>
 
 <Dialog bind:open={formOpen} canClose={guard.canClose} title={editing ? `Edit "${editing.name}"` : "Connect a channel"} size="xl" closeLabel={CLOSE}>
@@ -376,7 +397,7 @@
       <Field label="Kind" required>
         <Select
           bind:value={form.kind}
-          options={(Object.keys(KINDS) as ChannelKind[]).map((k) => ({ value: k, label: KINDS[k] }))}
+          options={(Object.keys(KINDS) as BuiltinChannelKind[]).map((k) => ({ value: k, label: KINDS[k] }))}
         />
       </Field>
     {/if}
@@ -387,7 +408,7 @@
       <Input bind:value={form.display} autocomplete="off" />
     </Field>
 
-    {#if form.kind !== "webchat"}
+    {#if isMeta(form.kind)}
       <Field label={ID_LABEL[form.kind]} required={!editing} error={errors.externalId}>
         <Input bind:value={form.externalId} autocomplete="off" spellcheck="false" inputmode="numeric" />
       </Field>
@@ -414,7 +435,7 @@
           placeholder={editing?.hasAppSecret ? "Stored. Paste a new one to replace it" : ""}
         />
       </Field>
-    {:else}
+    {:else if form.kind === "webchat"}
       <Field label="Greeting" class="wide">
         <Textarea bind:value={form.greeting} rows={2} maxlength={1000} />
       </Field>
@@ -511,6 +532,12 @@
     margin-top: 0.125rem;
     max-width: 24rem;
     font-size: var(--kon-text-xs);
+    color: rgb(var(--ta-text-dim));
+  }
+
+  .extra {
+    margin: 0.5rem 0 0;
+    font-size: var(--kon-text-sm);
     color: rgb(var(--ta-text-dim));
   }
 

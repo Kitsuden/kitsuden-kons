@@ -25,6 +25,8 @@ export const QUEUES = {
   botReplies: "koe-bot-replies",
   /** Notices and web push for people. */
   notify: "koe-notify",
+  /** Tell a registered channel's kon that its channel was deleted (log the session out). */
+  disconnect: "koe-disconnect",
   /** Campaign batches, sequence steps, reminders. */
   automation: "koe-automation",
 } as const;

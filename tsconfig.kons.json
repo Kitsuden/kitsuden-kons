@@ -37,7 +37,8 @@
       "@/*": ["./.kitsuden/apps/api/src/*"],
       "@kitsuden/kon-cardsim": ["./kons/kon-cardsim/index.ts"],
       "@kitsuden/kon-esports": ["./kons/kon-esports/index.ts"],
-      "@kitsuden/kon-formulas": ["./kons/kon-formulas/index.ts"]
+      "@kitsuden/kon-formulas": ["./kons/kon-formulas/index.ts"],
+      "@kitsuden/kon-koe": ["./kons/kon-koe/index.ts"]
     }
   }
 }

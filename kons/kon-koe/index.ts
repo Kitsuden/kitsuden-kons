@@ -7,7 +7,8 @@
  *
  * ── HOW IT IS PUT TOGETHER ───────────────────────────────────────────────
  *
- *   in        Meta webhook → signature → stored + queued → koe.inbound.ts (one job per body)
+ *   in        Meta webhook → signature → stored + queued → koe.inbound.ts (one job per body); a channel
+ *             another kon registers (koe.extensions.ts) hands its bodies to the same path
  *   who       koe.states.ts (the state machine: bot, queued, human, snoozed, resolved), applied by
  *             koe.conversations.ts with the row locked; assignment and SLAs there too
  *   out       koe.send.ts: the ONE way out (window, templates, consent, bot silence), then a delivery job
@@ -38,7 +39,9 @@ import {
 import { dbOf, KON_ID, QUEUES, setKoeContext } from "./koe.common.js";
 import { DOCUMENT_REPLIES, processDocumentReply } from "./koe.documents.js";
 import { koeEvents } from "./koe.events.js";
-import { processWebhook } from "./koe.inbound.js";
+import { channelDefinition, setChannelIngest } from "./koe.extensions.js";
+import { setChannelState } from "./koe.channels.js";
+import { processWebhook, receiveWebhook } from "./koe.inbound.js";
 import { processMedia, mediaOperations } from "./koe.media.js";
 import { processNotify } from "./koe.notify.js";
 import { inboxOperations, markReadOnChannel } from "./koe.ops.inbox.js";
@@ -58,11 +61,35 @@ export { transition, TRANSITIONS, botMaySpeak } from "./koe.states.js";
 export { checkWindow, windowOf, POLICIES } from "./koe.window.js";
 export { send } from "./koe.send.js";
 // The public extension API (koe.extensions.ts): how the Enterprise edition, or anyone, plugs in.
-export { registerKoeExtension, koeExtensions, registryId, type KoeExtension, type SendCheck, type AccessEvent, type AccessKind } from "./koe.extensions.js";
+export {
+  registerKoeExtension,
+  koeExtensions,
+  registryId,
+  registerKoeChannel,
+  registeredChannels,
+  channelDefinition,
+  receiveChannelEvents,
+  reportChannelState,
+  KoeChannelError,
+  type ChannelState,
+  type KoeExtension,
+  type KoeChannelDefinition,
+  type SendCheck,
+  type AccessEvent,
+  type AccessKind,
+} from "./koe.extensions.js";
+export type * from "./channels/types.js";
+export type { WindowPolicy } from "./koe.window.js";
 export { applyMessage, applyEvent, receiveWebhook, processWebhook } from "./koe.inbound.js";
 // A contact's stored file, for other kons (kon-vlkr): announced by `koe:media.ready`.
 export { readMedia } from "./koe.media.js";
 export { DOCUMENT_REPLIES, type DocumentReply } from "./koe.documents.js";
+
+// How a registered channel's body gets in: stored once per kind and key, then the inbound job.
+setChannelIngest(
+  (ctx, kind, dedupeKey, payload) => receiveWebhook(dbOf(ctx), kind, `${kind}:${dedupeKey}`, payload),
+  (ctx, kind, externalId, state) => setChannelState(ctx, dbOf(ctx), kind, externalId, state)
+);
 
 const MODULES = [inboxOperations, setupOperations, mediaOperations, quickReplyOperations, aiOperations, automationOperations, webOperations];
 
@@ -94,6 +121,15 @@ export function registerKoeQueues(ctx: KonContext): void {
   queue.handle(QUEUES.botReplies, (job) => processBotReply(ctx, job as never), { concurrency: 4, senders: ["kon-assistant", "kon-chat"] });
   queue.handle(QUEUES.notify, (job) => processNotify(ctx, job as never), { concurrency: 4 });
   queue.handle(QUEUES.automation, (job) => processAutomation(ctx, job as never), { concurrency: 2 });
+  // A registered channel was deleted: its kon logs the session out. Gone with its kon, nothing to tell.
+  queue.handle(
+    QUEUES.disconnect,
+    async (job) => {
+      const { channel } = job.payload as { channel: { id: string; kind: string; externalId: string } };
+      await channelDefinition(channel.kind)?.onDisconnect?.(ctx, channel);
+    },
+    { concurrency: 2 }
+  );
   // kon-vlkr's answers about documents contacts sent (koe.documents.ts): only kon-vlkr may queue them.
   queue.handle(DOCUMENT_REPLIES, (job) => processDocumentReply(ctx, job as never), { concurrency: 2, senders: ["kon-vlkr"] });
 }
@@ -171,7 +207,11 @@ export const kon: KonDefinition = defineKonSdk({
 
   admin: {
     category: "tools",
-    views: [{ id: "koe", type: "element", title: "koe", element: "koe-admin", src: "admin/koe-admin.js" }],
+    views: [
+      { id: "koe", type: "element", title: "koe", element: "koe-admin", src: "admin/koe-admin.js" },
+      // Campaigns, follow-up sequences and bot flows: for supervisors and admins.
+      { id: "koe-automation", type: "element", title: "koe automation", element: "koe-automation", src: "admin/koe-automation.js" },
+    ],
   },
 
   dependencies: { kons: [], core: ["auth"] },

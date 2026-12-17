@@ -66,8 +66,8 @@ media, an AI relay to kon-assistant (kon-chat before its 2.0), and automation (f
 | `koe.sweep.ts`, `koe.hours.ts` | What happens because time passed (the core schedule `koe:sweep`, once a minute; a per-process interval only on a core without kon schedules); quiet and business hours. |
 | `koe.reports.ts` | Kon reports and the inbox summary. |
 | `koe.events.ts` | The event catalog. |
-| `koe.extensions.ts` | The public extension API (`beforeSend`, `onAccess`); koe Enterprise plugs in here. |
-| `channels/*` | Adapters: `whatsapp.ts`, `messenger.ts`, `instagram.ts` (shared `meta-messaging.ts`), `webchat.ts`; `graph.ts` (signatures, calls, errors, media downloads); `types.ts` (the contract). |
+| `koe.extensions.ts` | The public extension API (`beforeSend`, `onAccess`, `registerKoeChannel`, `receiveChannelEvents`); koe Enterprise and kon-koe-baileys plug in here. |
+| `channels/*` | Adapters: `whatsapp.ts`, `messenger.ts`, `instagram.ts` (shared `meta-messaging.ts`), `webchat.ts`; `graph.ts` (signatures, calls, errors, media downloads); `types.ts` (the contract); `index.ts` (`adapterOf`: koe's own, then registered kinds, then a stand-in that refuses). |
 | `migrations/0000_initial.sql` | Tables, indexes, row security and its helper functions. |
 | `admin-src/*`, `admin/*.js` | The admin view (`koe-admin`) and the inbox (`koe-inbox`); `admin/` is built, do not edit. |
 | `public/*` | The service worker and the web chat widget, served as they are. |
@@ -77,6 +77,7 @@ media, an AI relay to kon-assistant (kon-chat before its 2.0), and automation (f
 
 - Nothing leaves except through `send()`; the delivery job re-checks bot silence, the window and extension policies.
 - koe never imports an extension (koe Enterprise included); keep `koe.extensions.ts` the only seam and keep it backward compatible.
+- Never compare `channel.kind` against the four built-in kinds to decide a rule that a registered kind must also follow: ask `policyOf`, `adapterOf`, `identityIsPhone` or `channelDefinition`. A registered channel's events are parsed only by its own adapter and only for its own kind.
 - Every change of who answers goes through `changeState()`; never update `state` or `assignee_id` by hand
   (removing a member is the one bulk exception, and it goes to `queued`).
 - Every queue handler is idempotent: the queue delivers at least once.
