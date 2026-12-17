@@ -295,14 +295,32 @@ describe("a WordPress body as blocks", () => {
     expect(blocks[0]!.data).toEqual({ url: "https://youtu.be/abc", caption: "Mira esto & xmás" });
   });
 
+  it("a [caption] keeps the link around its image, and a lazy image's data-src is found", () => {
+    const linked = wordpressToBlocks('[caption id="a"]<a href="https://s.com/big.jpg"> <img src="https://s.com/d.jpg" alt="D" /> </a> Pie <b>x</b>[/caption]');
+    expect(linked.images).toEqual(["https://s.com/d.jpg"]);
+    expect(JSON.stringify(linked.blocks)).toContain("https://s.com/big.jpg");
+    expect(linked.text).toContain("Pie x");
+    const lazy = wordpressToBlocks('<table><tr><td><img data-src="https://s.com/l.jpg" src="https://s.com/p.gif"></td></tr></table>');
+    expect(lazy.images).toEqual(["https://s.com/p.gif", "https://s.com/l.jpg"]);
+  });
+
   it("a body built to stall a pattern is read in one pass", () => {
     const n = 50_000;
     const started = Date.now();
     wordpressToBlocks("<!-- wp:paragraph -->" + "<p".repeat(n) + "<!-- wp:- {{".repeat(n));
     wordpressToBlocks("[caption]".repeat(n) + "<figcaption>".repeat(n) + "<a ".repeat(n));
+    wordpressToBlocks("[a ".repeat(n) + "[".repeat(n) + "]");
+    wordpressToBlocks('<table><img data-src="x">' + "<img ".repeat(n) + "</table>");
+    wordpressToBlocks("[caption]" + "<a ".repeat(n) + "<img>[/caption]");
     htmlToMarkdown("<!--".repeat(n) + "<a" + " ".repeat(n) + "x");
     try {
       parseWxr(`<rss xmlns:wp="x"><channel>${"<![CDATA[a".repeat(n)}</channel></rss>`);
+    } catch (error) {
+      expect(error).toBeInstanceOf(WxrError);
+    }
+    try {
+      const item = "<title>".repeat(n) + "<category domain=".repeat(n) + "<wp:post_datex".repeat(n);
+      parseWxr(`<rss xmlns:wp="x"><channel><item>${item}</item></channel></rss>`);
     } catch (error) {
       expect(error).toBeInstanceOf(WxrError);
     }

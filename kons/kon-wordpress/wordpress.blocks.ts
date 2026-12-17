@@ -70,29 +70,42 @@ export function decodeHtmlEntities(text: string): string {
 
 const asciiLower = (s: string) => s.replace(/[A-Z]+/g, (c) => c.toLowerCase());
 
-/** Each `open…openEnd inner close` span, ASCII case ignored: where it starts and ends, and its inner text. */
+/**
+ * Each `open head openEnd inner close` span, ASCII case ignored: where it starts and ends, its
+ * head (`<category domain="…">` → ` domain="…"`) and its inner text. With `wholeName`, `open`
+ * must be followed by `openEnd` or a space: `<wp:post_date` is not `<wp:post_date_gmt`.
+ */
 export function* spans(
   text: string,
   open: string,
   openEnd: string,
-  close: string
-): Generator<{ start: number; end: number; inner: string }> {
+  close: string,
+  wholeName = false
+): Generator<{ start: number; end: number; head: string; inner: string }> {
   const lower = asciiLower(text);
   const [o, oe, c] = [asciiLower(open), asciiLower(openEnd), asciiLower(close)];
+  // The next openEnd and close found so far: a skipped candidate does not search the same gap again.
+  let nextOe = -1;
+  let nextClose = -1;
   let at = 0;
   for (;;) {
     const start = lower.indexOf(o, at);
     if (start < 0) return;
-    let innerStart = start + o.length;
-    if (oe) {
-      const e = lower.indexOf(oe, innerStart);
-      if (e < 0) return;
-      innerStart = e + oe.length;
+    const after = start + o.length;
+    if (wholeName && !(lower.startsWith(oe, after) || /\s/.test(lower[after] ?? ""))) {
+      at = start + 1;
+      continue;
     }
-    const innerEnd = lower.indexOf(c, innerStart);
-    if (innerEnd < 0) return;
-    at = innerEnd + c.length;
-    yield { start, end: at, inner: text.slice(innerStart, innerEnd) };
+    let innerStart = after;
+    if (oe) {
+      if (nextOe < after) nextOe = lower.indexOf(oe, after);
+      if (nextOe < 0) return;
+      innerStart = nextOe + oe.length;
+    }
+    if (nextClose < innerStart) nextClose = lower.indexOf(c, innerStart);
+    if (nextClose < 0) return;
+    at = nextClose + c.length;
+    yield { start, end: at, head: oe ? text.slice(after, nextOe) : "", inner: text.slice(innerStart, nextClose) };
   }
 }
 
@@ -436,16 +449,56 @@ function autop(html: string): string {
     .join("\n");
 }
 
+/** The `<img …>` of a `[caption]`, with the `<a …>…</a>` around it when there is one. */
+function captionImage(inner: string): string | null {
+  const lower = asciiLower(inner);
+  let i = lower.indexOf("<img");
+  while (i >= 0 && !/[\s/>]/.test(lower[i + 4] ?? "")) i = lower.indexOf("<img", i + 1);
+  if (i < 0) return null;
+  const gt = inner.indexOf(">", i);
+  if (gt < 0) return null;
+  let start = i;
+  let k = i;
+  while (k > 0 && /\s/.test(inner[k - 1]!)) k--;
+  if (inner[k - 1] === ">") {
+    const lt = inner.lastIndexOf("<", k - 1);
+    if (lt >= 0 && /^<a[\s>]/.test(lower.slice(lt, lt + 3)) && inner.indexOf(">", lt) === k - 1) start = lt;
+  }
+  let end = gt + 1;
+  if (start < i) {
+    let j = end;
+    while (j < inner.length && /\s/.test(inner[j]!)) j++;
+    if (lower.startsWith("</a>", j)) end = j + 4;
+  }
+  return inner.slice(start, end);
+}
+
+/** The names of the `[name …]` shortcodes in some text, lowercase, once each, in one pass. */
+function shortcodeNames(text: string): Set<string> {
+  const names = new Set<string>();
+  const name = /[a-z][a-z0-9_-]*/iy;
+  let close = -1;
+  for (let lt = text.indexOf("["); lt >= 0; lt = text.indexOf("[", lt + 1)) {
+    if (close < lt) close = text.indexOf("]", lt);
+    if (close < 0) break;
+    name.lastIndex = lt + 1;
+    const m = name.exec(text);
+    if (!m) continue;
+    const after = text[lt + 1 + m[0].length];
+    if (after === "]" || (after !== undefined && /\s/.test(after))) names.add(m[0].toLowerCase());
+  }
+  return names;
+}
+
 /** `[caption]<img …> Text[/caption]` → a figure; a bare video link on its own line → an embed. */
 function classicShortcodes(html: string, notes: string[]): string {
   let out = replaceSpans(html, "[caption", "]", "[/caption]", (inner) => {
-    const img = /(<a\b[^>]*>\s*)?<img\b[^>]*>(\s*<\/a>)?/i.exec(inner);
-    const caption = img ? inner.replace(img[0], "").trim() : inner.trim();
-    return `<figure>${img ? img[0] : ""}${caption ? `<figcaption>${caption}</figcaption>` : ""}</figure>`;
+    const img = captionImage(inner);
+    const caption = img ? inner.replace(img, "").trim() : inner.trim();
+    return `<figure>${img ?? ""}${caption ? `<figcaption>${caption}</figcaption>` : ""}</figure>`;
   });
   out = replaceSpans(out, "[embed]", "", "[/embed]", (url) => `\n\n${url.trim()}\n\n`);
-  const left = new Set([...out.matchAll(/\[([a-z][a-z0-9_-]*)(?:\s[^\]]*)?\]/gi)].map((m) => m[1]!.toLowerCase()));
-  for (const code of left) notes.push(`shortcode [${code}] left as text`);
+  for (const code of shortcodeNames(out)) notes.push(`shortcode [${code}] left as text`);
   return out;
 }
 
@@ -542,7 +595,12 @@ function asMarkdownOrHtml(html: string, images: string[], notes: string[], what:
   const md = htmlToMarkdown(html, images);
   if (md !== null) return md ? [{ kind: "md", text: md }] : [];
   notes.push(`${what} kept as HTML`);
-  for (const m of html.matchAll(/<img\b[^>]*\bsrc\s*=\s*["']([^"']+)["']/gi)) images.push(decodeHtmlEntities(m[1]!));
+  for (const tag of htmlTags(html)) {
+    if (tag.opens?.toLowerCase() !== "img") continue;
+    const attrs = attrsOf(tag.attrs ?? "");
+    // `data-src`: where lazy-loading plugins keep the real image.
+    for (const src of [attrs.src, attrs["data-src"]]) if (src?.trim()) images.push(src.trim());
+  }
   return [{ kind: "html", html: html.trim() }];
 }
 

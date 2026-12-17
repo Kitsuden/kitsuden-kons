@@ -10,7 +10,7 @@
  * contains `</item>` or `<wp:post_name>` cannot break the reading.
  */
 
-import { replaceSpans } from "./wordpress.blocks";
+import { replaceSpans, spans } from "./wordpress.blocks";
 
 export class WxrError extends Error {}
 
@@ -80,8 +80,6 @@ function decodeXmlEntities(text: string): string {
   });
 }
 
-const escapeTag = (tag: string) => tag.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-
 export function parseWxr(xml: string): WxrDocument {
   if (typeof xml !== "string" || !/<rss[\s>]/.test(xml) || !/xmlns:wp=|<wp:wxr_version>/.test(xml)) {
     throw new WxrError("This is not a WordPress export (WXR): export it from WordPress → Tools → Export.");
@@ -101,10 +99,8 @@ export function parseWxr(xml: string): WxrDocument {
       .join("")
       .trim();
 
-  const all = (block: string, tag: string): string[] => {
-    const re = new RegExp(`<${escapeTag(tag)}(?:\\s[^>]*)?>([\\s\\S]*?)</${escapeTag(tag)}>`, "g");
-    return [...block.matchAll(re)].map((m) => m[1]!);
-  };
+  const all = (block: string, tag: string): string[] =>
+    [...spans(block, `<${tag}`, ">", `</${tag}>`, true)].map((s) => s.inner);
   const first = (block: string, tag: string): string => {
     const found = all(block, tag)[0];
     return found === undefined ? "" : value(found);
@@ -136,10 +132,10 @@ export function parseWxr(xml: string): WxrDocument {
   }
 
   const items: WxrItem[] = itemBlocks.map((block) => {
-    const terms = [...block.matchAll(/<category\s([^>]*)>([\s\S]*?)<\/category>/g)].map((m) => {
-      const domain = /domain="([^"]*)"/.exec(m[1]!)?.[1] ?? "";
-      const nicename = /nicename="([^"]*)"/.exec(m[1]!)?.[1] ?? "";
-      const name = value(m[2]!);
+    const terms = [...spans(block, "<category", ">", "</category>", true)].map((m) => {
+      const domain = /domain="([^"]*)"/.exec(m.head)?.[1] ?? "";
+      const nicename = /nicename="([^"]*)"/.exec(m.head)?.[1] ?? "";
+      const name = value(m.inner);
       return { domain, term: { slug: decodeSlug(decodeXmlEntities(nicename)), name, parent: null } };
     });
     const meta: Record<string, string> = {};
