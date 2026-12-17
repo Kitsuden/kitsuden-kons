@@ -57,7 +57,8 @@
   "pnpm": {
     "overrides": {
       "exceljs>unzipper": "0.12.5",
-      "exceljs>uuid": "11.1.1"
+      "exceljs>uuid": "11.1.1",
+      "vitest>vite": "^8.3.7"
     }
   }
 }
