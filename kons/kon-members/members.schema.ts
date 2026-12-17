@@ -20,11 +20,11 @@ import {
  *
  * Two design decisions worth understanding before touching this:
  *
- * **1. A member is NOT a CMS user.** Whoever subscribes to your newsletter
- * must not exist in `auth_users` with a role and permissions: that would be
- * giving a backoffice account to a reader. Members are their own entity, with
- * access by magic link. `authUserId` exists only for the case where a member
- * is ALSO a system user.
+ * **1. A member is what this kon keeps about a Kitsuden account.** Since 2.0.0
+ * the reader signs in with the core (a magic link with `KITSUDEN_SIGNUP=readers`),
+ * as an account with the role `user`, which opens no backoffice. `authUserId`
+ * is that account; kon-payments pays by it. A member without one is someone
+ * nobody has signed in as yet (an import, a press contact).
  *
  * **2. This is GENERIC, not the blog's.** An academy kon, a video kon or a
  * downloads kon need exactly the same access control. That is why the content
@@ -123,7 +123,7 @@ export const members = pgTable(
 
     status: memberStatusEnum("status").default("free").notNull(),
 
-    /** Only if they are also a CMS user. Normally it is null. */
+    /** The reader's Kitsuden account. Null only until someone signs in with this address. */
     authUserId: text("auth_user_id"),
 
     /** Subscribed to the newsletter. Separate from access: one can pay and not want emails. */
@@ -200,6 +200,9 @@ export type NewMemberAccess = typeof memberAccess.$inferInsert;
 // ── Magic links ──────────────────────────────────────────────────────────────
 
 /**
+ * Before 2.0.0: the kon's own passwordless sign-in. No longer written; kept until a
+ * release drops the table.
+ *
  * Passwordless access, like Ghost.
  *
  * The token HASH is stored, never the token: a leak of this table cannot turn
@@ -227,6 +230,8 @@ export type NewMemberSignin = typeof memberSignins.$inferInsert;
 // ── Member sessions ──────────────────────────────────────────────────────────
 
 /**
+ * Before 2.0.0: a reader's session of the kon's own sign-in. No longer written.
+ *
  * A reader's session. **Separate from the CMS session on purpose.**
  *
  * A member must not be able to brush against the backoffice even by accident:

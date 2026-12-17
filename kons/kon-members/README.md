@@ -1,12 +1,13 @@
 # kon-members
 
-Paid memberships for a Kitsuden site: membership tiers, members (readers, not CMS accounts),
-passwordless sign-in by magic link, and an access check that other kons (a blog, an academy, a
-downloads area) call to decide whether a reader may see a piece of content.
+Paid memberships for a Kitsuden site: membership tiers, members, and an access check that other
+kons (a blog, an academy, a downloads area) call to decide whether a reader may see a piece of
+content. Since 2.0.0 the reader is a Kitsuden account: the core signs them in (a magic link with
+`KITSUDEN_SIGNUP=readers`), and a member is what this kon keeps about that account.
 
 | Maturity | Category | Version | Mounted at | Requires |
 | --- | --- | --- | --- | --- |
-| stable (tier `essential`) | core | 1.0.4 | `/api/members` | — (core `auth`; optional: kon-payments) |
+| stable (tier `essential`) | core | 2.0.0 | `/api/members` | — (core `auth`; optional: kon-payments, kon-newsletter) |
 
 ## Install
 
@@ -18,25 +19,36 @@ kitsuden kon add members --enable
 panel, **Kons**). Restart the API afterwards. No other kon is required; with kon-payments installed,
 paid subscriptions grant access by themselves (see [Paid access from kon-payments](#paid-access-from-kon-payments)).
 
-The magic-link e-mail goes through the host's shared mailer, so the host must have mail configured
-for readers to receive their sign-in link. See [Configuration](#configuration) for the two optional
-environment variables.
+For readers to create their own account, set `KITSUDEN_SIGNUP=readers` in the API (a core with that mode: not in
+a release yet): a magic link to a new address creates an account with the role `user`, while
+password sign-up stays closed. The link goes through the host's mailer.
+
+**Upgrading from 1.x.** The kon's own sign-in (`/signin`, `/signin/verify`, `/signout`, the
+`kitsuden_member` cookie) is gone: the site's sign-in page asks the core's magic link
+(`/api/auth/sign-in/magic-link`) instead. Existing members are kept and linked to the account
+with the same verified address the first time it signs in. `member_signins` and
+`member_sessions` stay in the database, no longer written.
 
 ## What it adds
 
-Members are a separate identity system from CMS accounts: a reader signs in with a link sent to
-their e-mail and gets a `kitsuden_member` cookie; nothing a reader does gives them backoffice
-permissions.
+A reader is a Kitsuden account with the role `user`; nothing a reader does here gives them
+backoffice permissions. Their member is found by `authUserId`, and linked or created the first
+time (on the core's `auth:user.created` event, or on their first `GET /api/members/me`):
+
+- an existing member with the same address and no account is linked, only when the account's
+  address is verified (a social provider may hand over one nobody proved);
+- otherwise a member is created (`source: "account"`, not subscribed to the newsletter);
+- an agent, or an account whose address is not verified, has no member.
 
 Tables (from `kon.json`, created by `migrations/0001_members.sql`):
 
 | Table | What it holds |
 | --- | --- |
 | `member_tiers` | Membership levels: `slug`, `name`, `level` (0-100), monthly and yearly price in cents, `currency` (default `EUR`), `benefits`, `visible`, `active`. |
-| `members` | Readers: unique `email` (stored lower-case), `name`, `status` (`free`, `paid`, `comped`, `canceled`), `newsletterSubscribed`, `source`, `labels`, internal `note`, optional `authUserId` link to a CMS account. |
+| `members` | Readers: unique `email` (stored lower-case), `name`, `status` (`free`, `paid`, `comped`, `canceled`), `newsletterSubscribed`, `source`, `labels`, internal `note`, `authUserId` (the reader's Kitsuden account; empty only for a member nobody has signed in as yet, such as an import). |
 | `member_access` | Access grants: member, tier, `source` (`subscription`, `comp`, `manual`, `import`), optional `subscriptionId`, `startsAt`, `endsAt` (null = no end), `revokedAt`. Revoking keeps the row as history. |
-| `member_signins` | Magic-link tokens, stored as SHA-256 hashes, single use, valid 15 minutes. |
-| `member_sessions` | Reader sessions, stored as SHA-256 hashes, valid 60 days, revocable. |
+| `member_signins` | Before 2.0.0: the kon's own sign-in links (hashed). No longer written. |
+| `member_sessions` | Before 2.0.0: the kon's own reader sessions (hashed). No longer written. |
 
 How access is decided (`members.access.ts`, pure functions):
 
@@ -70,35 +82,48 @@ it, no event arrives. Each event goes through `syncPaymentSubscription`:
 `syncSubscriptionAccess`, `syncPaymentSubscription` and the pure rule `grantFromSubscription` are
 exported for code that runs on the server.
 
+### The newsletter, with kon-newsletter
+
+A reader turns the newsletter on or off with `PATCH /api/members/me`. The change is announced
+(`members:newsletter.subscribed` / `.unsubscribed`, with `{ memberId, userId, email, name }`) and
+kon-newsletter follows it: subscribed with the consent sealed then, or unsubscribed and
+suppressed. When the reader leaves from an email's unsubscribe link (or the provider reports a
+complaint), kon-newsletter announces `newsletter:member.unsubscribed` and the member's flag turns
+off. When someone confirms the public form (`newsletter:member.subscribed`), the member with that
+address, if any, is marked subscribed. And someone who subscribed through the form before having
+an account is tied to it when they make one with a verified address
+(`newsletter:member.linked`): their member is created or linked already subscribed. What arrives
+from kon-newsletter only sets the flag, and is not announced back. Neither kon imports the other.
+
 ## Limits
 
 - It charges nobody. Paid access comes only from kon-payments events mapped in `MEMBERS_PLAN_TIERS`;
   without kon-payments, a paid tier is given by hand (`gift-access`). A tier's price is what the
   pricing page shows: nothing checks it against the amount the payment plan charges.
-- No route sets a member's `authUserId`. A payment event finds its member only through that column,
-  so until other server code or SQL links the reader to the paying account, payments grant nothing.
-- Sign-in is only by an e-mailed link (15 minutes, single use); there are no passwords. Without the
-  host's mailer, or with `MEMBERS_SIGNIN_MAIL=off` and no other listener, readers get no link.
-- No route edits or deletes a member or a tier, and a reader cannot delete or export their own
-  record. The staff list is 50 per page, newest first, with no search.
-- Nothing is deleted on a schedule: used sign-in links are burned, sessions revoked and grants
-  revoked, and the rows stay.
+- It signs nobody in: that is the core's (`KITSUDEN_SIGNUP=readers` for readers to create their
+  own account). An account whose address is not verified has no member, so no paid access.
+- A member who was never linked to an account (an import, a press contact) gets paid access only
+  once someone signs in with that address.
+- No route deletes a member or edits a tier; a reader changes only their name and newsletter
+  choice, and cannot delete or export their own record. The staff list is 50 per page, newest
+  first, with no search.
+- The newsletter choice travels by events after commit: a reader who turns it on and off within
+  the same instant may leave kon-newsletter one step behind until the next change.
+- Nothing is deleted on a schedule: grants are revoked and the rows stay. The tables of the old
+  sign-in (`member_signins`, `member_sessions`) are kept until a later release drops them.
 
 ## HTTP API
 
-All paths are under `/api/members`. "Reader cookie" means the `kitsuden_member` cookie set by
-`POST /api/members/signin/verify`.
+All paths are under `/api/members`. "Reader" means the Kitsuden account of the request's session.
 
-Reader portal (public):
+Reader portal:
 
 | Route | Who may call it | What it does |
 | --- | --- | --- |
 | `GET /api/members/tiers` | Anyone | Active, visible tiers ordered by level, with prices and benefits. Whole (declared `unpaginated`). |
-| `POST /api/members/signin` | Anyone | Body `{ email, name? }`. Creates the member if new and sends a sign-in link. Always answers `{ ok: true, message }`, whether or not the address exists; never returns the token. |
-| `POST /api/members/signin/verify` | Anyone holding a link | Consumes the token (`?token=` or `token` in the body), sets the reader cookie (httpOnly, `SameSite=Lax`, 60 days) and returns the public member. 400 without a token; 401 for an invalid, used or expired token (same error for all three). |
-| `GET /api/members/me` | Anyone | The reader of the cookie: public profile, `level` and the highest tier that level reaches. `{ data: null }` without a session. |
-| `POST /api/members/signout` | Anyone | Revokes the session of the cookie and deletes the cookie. Always `{ ok: true }`. |
-| `POST /api/members/gate` | Anyone | Body `{ visibility, minTierLevel? }`. Returns `{ allowed, reason?, viewerLevel, requiredLevel }` for the reader of the cookie. `reason` is `anonymous`, `needs-paid` or `needs-higher-tier`. |
+| `GET /api/members/me` | Anyone | The signed-in reader: public profile, `level` and the highest tier that level reaches. Links or creates the member the first time. `{ data: null }` without a session, for an agent, or for an unverified address. |
+| `PATCH /api/members/me` | A signed-in reader | Body `{ name?, newsletterSubscribed? }` (nothing else: 422). Changes them and announces a newsletter change. 401 without a session; 404 for an account with no member. |
+| `POST /api/members/gate` | Anyone | Body `{ visibility, minTierLevel? }`. Returns `{ allowed, reason?, viewerLevel, requiredLevel }` for the signed-in reader. `reason` is `anonymous`, `needs-paid` or `needs-higher-tier`. |
 
 Backoffice (needs a CMS session or an agent key):
 
@@ -119,9 +144,8 @@ content is decided by `members.access.ts` and never goes through it.
 
 | Role | Can |
 | --- | --- |
-| Anonymous | The six portal routes. `POST /api/members/signin` is rate limited by the host (5 per hour per IP), and the kon issues at most one link per member per minute; a throttled request gets the same answer as a sent one. |
-| Reader (member cookie) | The portal routes, as themselves. Readers have no backoffice access. |
-| Signed-in CMS user | Nothing in the backoffice: 403 on lists and writes, 404 on a member record. |
+| Anonymous | `tiers`, `me` (null) and `gate` (as anonymous). |
+| Reader (any signed-in account) | The portal routes, as themselves. Nothing in the backoffice: 403 on lists and writes, 404 on a member record. |
 | Editor | List and read members, give and revoke access (resource `member`: `view`, `create`, `update`). Cannot create tiers. |
 | Admin | Everything above, plus creating tiers (resource `member-tier`) and the `delete` action of `member` (no route uses it yet). |
 | Agent | As staff with `members:*`, `kon:members:*` or `admin` (as admin for tiers too). Narrower: `member:view`, `member:update`, `member-tier:create`, or the fine scope of the operation. |
@@ -134,8 +158,8 @@ Row security (`migrations/0006_english_rls.sql`, `0007_fine_scope_rls.sql`):
   `members` (`get-member` also reads `member_access`), `kon:members:gift-access` writes both, and
   `kon:members:revoke-access` writes `member_access`. A deny of the scope or of `members:*` wins.
   Everyone else sees no rows, which is why a member record answers 404 rather than 403.
-- `member_signins` and `member_sessions`: the system only. The portal routes run these lookups as
-  the system and limit each one to the row the token points to.
+- `member_signins` and `member_sessions`: the system only (no longer written).
+- The portal routes run as the system, limited to the member of the session's account.
 - `member_tiers` has no row security: tiers are public.
 
 The policy lets a CMS account read the member linked to it (`authUserId`), but row security on
@@ -145,16 +169,12 @@ The policy lets a CMS account read the member linked to it (`authUserId`), but r
 
 | Variable | Default | Effect |
 | --- | --- | --- |
-| `MEMBERS_SIGNIN_URL` | `<siteUrl>/members/verify` | The site page the e-mail link points to; the token is added as `?token=`. That page must call `POST /api/members/signin/verify`. `siteUrl` is the host's configured site URL. |
-| `MEMBERS_SIGNIN_MAIL` | on | Set to `off` to stop the kon sending the e-mail, when another delivery listens to the `members.signin-requested` event instead. |
 | `MEMBERS_PLAN_TIERS` | empty | Comma-separated `planId:tierSlug` pairs (`price_123:supporter,price_456:pro`): which tier each kon-payments plan grants. Read on each event. Empty: payments grant no tier. |
-| `NODE_ENV` | — | When `production`, the reader cookie is marked `Secure`. |
+| `KITSUDEN_SIGNUP` (core) | `closed` in production | `readers` lets readers create their own account by magic link (role `user`). |
 
-The link points to a site page and not to the API because a GET that opens a session would be
-triggered, and the single-use token burned, by link previewers in mail clients.
-
-Event: `members.signin-requested` with `{ memberId, email, token }` is emitted each time a link is
-issued. It carries the token in clear: only trusted code should listen to it.
+Events: emits `members:newsletter.subscribed` and `members:newsletter.unsubscribed` (only
+kon-newsletter may listen, `kon.json` `events.subscribers`); listens to `auth:user.created`,
+`newsletter:member.subscribed`, `.linked`, `.unsubscribed` and kon-payments' subscription events.
 
 ## Agents and MCP
 
@@ -163,7 +183,6 @@ Each operation has an MCP tool `members__<op>` and a fine scope `kon:members:<op
 | Operation | Route | MCP tool | Writes |
 | --- | --- | --- | --- |
 | `list-plans` | `GET /api/members/tiers` | `members__list-plans` | no |
-| `request-access-link` | `POST /api/members/signin` | `members__request-access-link` | yes (creates a member, sends an e-mail) |
 | `check-access` | `POST /api/members/gate` | `members__check-access` | no |
 | `list-members` | `GET /api/members/admin/members` | `members__list-members` | no |
 | `get-member` | `GET /api/members/admin/members/:id` | `members__get-member` | no |
@@ -171,9 +190,9 @@ Each operation has an MCP tool `members__<op>` and a fine scope `kon:members:<op
 | `gift-access` | `POST /api/members/admin/access/comp` | `members__gift-access` | yes |
 | `revoke-access` | `POST /api/members/admin/access/revoke` | `members__revoke-access` | yes, sensitive |
 
-`verify-access-link`, `get-reader` and `sign-out-reader` are not MCP tools: they work on a
-browser's reader cookie, which an agent does not have. Through MCP, `check-access` therefore always
-answers for an anonymous reader.
+`get-reader` and `update-reader` are not MCP tools: they are the reader's own, from their browser
+session, and an agent is not a reader. Through MCP, `check-access` therefore always answers for
+an anonymous reader.
 
 `revoke-access` is marked sensitive: when human approval is on, an agent's call comes back
 `202 KITSUDEN_E_APPROVAL_REQUIRED` until an admin approves it. An admin can turn approval on for
@@ -184,8 +203,8 @@ other operations too. Details for agents: [AGENTS.md](AGENTS.md).
 | File | Covers |
 | --- | --- |
 | `tests/unit/members-access.test.ts` | Grant validity, levels, `canAccess`, `gateBlocks`, `gateHtml`, `grantFromSubscription`. |
-| `tests/unit/kon-members-routes.test.ts` | Routes: tiers, magic link (no token in the response, no e-mail oracle, single use, hashing, cooldown, no newsletter opt-in), reader session, `/gate`, `syncSubscriptionAccess`, backoffice refusals. |
-| `tests/unit/members-access-mail.test.ts` | The sign-in e-mail, `MEMBERS_SIGNIN_MAIL=off`, `MEMBERS_SIGNIN_URL`. |
+| `tests/unit/kon-members-routes.test.ts` | Routes: tiers, the reader as an account (linking only by a verified address, none for an agent, no newsletter opt-in, the old sign-in gone), `PATCH /me` and its events, `/gate`, `syncSubscriptionAccess`, backoffice refusals, `auth:user.created` and `newsletter:member.unsubscribed`. |
+| `tests/unit/members-newsletter-bridge.test.ts` | With kon-newsletter on one bus: subscribe and unsubscribe follow, suppressions, the unsubscribe link back to the member, a form subscriber who makes an account, a confirmed form. |
 | `tests/unit/kon-members-fine-scopes.test.ts` | Agents with only a fine scope list, read, gift and revoke; a read-only fine scope cannot write; a deny wins. |
 | `tests/unit/kon-members-payments-sync.test.ts` | kon-payments events through the event bus grant, keep and revoke access; `MEMBERS_PLAN_TIERS`; member status `paid`, `canceled`, `free`. |
 | `tests/unit/effective-agents-in-kons.test.ts` | Agents with `admin`, `members:*` or `member:view` list members; row security with a deny. |
@@ -194,7 +213,7 @@ other operations too. Details for agents: [AGENTS.md](AGENTS.md).
 ```bash
 pnpm vitest run tests/unit/members-access.test.ts
 pnpm vitest run tests/unit/kon-members-routes.test.ts
-pnpm vitest run tests/unit/members-access-mail.test.ts
+pnpm vitest run tests/unit/members-newsletter-bridge.test.ts
 ```
 
 ## License

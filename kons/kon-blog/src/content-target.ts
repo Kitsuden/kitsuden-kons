@@ -110,9 +110,10 @@ export const blogContentTarget: ContentTarget = {
 
     if (targetConfig.gameIds?.length) {
       await db.instance.insert(blogPostsToGames).values(
-        targetConfig.gameIds.map((gameId: string) => ({
+        targetConfig.gameIds.map((gameId: string, position: number) => ({
           postId: post.id,
           gameId,
+          position,
         }))
       );
     }

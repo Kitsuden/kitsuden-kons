@@ -58,6 +58,7 @@ bounces and complaints come back through signed provider webhooks.
 | `operations.ts` | `registry()` (router-shaped operation registry), `ADMIN_ONLY` permission, `KON_ID`. |
 | `newsletter.routes.ts` | All operations (public, tracking, portal, webhook, admin) and the portal widget script. |
 | `newsletter.service.ts` | Sign-up, confirm, unsubscribe, suppress, segment resolution, tier filter, prepare and send, message rendering, feedback application. |
+| `newsletter.members.ts` | Follows kon-members' readers (`members:newsletter.*`) and the core's new accounts (`auth:user.created`: ties a form subscriber to their account, emits `newsletter:member.linked`); names the `newsletter:member.*` events the routes and the webhook emit. |
 | `newsletter.policy.ts` | The `newsletter` policy (`administer`). |
 | `newsletter.limits.ts` | Per-IP rate limits for `/subscribe`, `/confirm`, `/unsubscribe`. |
 | `newsletter.tracking.ts` | Tracking config from env, HMAC-signed open and click tokens, the pixel GIF. |
@@ -81,6 +82,9 @@ bounces and complaints come back through signed provider webhooks.
 - **Every campaign email has `List-Unsubscribe` and `List-Unsubscribe-Post`**
   (`newsletter.types.ts`; `newsletter.test.ts` "unsubscribe headers").
 - **Only hard bounces and complaints suppress** (`applyFeedback`).
+- **A reader's own subscribe (kon-members) lifts only the suppression their own unsubscribe made**
+  (`reason = 'unsubscribe'`), never a bounce, complaint or manual one; and what came from
+  kon-members is not announced back (`newsletter.members.ts`; `members-newsletter-bridge.test.ts`).
 - **Deliveries are created before sending and are unique per campaign and member**; only
   `pending` ones are sent (index `nl_deliveries_campaign_member_idx`).
 - **Sign-up is not an oracle** and **unsubscribe answers the same for any token**

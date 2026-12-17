@@ -42,7 +42,17 @@ export function registerBlogPolicy(): void {
     promoteFromTable: (u) => u?.role === "admin",
     /** Editor tools (validate SEO, image, refresh the OG cache). */
     useTools: (u) => isTeam(u),
-  });
+    /**
+     * The workflow operations a contributor also uses (/mine, locks, notes, request-review).
+     * Any signed-in person gets through HERE; the handler then requires the team, or a row in
+     * `blog_contributors` and a post the caller signs (workflow.ts `mayWorkOn`). The rule cannot
+     * read that table: policies have no database.
+     */
+    contribute: (u) => isTeam(u) || (!!u?.id && u.role !== "agent"),
+    /** Approve a review or ask for changes. */
+    review: (u) => isTeam(u),
+    /** Who may write drafts without being staff (blog_contributors). */
+    manageContributors: (u) => u?.role === "admin",  });
 
   definePolicy("blog_category", {
     create: (u) => isTeam(u),

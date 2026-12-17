@@ -60,7 +60,7 @@
       <PostList {api} onOpen={open} />
     {:else}
       {#key screen.postId}
-        <PostEditor {api} apiBase={base} postId={screen.postId} onDone={toList} onBack={toList} />
+        <PostEditor {api} apiBase={base} postId={screen.postId} onDone={toList} onBack={toList} onOpen={open} />
       {/key}
     {/if}
   {/key}

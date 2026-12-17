@@ -282,7 +282,9 @@ describe("the editor", () => {
 
     await vi.waitFor(() => expect(callsTo("POST", "blog")).toHaveLength(1));
     const body = callsTo("POST", "blog")[0].body as Record<string, unknown>;
-    expect(body).toMatchObject({ title: "Hello there", slug: "hello-there", content: "The body", status: "draft", blocks: [], categoryIds: [CAT.id] });
+    // The text goes in a richtext block; `content` (the old HTML body) stays empty.
+    expect(body).toMatchObject({ title: "Hello there", slug: "hello-there", content: "", status: "draft", categoryIds: [CAT.id] });
+    expect(body.blocks).toEqual([expect.objectContaining({ type: "richtext", data: { content: "The body", format: "markdown" } })]);
     for (const field of ["publishedAt", "featuredImageId", "tagIds", "tags", "expectedUpdatedAt"]) {
       expect(body, field).not.toHaveProperty(field);
     }
@@ -487,6 +489,220 @@ describe("the local draft", () => {
 });
 
 // ── 7. Text is text ──────────────────────────────────────────────────────────
+
+describe("on the server: history, unsaved work, preview link, translations", () => {
+  const GROUP = "44444444-4444-4444-8444-444444444444";
+
+  test("unsaved work kept on the server is offered, and Apply moves the form; Discard deletes it", async () => {
+    routes["GET blog/p1/autosave"] = () => ({
+      payload: { autosave: { id: "a1", snapshot: { title: "From my laptop", content: "Hello world" }, savedAt: "2026-12-02T09:00:00.000Z", postUpdatedAt: VERSION, stale: false } },
+    });
+    const element = await mountList();
+    await openPost(element);
+    await vi.waitFor(() => expect(shadow(element).textContent).toContain("You have unsaved work on the server"));
+    // Offered, never applied by itself.
+    expect(titleInput(element)!.value).toBe(POST.title);
+    button(element, "Apply")!.click();
+    await vi.waitFor(() => expect(titleInput(element)!.value).toBe("From my laptop"));
+
+    // And an autosave that says the same as the post is not offered at all.
+    routes["GET blog/p1/autosave"] = () => ({
+      payload: { autosave: { id: "a2", snapshot: { title: POST.title }, savedAt: "2026-12-02T09:00:00.000Z", postUpdatedAt: VERSION, stale: false } },
+    });
+    button(element, "← All posts")!.click();
+    await vi.waitFor(() => expect(button(element, "Discard")).toBeTruthy());
+    button(element, "Discard")!.click();
+    await vi.waitFor(() => expect(button(element, "First post")).toBeTruthy());
+    await openPost(element);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(shadow(element).textContent).not.toContain("You have unsaved work on the server");
+  });
+
+  test("History lists the saved versions, and Restore asks, posts and reloads the post", async () => {
+    routes["GET blog/p1/revisions"] = () => ({
+      payload: {
+        total: 2,
+        docs: [
+          { id: "r2", kind: "revision", savedBy: "u1", writer: { id: "u1", name: "Ana", image: null }, title: "First post", words: 2, createdAt: "2026-12-01T10:00:00.000Z" },
+          { id: "r1", kind: "revision", savedBy: null, writer: null, title: "Older title", words: 9, createdAt: "2026-11-20T10:00:00.000Z" },
+        ],
+      },
+    });
+    routes["POST blog/p1/revisions/r1/restore"] = () => ({ payload: { ...POST, title: "Older title" } });
+    const element = await mountList();
+    await openPost(element);
+    button(element, "History")!.click();
+    await vi.waitFor(() => expect(shadow(element).textContent).toContain("Older title"));
+    expect(shadow(element).textContent).toContain("Before the history existed");
+    // The newest version is the post as it is: nothing to restore there.
+    expect(buttons(element).filter((b) => b.textContent?.trim() === "Restore")).toHaveLength(1);
+
+    routes["GET blog/p1"] = () => ({ payload: { ...POST, title: "Older title" } });
+    button(element, "Restore")!.click();
+    await vi.waitFor(() => expect(buttons(element).filter((b) => b.textContent?.trim() === "Restore").length).toBeGreaterThan(1));
+    buttons(element)
+      .filter((b) => b.textContent?.trim() === "Restore")
+      .at(-1)!
+      .click();
+    await vi.waitFor(() => expect(callsTo("POST", "blog/p1/revisions/r1/restore")).toHaveLength(1));
+    await vi.waitFor(() => expect(titleInput(element)!.value).toBe("Older title"));
+  });
+
+  test("starting a translation posts the language, and the next save keeps the group it joined", async () => {
+    routes["GET blog/p1/translations"] = () => ({
+      payload: { groupId: null, docs: [{ id: "p1", locale: "en", slug: "first-post", title: "First post", status: "draft", current: true }] },
+    });
+    routes["POST blog/p1/translations"] = (body) => ({
+      status: 201,
+      payload: { id: "p9", locale: (body as { locale: string }).locale, translationGroupId: GROUP },
+    });
+    const element = await mountList();
+    await openPost(element);
+    await vi.waitFor(() => expect(button(element, "Translate to Spanish")).toBeTruthy());
+    // The post's own language is not offered.
+    expect(button(element, "Translate to English")).toBeFalsy();
+
+    button(element, "Translate to Spanish")!.click();
+    await vi.waitFor(() => expect(callsTo("POST", "blog/p1/translations")).toHaveLength(1));
+    expect(callsTo("POST", "blog/p1/translations")[0]!.body).toEqual({ locale: "es" });
+    // The answer arrived: the list is read again with the new version in it.
+    await vi.waitFor(() => expect(callsTo("GET", "blog/p1/translations").length).toBeGreaterThan(1));
+    await new Promise((r) => setTimeout(r, 0));
+
+    // The form held "no group": without being told, this save would send null and untie them.
+    button(element, "Save Post")!.click();
+    await vi.waitFor(() => expect(callsTo("PATCH", "blog/p1")).toHaveLength(1));
+    expect((callsTo("PATCH", "blog/p1")[0]!.body as { translationGroupId: unknown }).translationGroupId).toBe(GROUP);
+  });
+
+  test("a preview link is made for the chosen time and shown once, as an address someone else can open", async () => {
+    routes["GET blog/p1/preview-link"] = () => ({ payload: { active: false, expiresAt: null } });
+    routes["POST blog/p1/preview-link"] = () => ({
+      status: 201,
+      payload: { token: "tok", path: "/api/blog/preview/tok", expiresAt: "2026-12-10T00:00:00.000Z" },
+    });
+    const element = await mountList();
+    await openPost(element);
+    button(element, "Preview link")!.click();
+    await vi.waitFor(() => expect(button(element, "Make link")).toBeTruthy());
+    button(element, "Make link")!.click();
+    await vi.waitFor(() => expect(byLabel<HTMLInputElement>(element, "Preview link")?.value).toMatch(/^https?:\/\/[^/]+\/api\/blog\/preview\/tok$/));
+    expect(callsTo("POST", "blog/p1/preview-link")[0]!.body).toEqual({ expiresInHours: 72 });
+    expect(button(element, "Revoke")).toBeTruthy();
+  });
+
+  test("the author selector offers everyone who has signed a post, not only whoever is editing", async () => {
+    routes["GET blog/authors"] = () => ({ payload: { docs: [{ id: "u1", name: "Ana", image: null, postCount: 3 }, { id: "u2", name: "Bruno", image: null, postCount: 1 }] } });
+    const element = await mountList();
+    await openPost(element);
+    await vi.waitFor(() => expect(callsTo("GET", "blog/authors")).toHaveLength(1));
+    await vi.waitFor(() => expect(shadow(element).innerHTML).toContain("Bruno"));
+  });
+});
+
+describe("the body is the post's blocks", () => {
+  const MIXED = {
+    ...POST,
+    content: null,
+    blocks: [
+      { id: "t2", type: "richtext", order: 2, data: { content: "Closing words", format: "markdown" } },
+      { id: "c1", type: "tier-list", order: 1, data: { list: "s1" } },
+      { id: "t0", type: "richtext", order: 0, data: { content: "Opening words" } },
+    ],
+  };
+
+  test("text blocks are written in place, cards stay as they are, and the save sends them in the site's order", async () => {
+    routes["GET blog/p1"] = () => ({ payload: MIXED });
+    const element = await mountList();
+    button(element, "First post")!.click();
+    await vi.waitFor(() => expect(byLabel<HTMLTextAreaElement>(element, "Content (Markdown)")?.value).toBe("Opening words"));
+    // The card is named where it goes; the second text is a glimpse until chosen.
+    expect(shadow(element).textContent).toContain("tier-list");
+    const second = byLabel<HTMLButtonElement>(element, "Write in text block 3")!;
+    expect(second.textContent).toContain("Closing words");
+    second.click();
+    await vi.waitFor(() => expect(byLabel<HTMLTextAreaElement>(element, "Content (Markdown)")?.value).toBe("Closing words"));
+    type(byLabel<HTMLTextAreaElement>(element, "Content (Markdown)")!, "Closing words, edited");
+
+    button(element, "Save Post")!.click();
+    await vi.waitFor(() => expect(callsTo("PATCH", "blog/p1")).toHaveLength(1));
+    const body = callsTo("PATCH", "blog/p1")[0]!.body as { blocks: Array<Record<string, any>>; content: unknown };
+    expect(body.blocks.map((b) => [b.id, b.order, b.data.content ?? null, b.data.format ?? null])).toEqual([
+      ["t0", 0, "Opening words", "markdown"],
+      ["c1", 1, null, null],
+      ["t2", 2, "Closing words, edited", "markdown"],
+    ]);
+    expect(body.blocks[1]).toEqual(MIXED.blocks[1]);
+    expect(body.content).toBe("");
+  });
+
+  test("an old HTML block is edited as HTML and saved as HTML", async () => {
+    routes["GET blog/p1"] = () => ({
+      payload: { ...POST, content: null, blocks: [{ id: "h", type: "richtext", order: 0, data: { content: '<div class="box">Old</div>', format: "html" } }] },
+    });
+    const element = await mountList();
+    button(element, "First post")!.click();
+    const html = await vi.waitFor(() => {
+      const t = byLabel<HTMLTextAreaElement>(element, "HTML text block 2");
+      expect(t?.value).toBe('<div class="box">Old</div>');
+      return t!;
+    });
+    type(html, '<div class="box">Old, fixed</div>');
+    button(element, "Save Post")!.click();
+    await vi.waitFor(() => expect(callsTo("PATCH", "blog/p1")).toHaveLength(1));
+    const body = callsTo("PATCH", "blog/p1")[0]!.body as { blocks: Array<Record<string, any>> };
+    // The empty text block offered above it is not saved.
+    expect(body.blocks).toEqual([{ id: "h", type: "richtext", order: 0, data: { content: '<div class="box">Old, fixed</div>', format: "html" } }]);
+  });
+});
+
+describe("the edit lock", () => {
+  test("opening a post takes the lock and leaving lets it go", async () => {
+    routes["PUT blog/p1/lock"] = () => ({ payload: { locked: true, mine: true, holder: { id: "u1", name: "Ana" }, expiresAt: "2026-12-16T10:02:00.000Z" } });
+    routes["DELETE blog/p1/lock"] = () => ({ payload: { released: true } });
+    const element = await mountList();
+    await openPost(element);
+    await vi.waitFor(() => expect(callsTo("PUT", "blog/p1/lock")).toHaveLength(1));
+    expect(callsTo("PUT", "blog/p1/lock")[0]!.body).toEqual({});
+    button(element, "← All posts")!.click();
+    await vi.waitFor(() => expect(callsTo("DELETE", "blog/p1/lock")).toHaveLength(1));
+  });
+
+  test("someone else's lock is named, and Take over asks for it", async () => {
+    routes["PUT blog/p1/lock"] = (body) =>
+      (body as { takeOver?: boolean })?.takeOver
+        ? { payload: { locked: true, mine: true, holder: { id: "u1", name: "Ana" }, expiresAt: "2026-12-16T10:02:00.000Z" } }
+        : { status: 409, payload: { error: "Locked", holder: { id: "u9", name: "Bruno" }, expiresAt: "2026-12-16T10:02:00.000Z" } };
+    const element = await mountList();
+    await openPost(element);
+    await vi.waitFor(() => expect(shadow(element).textContent).toContain("Bruno is editing this post"));
+    button(element, "Take over")!.click();
+    await vi.waitFor(() => expect(shadow(element).textContent).not.toContain("is editing this post"));
+    expect(callsTo("PUT", "blog/p1/lock").at(-1)!.body).toEqual({ takeOver: true });
+  });
+
+  test("a save with blocks the sites cannot draw is kept, and the type is named", async () => {
+    routes["PATCH blog/p1"] = (body) => ({
+      payload: { ...POST, ...(body as object), warnings: [{ code: "unknown-block-type", type: "bracket", blockIds: ["b1"], message: "x" }] },
+    });
+    const element = await mountList();
+    await openPost(element);
+    button(element, "Save Post")!.click();
+    await vi.waitFor(() => expect(shadow(element).textContent).toContain("will not show blocks of type bracket"));
+    expect(shadow(element).textContent).toContain("Post saved");
+  });
+
+  test("a save refused for a lock names who has it instead of a bare error", async () => {
+    routes["PATCH blog/p1"] = () => ({
+      status: 409,
+      payload: { error: "Locked", message: "Bruno is editing", lock: { heldBy: "u9", name: "Bruno", expiresAt: "2026-12-16T10:02:00.000Z" } },
+    });
+    const element = await mountList();
+    await openPost(element);
+    button(element, "Save Post")!.click();
+    await vi.waitFor(() => expect(shadow(element).textContent).toContain("Bruno is editing this post"));
+  });
+});
 
 describe("what a user writes is drawn as text", () => {
   test("no innerHTML or {@html} in the view's sources", () => {

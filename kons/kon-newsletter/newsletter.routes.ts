@@ -37,6 +37,7 @@ import {
   nlSuppressions,
 } from "./newsletter.schema";
 import { useNewsletterEvents } from "./newsletter.exclusions";
+import { MEMBER_SUBSCRIBED, MEMBER_UNSUBSCRIBED } from "./newsletter.members";
 import {
   applyFeedback,
   confirm,
@@ -318,11 +319,12 @@ export function newsletterOperations(
       }
       // Only the click that confirmed: a second click on the same link announces nothing.
       if (result.confirmedNow && result.member) {
-        ctx.events.emit("newsletter:member.subscribed", {
+        ctx.events.emit(MEMBER_SUBSCRIBED, {
           memberId: result.member.id,
           email: result.member.email,
           name: result.member.name ?? null,
           locale: result.member.locale ?? null,
+          userId: result.member.userId ?? null,
         });
       }
       return c.json({ ok: true, message: "Subscription confirmed" });
@@ -337,7 +339,17 @@ export function newsletterOperations(
    */
   const handleUnsubscribe = async (c: Context) => {
     const token = c.req.query("token") ?? "";
-    await asSystem(() => unsubscribeByToken(db, token));
+    const left = await asSystem(async () => {
+      if (!token) return null;
+      const [who] = await db
+        .select({ email: nlMembers.email, userId: nlMembers.userId, status: nlMembers.status })
+        .from(nlMembers)
+        .where(eq(nlMembers.unsubToken, token))
+        .limit(1);
+      return (await unsubscribeByToken(db, token)) && who?.status !== "unsubscribed" ? who : null;
+    });
+    // kon-members turns the reader's newsletter flag off (newsletter.members.ts).
+    if (left) ctx.events.emit(MEMBER_UNSUBSCRIBED, { email: left.email, userId: left.userId ?? null });
     return c.json({ ok: true, message: "Unsubscribe processed" });
   };
 
@@ -590,7 +602,13 @@ export function newsletterOperations(
 
       let applied = 0;
       for (const event of events) {
-        if (await asSystem(() => applyFeedback(db, event))) applied++;
+        if (await asSystem(() => applyFeedback(db, event))) {
+          applied++;
+          // A complaint or a provider's unsubscribe ends the reader's subscription too.
+          if (event.type === "complained" || event.type === "unsubscribed") {
+            ctx.events.emit(MEMBER_UNSUBSCRIBED, { email: event.email, userId: null });
+          }
+        }
       }
 
       return c.json({ ok: true, received: events.length, applied });

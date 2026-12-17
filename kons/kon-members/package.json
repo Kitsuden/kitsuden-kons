@@ -1,6 +1,6 @@
 {
   "name": "@kitsuden/kon-members",
-  "version": "1.0.4",
+  "version": "2.0.0",
   "description": "Paid memberships for Kitsuden: tiers, members and access control",
   "type": "module",
   "main": "./index.ts",
@@ -10,7 +10,6 @@
     "index.ts",
     "kon.json",
     "members.access.ts",
-    "members.mails.ts",
     "members.policy.ts",
     "members.routes.ts",
     "members.schema.ts",

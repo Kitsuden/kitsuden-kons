@@ -3,7 +3,7 @@
   "id": "kon-members",
   "name": "Members",
   "description": "Paid memberships: tiers, members and content access control",
-  "version": "1.0.4",
+  "version": "2.0.0",
   "sdk": 1,
   "type": "kon",
   "tier": "essential",
@@ -14,7 +14,7 @@
       "name": "members",
       "label": "Members",
       "icon": "Users",
-      "description": "Subscribed readers. They are NOT CMS users.",
+      "description": "Readers: what this kon keeps about a Kitsuden account (tiers, grants, notes).",
       "searchableFields": [
         "email",
         "name"
@@ -49,15 +49,22 @@
     },
     {
       "name": "member_signins",
-      "label": "Sign-in links",
+      "label": "Sign-in links (before 2.0.0)",
       "icon": "LogIn"
     },
     {
       "name": "member_sessions",
-      "label": "Sessions",
+      "label": "Reader sessions (before 2.0.0)",
       "icon": "Clock"
     }
   ],
+  "events": {
+    "subscribers": {
+      "kon-newsletter": [
+        "members:newsletter.*"
+      ]
+    }
+  },
   "schema": {
     "entry": "./members.schema.ts",
     "strategy": "drizzle"
@@ -68,7 +75,8 @@
       "auth"
     ],
     "optionalKons": [
-      "kon-payments"
+      "kon-payments",
+      "kon-newsletter"
     ]
   },
   "admin": {

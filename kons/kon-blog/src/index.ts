@@ -34,6 +34,7 @@
  * ═══════════════════════════════════════════════════════════════════════════
  */
 
+import { blogSchedules } from "./workflow";
 import { defineKonSdk } from "@kitsuden/kon-sdk";
 import type { KonDefinition, KonContext } from "@kitsuden/shared";
 
@@ -226,6 +227,10 @@ const hooks: KonHooks = {
 // Kon SDK (the pilot kon): the router, the OpenAPI and the MCP tools
 // come from the operations declared in routes.ts.
 export const kon: KonDefinition = defineKonSdk({
+  // Work on a clock (src/workflow.ts): publish what was scheduled. Spread, as kon-koe does, so the
+  // kon still type-checks against a core without `schedules`.
+  ...({ schedules: blogSchedules } as object),
+
   // Identity
   id: "kon-blog",
   name: "Blog Posts",

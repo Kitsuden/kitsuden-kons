@@ -36,6 +36,20 @@ import { z } from "@kitsuden/kon-sdk/zod";
 import { isTeam, registerBlogPolicy } from "./blog.policy";
 import { blogContentTarget } from "./content-target";
 import {
+  editorialLiteralOperations,
+  editorialPostOperations,
+  recordRevision,
+  type EditorialDeps,
+} from "./editorial";
+import {
+  agentMaySetStatus,
+  lockHeldByOther,
+  lockedAnswer,
+  workflowLiteralOperations,
+  workflowPostOperations,
+} from "./workflow";
+import { publishedEvent } from "./published-event";
+import { siteCondition, withWarnings } from "./sites";import {
   Category,
   Input,
   FullEntry,
@@ -50,7 +64,7 @@ import {
   SiteQuery,
 } from "./schemas";
 import { validateBLUF, sanitizeHTML, sanitizeFAQText, buildAPIPayload } from "./geo-utils";
-import { oldBlockKeysError, postToServe, sanitizeBlocks, sanitizeBody } from "./sanitize";
+import { oldBlockKeysError, postToServe, sanitizeBlocks, sanitizeBody, sanitizeHtml } from "./sanitize";
 import {
   blogPosts,
   blogPostsToTags,
@@ -112,6 +126,8 @@ const createPostSchema = z.object({
    * `null` unschedules.
    */
   publishedAt: dateSchema().nullable().optional(),
+  /** When a draft is meant to come out, for the calendar. Nothing publishes on it. */
+  plannedAt: dateSchema().nullable().optional(),
   authorId: z.string().optional(),
   featuredImageId: z.guid().optional(),
   featuredImageFocalPoint: focalPointSchema,
@@ -400,17 +416,17 @@ function hiddenForThisVisitor(
  */
 function withRenderedBlocks<T extends { blocks?: unknown }>(post: T) {
   /**
-   * WITHOUT OPTIONS, on purpose. See the note on `RenderOptions`.
+   * `sanitizeHtml` is this kon's allowlist (src/sanitize.ts): plain string work, no `DOMParser`,
+   * so it behaves the same in this runtime as anywhere else. It is the one that already cleans
+   * the `content` HTML the sites inject, so an HTML `richtext` block gets exactly the same
+   * treatment as that body did.
    *
-   * `sanitizeHtml: sanitizeHTML` used to be passed here, and that did two bad things at
-   * once: this runtime has no `DOMParser`, so that sanitizer stripped
-   * ALL the tags instead of sanitizing; and the panel passed nothing, so the
-   * preview and what was published stopped matching without anything warning.
-   *
-   * Calling with no options is what guarantees that both sides produce
-   * exactly the same HTML.
+   * What happened before: `sanitizeHTML` from geo-utils was passed, which needs `DOMParser`, and
+   * here it stripped every tag; so nothing was passed and an HTML block came out ESCAPED, tags
+   * showing. The panel no longer paints blocks with this renderer, so there is no second side
+   * to keep in step.
    */
-  const render = renderBlocks(post.blocks as never);
+  const render = renderBlocks(post.blocks as never, { sanitizeHtml });
 
   return {
     ...post,
@@ -569,6 +585,8 @@ async function postGamesValue(
         .select({ postId: blogPostsToGames.postId, gameId: blogPostsToGames.gameId })
         .from(blogPostsToGames)
         .where(inArray(blogPostsToGames.postId, ids))
+        // The writer's order: the first game in a collection decides the site (migration 0014).
+        .orderBy(asc(blogPostsToGames.postId), asc(blogPostsToGames.position), asc(blogPostsToGames.gameId))
     );
 
     for (const rowValue of rows as Array<{ postId: string; gameId: string }>) {
@@ -874,12 +892,24 @@ export function blogOperations(ctx: KonContext): AnyOperation[] {
           )`
             : undefined;
 
+        /**
+         * ── ONE SITE'S POSTS ─────────────────────────────────────────────────────
+         *
+         * `?collection=<slug>`: the posts owned by that game collection, by the sites' rule
+         * (first game in a collection); `withoutCollection=true` adds the posts of no collection
+         * (the hub's). See src/sites.ts.
+         */
+        const requestedCollection = c.req.query("collection")?.trim() || undefined;
+        const withoutCollection = c.req.query("withoutCollection") === "true";
+        const collectionCondition = await siteCondition(db.instance, sql`${blogPosts.id}`, requestedCollection, withoutCollection);
+
         const condition = and(
           statusCondition,
           categoryCondition,
           gameCondition,
           textCondition,
-          languageCondition
+          languageCondition,
+          collectionCondition
         );
 
         /**
@@ -892,7 +922,7 @@ export function blogOperations(ctx: KonContext): AnyOperation[] {
          */
         // The category goes into the key: without it, the first filtered response
         // would be served as if it were the complete front page.
-        const cacheKey = `blog:list:${page}:${limit}:${status}:${requestedCategory ?? "-"}:${requestedGame ?? "-"}:${requestedText ?? "-"}:${requestedLanguage ?? "-"}:${canViewEverything ? "priv" : "pub"}`;
+        const cacheKey = `blog:list:${page}:${limit}:${status}:${requestedCategory ?? "-"}:${requestedGame ?? "-"}:${requestedText ?? "-"}:${requestedLanguage ?? "-"}:${requestedCollection ?? "-"}:${withoutCollection ? "hub" : "-"}:${canViewEverything ? "priv" : "pub"}`;
 
         // Try to read from cache
         const cached = await cache.get(cacheKey);
@@ -1024,7 +1054,8 @@ export function blogOperations(ctx: KonContext): AnyOperation[] {
               gameId: blogPostsToGames.gameId,
             })
             .from(blogPostsToGames)
-            .where(eq(blogPostsToGames.postId, post.id));
+            .where(eq(blogPostsToGames.postId, post.id))
+            .orderBy(asc(blogPostsToGames.position), asc(blogPostsToGames.gameId));
 
           const counts = await commentCounts(db.instance, [post.id]);
 
@@ -1843,7 +1874,8 @@ export function blogOperations(ctx: KonContext): AnyOperation[] {
           if (errorDeSlug)
             return c.json({ error: "Validation failed", field: "slug", message: errorDeSlug }, 400);
 
-          if (body.status === "published" && isAgent(userOf(c))) {
+          // Scheduling is publishing at a date: an agent asks for it with schedule-post (sensitive).
+          if (!agentMaySetStatus(userOf(c), body.status)) {
             return c.json(agentCannotPublish("status"), 403);
           }
 
@@ -1895,6 +1927,9 @@ export function blogOperations(ctx: KonContext): AnyOperation[] {
                 ogImageId: body.ogImageId,
                 status: body.status || "draft",
                 publishedAt: body.status === "published" ? new Date() : body.publishedAt,
+                // The scheduler publishes only what a person scheduled (workflow.ts).
+                scheduledBy: body.status === "scheduled" ? (currentUser?.id ?? null) : null,
+                plannedAt: body.plannedAt ?? null,
                 authorId: author,
                 featuredImageId: body.featuredImageId,
                 featuredImageFocalPoint: body.featuredImageFocalPoint,
@@ -1932,7 +1967,7 @@ export function blogOperations(ctx: KonContext): AnyOperation[] {
             if (body.gameIds?.length) {
               await db.instance
                 .insert(blogPostsToGames)
-                .values(body.gameIds.map((gameId: string) => ({ postId: createdItem.id, gameId })));
+                .values(body.gameIds.map((gameId: string, position: number) => ({ postId: createdItem.id, gameId, position })));
             }
 
             if (body.categoryIds?.length) {
@@ -1946,12 +1981,15 @@ export function blogOperations(ctx: KonContext): AnyOperation[] {
             return createdItem;
           });
 
+          // The first entry of its history (src/editorial.ts). It never fails the create.
+          await recordRevision(ctx, { before: null, after: post, savedBy: currentUser?.id ?? null });
+
           // Emit event
           events.emit("blog:post:created", { postId: post.id, title: post.title });
           // A post born published is a publication too: without this, kon-newsletter's
           // auto-send (which listens to `blog:post:published`) never fired for it.
           if (post.status === "published") {
-            events.emit("blog:post:published", { postId: post.id, post });
+            events.emit("blog:post:published", publishedEvent(post));
           }
 
           // Invalidate cache
@@ -1959,7 +1997,8 @@ export function blogOperations(ctx: KonContext): AnyOperation[] {
 
           ctx.logger.info("Blog post created", { postId: post.id, author: currentUser?.id });
 
-          return c.json(post, 201);
+          // Block types the sites will not draw: saved, and said (src/sites.ts).
+          return c.json(withWarnings(post, post.blocks), 201);
         } catch (err: unknown) {
           // Handle duplicate slug error
           if (messageOf(err)?.includes("unique")) {
@@ -1975,6 +2014,27 @@ export function blogOperations(ctx: KonContext): AnyOperation[] {
       },
     })
   );
+
+  // ═════════════════════════════════════════════════════════════════════════
+  // EDITORIAL (src/editorial.ts): authors and preview links, the literal paths
+  // ═════════════════════════════════════════════════════════════════════════
+
+  /** The rules `editorial.ts` borrows instead of copying. The functions are declared below. */
+  const editorialDeps: EditorialDeps = {
+    userOf,
+    accountId,
+    validAuthor,
+    invalidSlug,
+    fullEntry,
+    async lockedFor(postId, who) {
+      const lock = await lockHeldByOther(db.instance, postId, who);
+      if (!lock) return null;
+      const holder = (await ctx.auth.usersById([lock.heldBy])).get(lock.heldBy);
+      return lockedAnswer(lock, holder?.name);
+    },
+  };
+  ops.push(...editorialLiteralOperations(ctx, editorialDeps));
+  ops.push(...workflowLiteralOperations(ctx, editorialDeps));
 
   // ═════════════════════════════════════════════════════════════════════════
   // CATEGORIES
@@ -2404,18 +2464,20 @@ export function blogOperations(ctx: KonContext): AnyOperation[] {
               );
           }
           if (isAgent(userOf(c))) {
-            if (body.status === "published") {
+            // Scheduling is publishing at a date: an agent asks for it with schedule-post (sensitive).
+            if (!agentMaySetStatus(userOf(c), body.status)) {
               return c.json(agentCannotPublish("status"), 403);
             }
             // A new date on a post that is already `published` publishes it at that
-            // date (earlier, too): that is publishing as well.
+            // date (earlier, too), and on a `scheduled` one moves when it goes public:
+            // that is publishing as well.
             if (body.publishedAt !== undefined && body.status === undefined) {
               const [current] = await db.instance
                 .select({ status: blogPosts.status })
                 .from(blogPosts)
                 .where(eq(blogPosts.id, postId))
                 .limit(1);
-              if (current?.status === "published") {
+              if (current?.status === "published" || current?.status === "scheduled") {
                 return c.json(agentCannotPublish("publishedAt"), 403);
               }
             }
@@ -2491,6 +2553,30 @@ export function blogOperations(ctx: KonContext): AnyOperation[] {
               )
             : eq(blogPosts.id, postId);
 
+          // What the post is BEFORE this save: the history needs it when the post is older than
+          // the revisions table, and to tell a save that changed the text from one that did not.
+          const [beforeSave] = await db.instance
+            .select()
+            .from(blogPosts)
+            .where(eq(blogPosts.id, postId))
+            .limit(1);
+
+          // Someone else is editing it (acquire-lock): nothing is written (workflow.ts).
+          const lock = await lockHeldByOther(db.instance, postId, userOf(c)?.id);
+          if (lock) {
+            const holder = (await ctx.auth.usersById([lock.heldBy])).get(lock.heldBy);
+            return c.json(lockedAnswer(lock, holder?.name), 409);
+          }
+
+          // Who scheduled it: the scheduler publishes only what a person scheduled. An agent
+          // never gets here with a schedule (checked above).
+          const statusAfter = body.status ?? beforeSave?.status;
+          if (body.status === "scheduled" || (statusAfter === "scheduled" && body.publishedAt !== undefined)) {
+            columnUpdates.scheduledBy = userOf(c)?.id ?? null;
+          } else if (body.status !== undefined) {
+            columnUpdates.scheduledBy = null;
+          }
+
           // The update and its relations in a SAVEPOINT: a value Postgres does not accept
           // (a repeated slug, a tag that does not exist) is answered with 4xx below, and without
           // a savepoint that SQL error would leave the request's transaction aborted (rule 2 of
@@ -2524,7 +2610,7 @@ export function blogOperations(ctx: KonContext): AnyOperation[] {
               if (gameIds.length > 0) {
                 await db.instance
                   .insert(blogPostsToGames)
-                  .values(gameIds.map((gameId: string) => ({ postId, gameId })));
+                  .values(gameIds.map((gameId: string, position: number) => ({ postId, gameId, position })));
               }
             }
 
@@ -2570,6 +2656,18 @@ export function blogOperations(ctx: KonContext): AnyOperation[] {
             return c.json({ error: "Post not found" }, 404);
           }
 
+          // Its history, and this writer's autosave is no longer pending (src/editorial.ts).
+          const textChanged = await recordRevision(ctx, {
+            before: beforeSave ?? null,
+            after: updated,
+            savedBy: userOf(c)?.id ?? null,
+          });
+          // An approved review was of the text as it was: a new text needs a new review.
+          if (textChanged && updated.reviewState === "approved") {
+            await db.instance.update(blogPosts).set({ reviewState: "none" }).where(eq(blogPosts.id, postId));
+            updated.reviewState = "none";
+          }
+
           // Invalidate cache
           await cache.invalidate("blog:list:*");
           await cache.invalidate(`blog:post:${postId}`);
@@ -2582,12 +2680,12 @@ export function blogOperations(ctx: KonContext): AnyOperation[] {
 
           // Emit event if it was published
           if (updated.status === "published" && body.status === "published") {
-            events.emit("blog:post:published", { postId: updated.id, post: updated });
+            events.emit("blog:post:published", publishedEvent(updated));
           }
 
           ctx.logger.info("Blog post updated", { postId });
 
-          return c.json(updated);
+          return c.json("blocks" in columnUpdates ? withWarnings(updated, updated.blocks) : updated);
         } catch (err: unknown) {
           // A value Postgres does not accept (duplicate, out of range, format) is
           // the entry's fault, not a 500 (Schemathesis, 2026-10-26).
@@ -2687,7 +2785,7 @@ export function blogOperations(ctx: KonContext): AnyOperation[] {
 
           await cache.invalidate("blog:list:*");
 
-          events.emit("blog:post:published", { postId: updated.id, post: updated });
+          events.emit("blog:post:published", publishedEvent(updated));
 
           ctx.logger.info("Blog post published", { postId });
 
@@ -2770,9 +2868,59 @@ export function blogOperations(ctx: KonContext): AnyOperation[] {
     })
   );
 
+  // Revisions, autosave, preview links and translations of a post: `/:id/...` (src/editorial.ts).
+  ops.push(...editorialPostOperations(ctx, editorialDeps));
+  ops.push(...workflowPostOperations(ctx, editorialDeps));
+
   // ═══════════════════════════════════════════════════════════════════════════
   // HELPERS
   // ═══════════════════════════════════════════════════════════════════════════
+
+  /**
+   * A post as `get-by-slug` serves it (author, rendered blocks, relations, published
+   * translations, thread), for the preview link. `forTeam` false strips the raw source row.
+   */
+  async function fullEntry(
+    post: typeof blogPosts.$inferSelect,
+    forTeam: boolean
+  ): Promise<Record<string, unknown>> {
+    const postTags = await db.instance
+      .select({ tagId: blogPostsToTags.tagId })
+      .from(blogPostsToTags)
+      .where(eq(blogPostsToTags.postId, post.id));
+    const postGames = await db.instance
+      .select({ gameId: blogPostsToGames.gameId })
+      .from(blogPostsToGames)
+      .where(eq(blogPostsToGames.postId, post.id))
+      .orderBy(asc(blogPostsToGames.position), asc(blogPostsToGames.gameId));
+    const counts = await commentCounts(db.instance, [post.id]);
+    const group = post.translationGroupId;
+    const translations = group
+      ? await db.instance
+          .select({ locale: blogPosts.locale, slug: blogPosts.slug, title: blogPosts.title })
+          .from(blogPosts)
+          .where(
+            and(
+              eq(blogPosts.translationGroupId, group),
+              ne(blogPosts.id, post.id),
+              eq(blogPosts.status, "published"),
+              SQL_DATE_REACHED
+            )
+          )
+      : [];
+    const accounts = await ctx.auth.usersById([post.authorId]);
+    const author = accounts.get(post.authorId);
+    return withComments(
+      withRenderedBlocks({
+        ...postToServe(post, forTeam),
+        author: author ? { id: author.id, displayName: author.name, image: author.image } : null,
+        tagIds: postTags.map((r: { tagId: string }) => r.tagId),
+        gameIds: postGames.map((r: { gameId: string }) => r.gameId),
+        translations,
+      }),
+      counts
+    );
+  }
 
   function sanitizeIdentifier(name: string): string {
     if (!/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(name)) {

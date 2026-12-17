@@ -36,6 +36,7 @@ import { registerEsportsPolicy } from "../../kons/kon-esports/esports.policy";
 import { createKonEsports } from "../../kons/kon-esports/index";
 import { registerStreamersPolicy } from "../../kons/kon-streamers/streamers.policy";
 import { createStreamersRouter } from "../../kons/kon-streamers/streamers.routes";
+import { applyKonBlogMigration } from "./helpers/kon-blog-migration";
 
 const ROOT = resolve(__dirname, "../..");
 const ADMIN = { id: "u-admin-0000000000000000000000", role: "admin" };
@@ -241,6 +242,9 @@ describe("kon-blog: a value Postgres refuses is its 4xx, not a 500", () => {
       CREATE TABLE data_entries (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), title varchar(500) NOT NULL, data_set_id uuid NOT NULL, data jsonb NOT NULL, owner_id text);
       CREATE TABLE auth_users (id text PRIMARY KEY, email text, name text);
     `);
+    // The workflow columns and tables (scheduling, review, locks, notes): the file that ships.
+    await applyKonBlogMigration(client, "0013_editorial_workflow.sql");
+    await applyKonBlogMigration(client, "0014_sites_and_plans.sql");
     const host = rlsHost(drizzle(client), auth);
     const ctx = createTestKonContext({
       db: host.db as any,

@@ -29,6 +29,14 @@ export const ListQuery = z
     game: z.string().optional().describe("Game uuid"),
     search: z.string().optional().describe("Text in title or excerpt"),
     locale: z.string().optional().describe("Two-letter language: one version per translation group"),
+    collection: z
+      .string()
+      .optional()
+      .describe("Game collection slug: only the posts that site shows (owned by the collection of their first game that is in a collection)"),
+    withoutCollection: z
+      .string()
+      .optional()
+      .describe("'true': also (or, without collection, only) the posts none of whose games is in a collection: the hub's"),
   })
   .passthrough();
 
@@ -63,6 +71,18 @@ export const Input = z
     layout: z.string().nullable(),
     locale: z.string(),
     translationGroupId: z.string().nullable(),
+    plannedAt: servedDate().nullable().optional().describe("When a draft is meant to come out (a plan: nothing publishes on it)"),
+    warnings: z
+      .array(
+        z.object({
+          code: z.literal("unknown-block-type"),
+          type: z.string(),
+          blockIds: z.array(z.string()),
+          message: z.string(),
+        })
+      )
+      .optional()
+      .describe("On a save only, when there is something to say: block types the shared renderer does not draw"),
     createdAt: servedDate().nullable(),
     updatedAt: servedDate().nullable(),
   })

@@ -67,6 +67,7 @@ import { postalTransport } from "./transports/postal";
 import { resendTransport } from "./transports/resend";
 import { connectedHttp, followConnections, refreshConnectedProviders } from "./newsletter.connections";
 import { listenToCrmExclusions, useNewsletterEvents } from "./newsletter.exclusions";
+import { listenToMembers } from "./newsletter.members";
 import { driverTransport } from "./transports/smtp";
 import { KON_ID } from "./operations";
 
@@ -418,6 +419,7 @@ const definition = defineKonSdk({
       // One "do not contact" with the CRM (newsletter.exclusions.ts).
       useNewsletterEvents(ctx.events);
       listenToCrmExclusions(ctx);
+      listenToMembers(ctx);
       // A kon registers its own emails: the host knows nothing about them.
       mail.registerAll(newsletterMailables);
       for (const [locale, entries] of Object.entries(newsletterTranslations)) {
