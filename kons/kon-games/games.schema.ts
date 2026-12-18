@@ -108,6 +108,8 @@ export const games = pgTable(
 
     blocks: jsonb("blocks").default([]).$type<PageBlock[]>(),
     isFeaturedOnHome: boolean("is_featured_on_home").default(false).notNull(),
+    /** The version the game is at now (migration 0004), for kon-blog's `gamePatch` notice. */
+    currentPatch: varchar("current_patch", { length: 40 }),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
   },

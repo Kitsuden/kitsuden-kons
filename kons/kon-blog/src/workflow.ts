@@ -43,7 +43,7 @@ import { isTeam } from "./blog.policy";
 import { recordRevision, type EditorialDeps } from "./editorial";
 import { oldBlockKeysError, sanitizeBlocks } from "./sanitize";
 import { blogContributors, blogPostLocks, blogPostNotes, blogPosts } from "./schema";
-import { publishedEvent } from "./published-event";
+import { publishedEventFor } from "./published-event";
 import { ownersOf, siteCondition, withWarnings } from "./sites";
 import { FullEntry, Input, ParamId } from "./schemas";
 
@@ -84,7 +84,7 @@ export async function publishDue(ctx: KonContext, at: Date): Promise<string[]> {
   await ctx.cache.invalidate("blog:list:*");
   for (const post of published) {
     await ctx.cache.invalidate(`blog:post:${post.id}`);
-    ctx.events.emit("blog:post:published", publishedEvent(post));
+    ctx.events.emit("blog:post:published", await publishedEventFor(ctx, post));
     ctx.logger.info("Blog post published on its date", { postId: post.id, scheduledBy: post.scheduledBy });
   }
   return published.map((p) => p.id);

@@ -7,7 +7,7 @@ newsletter service.
 
 | Maturity | Category | Version | Mounted at | Requires |
 | --- | --- | --- | --- | --- |
-| beta | content | 1.4.0 | `/api/newsletter` | core `auth`; optional: kon-blog, kon-payments, kon-members |
+| beta | content | 1.5.0 | `/api/newsletter` | core `auth`; optional: kon-blog, kon-payments, kon-members |
 
 ## Install
 
@@ -26,7 +26,11 @@ the API logs a warning and bounces and complaints are never seen.
 
 The optional kons are not installed with it:
 
-- **kon-blog**: with `NEWSLETTER_AUTO_SEND=true`, publishing a post sends it as a campaign.
+- **kon-blog**: a post whose `emailMode` is `web_and_email` or `email_only` (kon-blog 2.4.0) is
+  sent as a campaign when published, to its `emailNewsletterId` (it must exist and be active, or
+  nothing is sent) or else the first newsletter; `none` is never sent. A post with no `emailMode`
+  follows `NEWSLETTER_AUTO_SEND=true` as before. A members or paid post is mailed as its excerpt
+  and a link. `blog:post.email-test` sends one copy to the asker and writes nothing.
 - **kon-payments**: segments can filter by paid tier. Without it, tier `"free"` matches everyone and
   any paid tier matches nobody.
 
@@ -240,7 +244,7 @@ Tracking and auto-send:
 | `NEWSLETTER_TRACK_CLICKS=true` | Rewrites links through `/t/c/:token`. Off by default. |
 | `NEWSLETTER_TRACKING_SECRET` | HMAC secret for tracking tokens; falls back to `AUTH_SECRET`. With fewer than 16 characters tracking stays off whatever the two flags say. |
 | `NEWSLETTER_DEFAULT_LOCALE` | Language (e.g. `es`, `pt-BR`) of members who sign up without `locale`, of the `/portal` page (`<html lang>`) and the widget's default `data-locale`. Default `en`. Confirmation and welcome emails are translated per member locale; the kon ships `en` and `es`, other languages fall back to the core mailer's default (`MAIL_LOCALE`). |
-| `NEWSLETTER_AUTO_SEND=true` | With kon-blog: on `blog:post:published`, creates a campaign for the first newsletter and sends it. A post gets at most one campaign (unique `post_id`), so republishing does not resend. |
+| `NEWSLETTER_AUTO_SEND=true` | With kon-blog: on `blog:post:published`, creates a campaign for the first newsletter and sends it, for posts that do not say otherwise (`emailMode` null; kon-blog 2.4.0 posts choose for themselves). A post gets at most one campaign (unique `post_id`), so republishing does not resend. |
 
 The kon also reads the core's `siteUrl` and `siteName` to build links and the default newsletter
 name.

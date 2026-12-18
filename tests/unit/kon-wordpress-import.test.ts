@@ -385,6 +385,7 @@ beforeAll(async () => {
   `);
   await applyKonBlogMigration(client, "0013_editorial_workflow.sql");
   await applyKonBlogMigration(client, "0014_sites_and_plans.sql");
+  await applyKonBlogMigration(client, "0015_access_email_and_patch.sql");
   await client.exec(
     readFileSync(join(__dirname, "..", "..", "kons", "kon-blog", "migrations", "0011_revisions_and_preview_links.sql"), "utf-8")
   );

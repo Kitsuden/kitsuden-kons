@@ -61,6 +61,7 @@ import { newsletterMailables, newsletterTranslations } from "./newsletter.mails"
 import { createNewsletterRouter, newsletterOperations } from "./newsletter.routes";
 import { nlCampaigns, nlNewsletters } from "./newsletter.schema";
 import { prepareCampaign, sendCampaign } from "./newsletter.service";
+import { emailTestOf, mailPublishedPost, postOf, sendTestCopy } from "./newsletter.blog";
 import type { BulkTransport, FeedbackAdapter } from "./newsletter.types";
 import { mailgunTransport } from "./transports/mailgun";
 import { postalTransport } from "./transports/postal";
@@ -96,20 +97,9 @@ export { driverTransport, resendTransport, mailgunTransport, postalTransport };
 export { createNewsletterRouter, newsletterOperations };
 export { registerNewsletterPolicy } from "./newsletter.policy";
 
-/**
- * The minimum this kon needs from a published post.
- *
- * Structural and not imported from kon-blog: auto-send is an OPTIONAL
- * dependency, so requiring its type at compile time would tie the two kons. If
- * the event comes in another shape, the guards below discard it.
- */
-interface BlogPostLike {
-  id: string | number;
-  title: string;
-  excerpt?: string | null;
-  content?: string | null;
-  contentHtml?: string | null;
-}
+// The minimum this kon needs from a published post lives in newsletter.blog.ts (`BlogPostLike`):
+// structural and not imported from kon-blog, an OPTIONAL dependency.
+export { mailPlan, mailHtml, mailPublishedPost, sendTestCopy, testMessage } from "./newsletter.blog";
 
 /**
  * Chooses the transport.
@@ -162,72 +152,68 @@ export function buildFeedbackAdapters(env = process.env): Map<string, FeedbackAd
 }
 
 /**
- * Auto-send on publish — Ghost's star behavior.
+ * The blog's posts by mail (newsletter.blog.ts) — Ghost's star behavior.
  *
- * Listens to the blog's publish event and generates the campaign. The unique
- * index on `post_id` is what prevents republishing an article (or two
- * workers seeing the same event) from resending the whole newsletter: the second
- * insert creates no row and the function exits.
+ * `blog:post:published` → the post's campaign, when its `emailMode` asks for it (or, for a post
+ * without one, when NEWSLETTER_AUTO_SEND=true, as before 1.5.0). The unique index on `post_id` is
+ * what prevents republishing an article (or two workers seeing the same event) from resending
+ * the whole newsletter.
+ *
+ * `blog:post.email-test` (kon-blog shares it with this kon only) → one copy to the address of
+ * whoever asked, and nothing written.
  */
-function wireAutoSend(ctx: KonContext): void {
-  if (process.env.NEWSLETTER_AUTO_SEND !== "true") return;
-
+function wireBlogMail(ctx: KonContext): void {
   const db = ctx.db.instance as NewsletterDb;
-  // The event arrives INSIDE the request that publishes the post (its RLS
-  // transaction, with the publisher's role), and the sending lasts much longer than that
-  // request. Outside it and as the system: the `nl_*` tables only let through
-  // the system and admin, and the transaction commits when responding.
+  // The event arrives after the request that publishes the post, and the sending lasts much
+  // longer than that request. Outside it and as the system: the `nl_*` tables only let through
+  // the system and admin.
   const background = ctx.db.background ?? (<T>(fn: () => T) => fn());
+  const options = () => ({
+    transport: buildTransport(),
+    appUrl: ctx.config.siteUrl,
+    appName: ctx.config.siteName,
+    logger: ctx.logger,
+  });
 
-  // The name kon-blog emits is `blog:post:published` (routes.ts, on
-  // publish and on schedule). Here `blog:published` was listened to, which nobody
-  // emits: auto-send never fired.
+  // The name kon-blog emits is `blog:post:published` (routes.ts, on publish and on schedule).
   ctx.events.on?.("blog:post:published", (payload: unknown) =>
     background(async () => {
       try {
-        const raw = payload as { post?: BlogPostLike } | BlogPostLike | undefined;
-        const post = (raw && "post" in raw ? raw.post : raw) as BlogPostLike | undefined;
-        if (!post?.id || !post.title) return;
-
-        const [newsletter] = await db.select().from(nlNewsletters).limit(1);
-        if (!newsletter) {
-          ctx.logger.warn("[Newsletter] Auto-send is active but no newsletter has been created");
-          return;
-        }
-
-        const [campaign] = await db
-          .insert(nlCampaigns)
-          .values({
-            newsletterId: newsletter.id,
-            postId: String(post.id),
-            subject: post.title,
-            previewText: post.excerpt ?? undefined,
-            html: post.contentHtml ?? post.content ?? "",
-            status: "draft",
-          })
-          .onConflictDoNothing()
-          .returning();
-
-        // A campaign already existed for this post: it is a republication, not a
-        // premiere. It is not resent.
-        if (!campaign) {
-          ctx.logger.info("[Newsletter] The post already had a campaign; not resending", {
-            postId: post.id,
-          });
-          return;
-        }
-
-        await prepareCampaign(db, campaign.id);
-        await sendCampaign(db, campaign.id, {
-          transport: buildTransport(),
-          appUrl: ctx.config.siteUrl,
-          appName: ctx.config.siteName,
+        const post = postOf(payload);
+        if (!post) return;
+        await mailPublishedPost(db, post, process.env.NEWSLETTER_AUTO_SEND === "true", {
           logger: ctx.logger,
+          sendCampaign: async (campaignId) => {
+            await prepareCampaign(db, campaignId);
+            await sendCampaign(db, campaignId, options());
+          },
         });
       } catch (err) {
         // A failure here MUST NOT bring down the post's publication. The campaign
         // stays in `draft` and can be launched by hand from the admin.
         ctx.logger.error("[Newsletter] Auto-send failed", {
+          message: err instanceof Error ? err.message : String(err),
+        });
+      }
+    })
+  );
+
+  ctx.events.on?.("blog:post.email-test", (payload: unknown) =>
+    background(async () => {
+      try {
+        const request = emailTestOf(payload);
+        if (!request) return;
+        const transport = buildTransport();
+        const result = await sendTestCopy(
+          db,
+          request,
+          async (message) => (await transport.sendBatch([message]))[0] ?? { ok: false, error: "no result" },
+          { appUrl: ctx.config.siteUrl }
+        );
+        if (result.ok) ctx.logger.info("[Newsletter] Test copy of a post sent", { postId: request.post.id });
+        else ctx.logger.warn("[Newsletter] Test copy of a post failed", { postId: request.post.id, error: result.error });
+      } catch (err) {
+        ctx.logger.error("[Newsletter] Test copy of a post failed", {
           message: err instanceof Error ? err.message : String(err),
         });
       }
@@ -436,7 +422,7 @@ const definition = defineKonSdk({
       );
 
       await seedDefaultNewsletter(ctx);
-      wireAutoSend(ctx);
+      wireBlogMail(ctx);
       startScheduler(ctx);
     },
     // The contract has no onShutdown; onDisable covers hot
