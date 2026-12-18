@@ -157,9 +157,23 @@ const GameFields = {
   screenshots: z.unknown().optional().describe("Array of { mediaId, caption?, focalPoint? }"),
   blocks: z.unknown().optional().describe("Array of page blocks (replaced as a whole)"),
   isFeaturedOnHome: z.boolean().optional(),
+  currentPatch: z
+    .string()
+    .trim()
+    .max(40)
+    .nullable()
+    .optional()
+    .describe("The version the game is at now (\"2.1\", \"Season 4\"); null or \"\" = none. A site compares it with a post's gamePatch"),
   platformIds: ids("Platform ids (GET /api/games/platforms); replaces the links").optional(),
   tagIds: ids("Tag ids (GET /api/games/tags); replaces the links").optional(),
 };
+/** `currentPatch` as stored: trimmed, and "" is none. */
+function patchOf(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const v = value.trim();
+  return v ? v.slice(0, 40) : null;
+}
+
 const NewGame = z.object(GameFields).passthrough();
 const GameEdit = z.object(GameFields).passthrough();
 
@@ -999,6 +1013,7 @@ export function gamesOperations(ctx: KonContext): AnyOperation[] {
           screenshots: body.screenshots,
           blocks: body.blocks || [],
           isFeaturedOnHome: body.isFeaturedOnHome ?? false,
+          currentPatch: patchOf(body.currentPatch),
         } as any)
         .returning();
 
@@ -1173,6 +1188,8 @@ export function gamesOperations(ctx: KonContext): AnyOperation[] {
         updatedAt: _edited,
         ...columnUpdates
       } = body;
+
+      if (columnUpdates.currentPatch !== undefined) columnUpdates.currentPatch = patchOf(columnUpdates.currentPatch);
 
       // Renaming the slug is MOVING the game's address: same rule as when creating it
       if (columnUpdates.slug !== undefined) {

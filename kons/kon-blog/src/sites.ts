@@ -124,7 +124,8 @@ export function blockWarnings(blocks: unknown): SaveWarning[] {
   if (!Array.isArray(blocks) || blocks.length === 0) return [];
   let unknown: string[];
   try {
-    unknown = renderBlocks(blocks as never).unknownAll;
+    // `paywall` marks where the free part ends (src/access.ts): it draws nothing on purpose.
+    unknown = renderBlocks(blocks as never).unknownAll.filter((type) => type !== "paywall");
   } catch {
     return [];
   }
@@ -148,4 +149,42 @@ export function blockWarnings(blocks: unknown): SaveWarning[] {
 export function withWarnings<T extends Record<string, unknown>>(post: T, blocks: unknown): T & { warnings?: SaveWarning[] } {
   const warnings = blockWarnings(blocks);
   return warnings.length ? { ...post, warnings } : post;
+}
+
+// ── The public address of a post ─────────────────────────────────────────────
+
+/**
+ * The public site's origin, for links that leave the API (RSS, sitemap, the newsletter's "read
+ * on the site"): the panel's Site URL (`ctx.site.publicUrl()`), else `SITE_URL`, else the
+ * context's `config.siteUrl`. The same order kon-esports and kon-ecommerce use. A route that
+ * serves several sites from one Kitsuden takes `?baseUrl=` first, as `/seo/:slug` does.
+ */
+export async function publicSiteUrl(ctx: Pick<KonContext, "site" | "config">): Promise<string> {
+  try {
+    const url = await ctx.site?.publicUrl();
+    if (url) return url.replace(/\/+$/, "");
+  } catch {
+    /* without a panel setting, the configured URL */
+  }
+  return (process.env.SITE_URL || ctx.config?.siteUrl || "http://localhost:4321").replace(/\/+$/, "");
+}
+
+/**
+ * `?baseUrl=` as an origin to build links with: an http(s) URL, without a trailing slash. `null`
+ * when it is not one (the route answers 400).
+ */
+export function baseUrlFrom(value: string): string | null {
+  try {
+    const url = new URL(value);
+    if (url.protocol !== "http:" && url.protocol !== "https:") return null;
+    if (url.username || url.password) return null;
+    return `${url.origin}${url.pathname}`.replace(/\/+$/, "");
+  } catch {
+    return null;
+  }
+}
+
+/** A post's address on the site: `<base>/blog/<slug>`, the canonical rule of seo-utils.ts. */
+export function postUrl(base: string, slug: string): string {
+  return `${base.replace(/\/+$/, "")}/blog/${encodeURIComponent(slug)}`;
 }

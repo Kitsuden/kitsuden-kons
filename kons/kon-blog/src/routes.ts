@@ -48,8 +48,11 @@ import {
   workflowLiteralOperations,
   workflowPostOperations,
 } from "./workflow";
-import { publishedEvent } from "./published-event";
-import { siteCondition, withWarnings } from "./sites";import {
+import { publishedEventFor } from "./published-event";
+import { createAccess, readerOf, type RequestAccess } from "./access";
+import { blogFeedOperations } from "./feeds";
+import { siteCondition, withWarnings } from "./sites";
+import {
   Category,
   Input,
   FullEntry,
@@ -71,6 +74,8 @@ import {
   blogPostsToGames,
   blogCategories,
   blogPostsToCategories,
+  ACCESS_LEVELS,
+  EMAIL_MODES,
 } from "./schema";
 import type { FAQItem } from "./schema";
 import {
@@ -174,7 +179,32 @@ const createPostSchema = z.object({
     .regex(/^[a-z]{2}(-[A-Z]{2})?$/, "The language is a code like \"es\", \"en\" or \"pt-BR\"")
     .optional(),
   translationGroupId: z.guid().nullable().optional(),
+
+  /**
+   * ── WHO READS IT, AND WHETHER IT IS MAILED (2.4.0, src/access.ts) ─────────
+   *
+   * `access`: public (default), members (any signed-in person) or paid. A `paywall` block in
+   * `blocks` marks where the free part ends. `accessTierIds`: with `paid`, the kon-members tiers
+   * that open it (null or empty = any paid tier).
+   */
+  access: z.enum(ACCESS_LEVELS).optional(),
+  accessTierIds: z.array(z.string().min(1).max(100)).max(50).nullable().optional(),
+  /**
+   * `emailMode`: null = as before (kon-newsletter's auto-send decides); `web_and_email`;
+   * `email_only` (mailed, never on the web); `none` (never mailed). `emailNewsletterId`: the
+   * newsletter it goes to (null = the first one).
+   */
+  emailMode: z.enum(EMAIL_MODES).nullable().optional(),
+  emailNewsletterId: z.guid().nullable().optional(),
+  /** The game version the post was written for (≤ 40 characters; "" = none). */
+  gamePatch: z.string().trim().max(40).nullable().optional(),
 });
+
+/** `[]` tiers is "any paid tier" (null), and an empty patch is none. */
+function normalizeAccessFields(body: Record<string, unknown>): void {
+  if (Array.isArray(body.accessTierIds) && body.accessTierIds.length === 0) body.accessTierIds = null;
+  if (body.gamePatch === "") body.gamePatch = null;
+}
 
 const updatePostSchema = createPostSchema.partial().extend({
   tagIds: z.array(z.guid()).optional(),
@@ -296,6 +326,13 @@ function alreadyPublic(post: { status?: string | null; publishedAt?: Date | stri
 const SQL_DATE_REACHED = sql`(${blogPosts.publishedAt} is null or ${blogPosts.publishedAt} <= now())`;
 const SQL_DATE_REACHED_BP = sql`(bp.published_at is null or bp.published_at <= now())`;
 
+/**
+ * On the web: not `email_only` (2.4.0). An email-only post is mailed and never listed or served
+ * to the public; the team still sees it.
+ */
+const SQL_ON_WEB = sql`(${blogPosts.emailMode} is distinct from 'email_only')`;
+const SQL_ON_WEB_BP = sql`(bp.email_mode is distinct from 'email_only')`;
+
 /** The request's user (person or agent), or null. */
 function userOf(c: unknown): AuthzUser | null {
   return ctxGet<AuthzUser>(c, "user") ?? null;
@@ -392,9 +429,11 @@ function invalidSlug(slug: string): string | null {
  */
 function hiddenForThisVisitor(
   c: unknown,
-  post: { status?: string | null; publishedAt?: Date | string | null }
+  post: { status?: string | null; publishedAt?: Date | string | null; emailMode?: string | null }
 ): boolean {
-  return !alreadyPublic(post) && !canViewUnpublished(c);
+  if (canViewUnpublished(c)) return false;
+  // An email-only post is not on the web: a 404 like a draft (2.4.0).
+  return !alreadyPublic(post) || post.emailMode === "email_only";
 }
 
 /**
@@ -695,6 +734,9 @@ export function blogOperations(ctx: KonContext): AnyOperation[] {
   const ops: AnyOperation[] = [];
   const { db, cache, events, realtime, auth } = ctx;
 
+  /** What this request's reader may read of a post (src/access.ts). The team reads everything. */
+  const accessFor = (c: unknown): RequestAccess => createAccess(ctx, readerOf(userOf(c), canViewUnpublished(c)));
+
   // ═══════════════════════════════════════════════════════════════════════════
   // PUBLIC ROUTES - SPECIFIC FIRST (before parameterized routes)
   // ═══════════════════════════════════════════════════════════════════════════
@@ -769,7 +811,7 @@ export function blogOperations(ctx: KonContext): AnyOperation[] {
             ? undefined
             : canViewEverything
               ? eq(blogPosts.status, status)
-              : and(eq(blogPosts.status, status), SQL_DATE_REACHED);
+              : and(eq(blogPosts.status, status), SQL_DATE_REACHED, SQL_ON_WEB);
 
         /**
          * ── FILTER BY CATEGORY ───────────────────────────────────────────────────
@@ -877,7 +919,7 @@ export function blogOperations(ctx: KonContext): AnyOperation[] {
             ? sql`true`
             : canViewEverything
               ? sql`bp.status = ${status}`
-              : sql`bp.status = ${status} and ${SQL_DATE_REACHED_BP}`;
+              : sql`bp.status = ${status} and ${SQL_DATE_REACHED_BP} and ${SQL_ON_WEB_BP}`;
 
         const languageCondition: SQL | undefined =
           requestedLanguage && /^[a-z]{2}$/.test(requestedLanguage)
@@ -924,8 +966,16 @@ export function blogOperations(ctx: KonContext): AnyOperation[] {
         // would be served as if it were the complete front page.
         const cacheKey = `blog:list:${page}:${limit}:${status}:${requestedCategory ?? "-"}:${requestedGame ?? "-"}:${requestedText ?? "-"}:${requestedLanguage ?? "-"}:${requestedCollection ?? "-"}:${withoutCollection ? "hub" : "-"}:${canViewEverything ? "priv" : "pub"}`;
 
+        /**
+         * What a signed-in reader may read depends on who they are (members, paid tiers:
+         * src/access.ts), so their page is never cached or served from the cache: the anonymous
+         * page ("pub") would cut what they paid for, and theirs would open it for the next one.
+         */
+        const access = accessFor(c);
+        const cacheable = canViewEverything || !access.reader.account;
+
         // Try to read from cache
-        const cached = await cache.get(cacheKey);
+        const cached = cacheable ? await cache.get(cacheKey) : null;
         if (cached) {
           return c.json(cached);
         }
@@ -974,14 +1024,20 @@ export function blogOperations(ctx: KonContext): AnyOperation[] {
           const games = await postGamesValue(db.instance, pageIds);
           const tags = await postTagsValue(db.instance, pageIds);
 
+          // Each post as this reader may read it (src/access.ts): cut at its paywall, or whole.
+          const served: Array<Record<string, unknown>> = [];
+          for (const row of docs as Array<{ post: typeof blogPosts.$inferSelect }>) {
+            served.push(await access.gate(postToServe({ ...row.post }, canViewEverything)));
+          }
+
           const response = {
-            docs: docs.map((row: any) => ({
-              ...withComments(postToServe({ ...row.post }, canViewEverything), counts),
-              categories: categories.get(row.post.id) ?? [],
+            docs: served.map((post: any) => ({
+              ...withComments(post, counts),
+              categories: categories.get(post.id) ?? [],
               // Same name as on the single post, so that whoever draws does not have
               // to look at which route it came from.
-              gameIds: games.get(row.post.id) ?? [],
-              tagIds: tags.get(row.post.id) ?? [],
+              gameIds: games.get(post.id) ?? [],
+              tagIds: tags.get(post.id) ?? [],
             })),
             totalDocs,
             totalPages,
@@ -992,7 +1048,7 @@ export function blogOperations(ctx: KonContext): AnyOperation[] {
           };
 
           // Save to cache
-          await cache.set(cacheKey, response, 60);
+          if (cacheable) await cache.set(cacheKey, response, 60);
 
           return c.json(response);
         } catch (err: unknown) {
@@ -1002,6 +1058,9 @@ export function blogOperations(ctx: KonContext): AnyOperation[] {
       },
     })
   );
+
+  // GET /api/blog/rss.xml and /sitemap.xml (src/feeds.ts): literal paths, before `/:id`.
+  ops.push(...blogFeedOperations(ctx));
 
   /**
    * GET /api/blog/slug/:slug — Get post by slug (public)
@@ -1083,7 +1142,8 @@ export function blogOperations(ctx: KonContext): AnyOperation[] {
                     eq(blogPosts.translationGroupId, group),
                     ne(blogPosts.id, post.id),
                     eq(blogPosts.status, "published"),
-                    SQL_DATE_REACHED
+                    SQL_DATE_REACHED,
+                    SQL_ON_WEB
                   )
                 )
             : [];
@@ -1102,10 +1162,13 @@ export function blogOperations(ctx: KonContext): AnyOperation[] {
           const accounts = await ctx.auth.usersById([post.authorId]);
           const author = accounts.get(post.authorId);
 
+          // Cut at its paywall for a reader without access, BEFORE drawing (src/access.ts).
+          const readable = await accessFor(c).gate(postToServe(post, canViewUnpublished(c)));
+
           return c.json(
             withComments(
               withRenderedBlocks({
-                ...postToServe(post, canViewUnpublished(c)),
+                ...readable,
                 author: author
                   ? { id: author.id, displayName: author.name, image: author.image }
                   : null,
@@ -1185,12 +1248,18 @@ export function blogOperations(ctx: KonContext): AnyOperation[] {
             defaultLanguage: ogLocale(post.locale) ?? ogLocale(c.req.query("language")) ?? "en_US",
           };
 
-          // Generate SEO metadata
+          // Generate SEO metadata, from what this reader may read: the description falls back
+          // to the body, and the part behind a paywall is not quoted (src/access.ts).
+          const readable = await accessFor(c).gate(post);
           const seoMetadata = generateSEOMetadata({
-            post,
+            post: readable,
             siteConfig,
             tags: [],
           });
+          // A members or paid post says so to search engines (schema.org isAccessibleForFree).
+          if (post.access !== "public" && seoMetadata.jsonLd[0]) {
+            seoMetadata.jsonLd[0] = { ...seoMetadata.jsonLd[0], isAccessibleForFree: false };
+          }
 
           // Helper to escape HTML
           const escapeHtml = (text: string) =>
@@ -1210,6 +1279,8 @@ export function blogOperations(ctx: KonContext): AnyOperation[] {
               slug: post.slug,
               status: post.status,
               publishedAt: post.publishedAt,
+              access: post.access,
+              gated: readable.gated,
             },
             seo: {
               title: seoMetadata.title,
@@ -1288,7 +1359,7 @@ export function blogOperations(ctx: KonContext): AnyOperation[] {
 
         try {
           // Get post with GEO fields
-          const [post] = await db.instance
+          const [found] = await db.instance
             .select({
               id: blogPosts.id,
               slug: blogPosts.slug,
@@ -1306,17 +1377,22 @@ export function blogOperations(ctx: KonContext): AnyOperation[] {
               updatedAt: blogPosts.updatedAt,
               authorId: blogPosts.authorId,
               readingTime: blogPosts.readingTime,
+              access: blogPosts.access,
+              accessTierIds: blogPosts.accessTierIds,
+              emailMode: blogPosts.emailMode,
             })
             .from(blogPosts)
             .where(eq(blogPosts.slug, slug))
             .limit(1);
 
-          if (!post) {
+          if (!found) {
             return c.json({ error: "Post not found" }, 404);
           }
 
           // Only published posts (unless it is a preview). See `/seo/:slug`.
-          if (hiddenForThisVisitor(c, post)) return c.json({ error: "Post not found" }, 404);
+          if (hiddenForThisVisitor(c, found)) return c.json({ error: "Post not found" }, 404);
+          // The body, BLUF and FAQ only for a reader with access (src/access.ts).
+          const post = await accessFor(c).gate(found);
           if (!alreadyPublic(post) && !isPreview) {
             return c.json(
               {
@@ -1353,6 +1429,8 @@ export function blogOperations(ctx: KonContext): AnyOperation[] {
           return c.json({
             success: true,
             data: payload,
+            access: post.access,
+            gated: post.gated,
             _meta: {
               validation: geoValidation,
               generatedAt: new Date().toISOString(),
@@ -1828,6 +1906,7 @@ export function blogOperations(ctx: KonContext): AnyOperation[] {
           }
 
           const body = parseResult.data;
+          normalizeAccessFields(body as Record<string, unknown>);
           const currentUser = ctxGet<{ id?: string; role?: string }>(c, "user");
           const oldKeys = oldBlockKeysError(body.blocks);
           if (oldKeys) return c.json(oldKeys, 422);
@@ -1953,6 +2032,12 @@ export function blogOperations(ctx: KonContext): AnyOperation[] {
                  */
                 locale: body.locale,
                 translationGroupId: body.translationGroupId ?? undefined,
+                // 2.4.0 (src/access.ts, kon-newsletter): the insert does not spread either.
+                access: body.access,
+                accessTierIds: body.accessTierIds ?? null,
+                emailMode: body.emailMode ?? null,
+                emailNewsletterId: body.emailNewsletterId ?? null,
+                gamePatch: body.gamePatch ?? null,
               })
               .returning();
 
@@ -1989,7 +2074,7 @@ export function blogOperations(ctx: KonContext): AnyOperation[] {
           // A post born published is a publication too: without this, kon-newsletter's
           // auto-send (which listens to `blog:post:published`) never fired for it.
           if (post.status === "published") {
-            events.emit("blog:post:published", publishedEvent(post));
+            events.emit("blog:post:published", await publishedEventFor(ctx, post));
           }
 
           // Invalidate cache
@@ -2403,7 +2488,7 @@ export function blogOperations(ctx: KonContext): AnyOperation[] {
           return c.json(
             withComments(
               {
-                ...postToServe(result[0], canViewUnpublished(c)),
+                ...(await accessFor(c).gate(postToServe(result[0], canViewUnpublished(c)))),
                 tagIds: tags.map((t: { tagId: string }) => t.tagId),
                 categoryIds: categories.map((x: { categoryId: string }) => x.categoryId),
               },
@@ -2450,6 +2535,7 @@ export function blogOperations(ctx: KonContext): AnyOperation[] {
           }
 
           const body = parseResult.data;
+          normalizeAccessFields(body as Record<string, unknown>);
           const postId = input.params.id;
           if (!isUuid(postId)) return c.json({ error: "Post not found" }, 404);
           const oldKeys = oldBlockKeysError(body.blocks);
@@ -2680,7 +2766,7 @@ export function blogOperations(ctx: KonContext): AnyOperation[] {
 
           // Emit event if it was published
           if (updated.status === "published" && body.status === "published") {
-            events.emit("blog:post:published", publishedEvent(updated));
+            events.emit("blog:post:published", await publishedEventFor(ctx, updated));
           }
 
           ctx.logger.info("Blog post updated", { postId });
@@ -2785,7 +2871,7 @@ export function blogOperations(ctx: KonContext): AnyOperation[] {
 
           await cache.invalidate("blog:list:*");
 
-          events.emit("blog:post:published", publishedEvent(updated));
+          events.emit("blog:post:published", await publishedEventFor(ctx, updated));
 
           ctx.logger.info("Blog post published", { postId });
 
@@ -2794,6 +2880,67 @@ export function blogOperations(ctx: KonContext): AnyOperation[] {
           ctx.logger.error("Failed to publish blog post", { error: messageOf(err) });
           return c.json({ error: "Failed to publish post" }, 500);
         }
+      },
+    })
+  );
+
+  /**
+   * POST /api/blog/:id/email-test — a test copy of the newsletter mail, to the asker only
+   *
+   * kon-blog does not send mail: it announces `blog:post.email-test` (shared with kon-newsletter
+   * only, kon.json) with the post as `blog:post:published` carries it and the asker's address,
+   * and kon-newsletter sends that one copy to that one address, touching no subscriber, campaign
+   * or statistic. The address is the signed-in person's own, never one from the request: this
+   * cannot be used to mail anyone else.
+   */
+  ops.push(
+    defineOperation({
+      id: "email-test",
+      method: "POST",
+      route: "/:id/email-test",
+      summary: "Mail yourself a test copy of a post",
+      description:
+        "Asks kon-newsletter to send ONE copy of the post, as its newsletter mail would look (the post's emailNewsletterId, else the first newsletter; a members or paid post as its excerpt and a link), to the signed-in person's own address. No subscriber, campaign or statistic is touched. 202 when asked: the mail leaves after the answer. 409 without kon-newsletter; 400 for an account with no address (an agent).",
+      access: "session",
+      permission: { policy: { resource: "blog_post", action: "update" } },
+      input: { params: ParamId },
+      output: {
+        status: 202,
+        schema: z.object({ queued: z.literal(true), postId: z.guid(), to: z.string() }),
+      },
+      errors: ["KITSUDEN_E_NOT_FOUND", "KITSUDEN_E_CONFLICT"],
+      mcp: { exclude: "Mails the signed-in person's own address; an agent has none" },
+      handle: async (input, { c }) => {
+        const postId = input.params.id;
+        if (!isUuid(postId)) return c.json({ error: "Post not found" }, 404);
+        const who = userOf(c);
+        const to = typeof who?.email === "string" ? who.email.trim() : "";
+        if (isAgent(who) || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) {
+          return c.json(
+            {
+              error: "Validation failed",
+              field: "to",
+              message: "A test copy goes to the signed-in person's own address, and this account has none.",
+            },
+            400
+          );
+        }
+
+        const [post] = await db.instance.select().from(blogPosts).where(eq(blogPosts.id, postId)).limit(1);
+        if (!post) return c.json({ error: "Post not found" }, 404);
+
+        const installed = (await db.instance.execute(
+          sql`SELECT to_regclass('nl_newsletters') IS NOT NULL AS ok`
+        )) as { rows?: Array<{ ok?: unknown }> } | Array<{ ok?: unknown }>;
+        const ok = (Array.isArray(installed) ? installed : (installed.rows ?? []))[0]?.ok === true;
+        if (!ok) {
+          return c.json({ error: "Conflict", message: "kon-newsletter is not installed: there is nothing to send the test with." }, 409);
+        }
+
+        const { post: payload } = await publishedEventFor(ctx, post);
+        events.emit("blog:post.email-test", { postId, to, requestedBy: who?.id ?? null, post: payload });
+        ctx.logger.info("Blog post test mail requested", { postId, requestedBy: who?.id });
+        return c.json({ queued: true as const, postId, to }, 202);
       },
     })
   );
@@ -2904,7 +3051,8 @@ export function blogOperations(ctx: KonContext): AnyOperation[] {
               eq(blogPosts.translationGroupId, group),
               ne(blogPosts.id, post.id),
               eq(blogPosts.status, "published"),
-              SQL_DATE_REACHED
+              SQL_DATE_REACHED,
+              SQL_ON_WEB
             )
           )
       : [];
@@ -2913,6 +3061,8 @@ export function blogOperations(ctx: KonContext): AnyOperation[] {
     return withComments(
       withRenderedBlocks({
         ...postToServe(post, forTeam),
+        // A preview link shows the whole post: its token was made by the team for that.
+        gated: false,
         author: author ? { id: author.id, displayName: author.name, image: author.image } : null,
         tagIds: postTags.map((r: { tagId: string }) => r.tagId),
         gameIds: postGames.map((r: { gameId: string }) => r.gameId),

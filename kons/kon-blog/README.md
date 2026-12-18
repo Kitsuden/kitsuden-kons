@@ -6,7 +6,7 @@ fields (BLUF, FAQ) for answer engines. For any site that publishes articles; mos
 
 | Maturity | Category | Version | Mounted at | Requires |
 | --- | --- | --- | --- | --- |
-| stable (tier `essential`) | core | 2.3.0 | `/api/blog` | kon-media (part of the core), core `auth` |
+| stable (tier `essential`) | core | 2.4.0 | `/api/blog` | kon-media (part of the core), core `auth` |
 
 ## Install
 
@@ -51,7 +51,9 @@ Main `blog_posts` columns: `title`, `slug` (unique), `content` (an older HTML bo
 came from), `scheduled_by` (who scheduled it), `translated_from_id` and `translated_from_at` (the post
 a translation was made from, and when it last matched it), `review_state` (`none`, `requested`,
 `approved`, `changes_requested`) with `review_requested_by/_at` and `reviewed_by/_at`, `planned_at`
-(when a draft is meant to come out), and a `search_vector` kept by a trigger.
+(when a draft is meant to come out), `access` (`public`, `members`, `paid`) with `access_tier_ids`,
+`email_mode` (`web_and_email`, `email_only`, `none`, or null) with `email_newsletter_id`,
+`game_patch` (the game version the post was written for), and a `search_vector` kept by a trigger.
 
 - **Visibility.** The public sees a post only when it is `published` and its `published_at` is
   empty or in the past. Everything else is a 404 for the public.
@@ -131,11 +133,34 @@ a translation was made from, and when it last matched it), `review_state` (`none
 - **Preview links.** `POST /:id/preview-link` returns a token (32 random bytes, shown once, stored
   as a SHA-256) that serves the post through `GET /preview/:token` whatever its status, until it
   expires (72 hours by default, 30 days at most). A new link replaces the previous one.
+- **Who can read a post (2.4.0).** `access` is `public` (every older post), `members` (any
+  signed-in account) or `paid` (a live kon-members grant: one of `accessTierIds` or a tier above
+  the lowest of them, as kon-members' tiers are hierarchical; with no `accessTierIds`, any tier of
+  level 1 or more). A `paywall` block marks where the free part ends. A reader without access gets
+  the blocks drawn before it, the excerpt and `gated: true`; without a `paywall` block, none of the
+  body. The rest never leaves the API: not in `blocks`, `blocksHtml`, `content`, the search vector,
+  a feed or the `blog:post:published` event. The team always reads everything. kon-members' tables
+  are read only when a `paid` post asks; without kon-members, nobody has paid access.
+- **RSS and sitemap (2.4.0).** `GET /rss.xml` and `GET /sitemap.xml`: published posts that are
+  not `email_only`, with the list's site filter (`collection`, `withoutCollection`) and `locale`.
+  A members or paid post goes into the feed as its excerpt only. The sitemap names each
+  translation as an `hreflang` alternate.
+- **Email per post (2.4.0).** `emailMode` says whether kon-newsletter mails the post when it is
+  published (null keeps the old `NEWSLETTER_AUTO_SEND` rule) and `emailNewsletterId` to which
+  newsletter. `email_only` keeps the post off the web. `POST /:id/email-test` sends one copy to
+  whoever asks.
+- **Game patch (2.4.0).** `gamePatch` is the version a post was written for; a site compares it
+  with kon-games' `currentPatch` to say a guide may be out of date.
 - **Coming from WordPress.** The separate kon `kon-wordpress` imports a WordPress export into these
   tables (`POST /api/wordpress/import`); its posts carry `source.type = "wordpress"`. Install it for
   the move only.
 
 ## Limits
+
+- A signed-in reader's list is never cached (what they may read depends on who they are), so
+  member traffic costs a query per page; anonymous and team pages are cached as before.
+- A members or paid post is mailed as its excerpt and a link, never its body: a campaign goes to
+  the whole newsletter, not only to those who may read it.
 
 - The scheduler checks once a minute, so a scheduled post goes public up to a minute after its
   date. A `published` post with a future `publishedAt` still waits for its date without the
@@ -185,6 +210,8 @@ Reads (anyone; staff also see unpublished posts):
 | `GET /api/blog/seo/:slug` | anyone | SEO, Open Graph, Twitter Card and JSON-LD metadata, plus ready-made HTML tags. Query `siteName`, `baseUrl`, `language` (site language, used for `og:locale` only when the post has no `locale`; `og:locale` comes from the post's `locale`, e.g. `pt` → `pt_BR`, fallback `en_US`); `preview=true` lets staff read an unpublished post. See [SEO_GUIDE.md](SEO_GUIDE.md). |
 | `GET /api/blog/geo/:slug` | anyone | The answer-engine payload: SEO summary, `geo_ai` (BLUF, FAQ schema, dataset URL, reading time, word count), body and table of contents. Same query as the SEO route. See [GEO_IMPLEMENTATION_GUIDE.md](GEO_IMPLEMENTATION_GUIDE.md). |
 | `GET /api/blog/categories` | anyone | Every category as a flat list with `parentId` and `postCount`, by `displayOrder` then name. Whole, with no page size (declared `unpaginated`). |
+| `GET /api/blog/rss.xml` | anyone | RSS 2.0 of published posts that are not `email_only`, newest first. Query: `collection`, `withoutCollection`, `locale`, `baseUrl` (the site's origin for the links), `limit` (1-100, default 20). A members or paid post carries only its excerpt. |
+| `GET /api/blog/sitemap.xml` | anyone | Sitemap of the same posts, with `hreflang` alternates per translation group. Same query as the feed, without `limit` (50,000 addresses at most). |
 | `GET /api/blog/preview/:token` | whoever holds the token | The post a preview link points at, in the shape of `GET /slug/:slug` plus `preview: true`, whatever its status. A wrong, expired, replaced or revoked token is a `404`. Sent with `Cache-Control: private, no-store` and `X-Robots-Tag: noindex, nofollow`. |
 
 Writes and editor tools (staff: see [Who can do what](#who-can-do-what)):
@@ -194,6 +221,7 @@ Writes and editor tools (staff: see [Who can do what](#who-can-do-what)):
 | `POST /api/blog` | staff | Creates a post (`201`), draft by default, with `tagIds`, `gameIds`, `categoryIds`. `400` for an invalid body, slug or BLUF (more than 50 words), or an author that does not exist; `409` if the slug exists; `422` for blocks with old keys. |
 | `PATCH /api/blog/:id` | staff | Changes the fields sent; `tagIds`, `gameIds`, `categoryIds` replace the links when sent. `publishedAt` (ISO 8601, or `null`) schedules or unschedules. With `expectedUpdatedAt` (the `updatedAt` you loaded) a concurrent save answers `409` instead of being overwritten. An agent cannot set `status: published` nor move `publishedAt` on a published post (`403`): it uses `publish-post`. |
 | `POST /api/blog/:id/publish` | staff | Sets `status: published` and `publishedAt` to now. |
+| `POST /api/blog/:id/email-test` | staff | Asks kon-newsletter for one copy of the post's mail, to the asker's own address (`202`). `409` without kon-newsletter, `400` for an account with no address. Nothing is written. |
 | `DELETE /api/blog/:id` | staff | Deletes the post and its links. Cannot be undone. `{ deleted: true, id }`. |
 | `POST /api/blog/categories` | staff | Creates a category (`201`). `409` if the slug exists, `400` if the parent does not. |
 | `PATCH /api/blog/categories/:id` | staff | Renames, moves or reorders a category. `409` if the move would make it its own ancestor or the slug is taken. |

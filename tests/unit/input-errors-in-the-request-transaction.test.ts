@@ -245,6 +245,7 @@ describe("kon-blog: a value Postgres refuses is its 4xx, not a 500", () => {
     // The workflow columns and tables (scheduling, review, locks, notes): the file that ships.
     await applyKonBlogMigration(client, "0013_editorial_workflow.sql");
     await applyKonBlogMigration(client, "0014_sites_and_plans.sql");
+    await applyKonBlogMigration(client, "0015_access_email_and_patch.sql");
     const host = rlsHost(drizzle(client), auth);
     const ctx = createTestKonContext({
       db: host.db as any,

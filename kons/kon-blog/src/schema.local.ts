@@ -25,6 +25,14 @@ import {
 export const blogStatusValues = ["draft", "published", "scheduled", "archived"] as const;
 export type BlogPostStatus = (typeof blogStatusValues)[number];
 
+/** Who may read a post's body (migration 0015). */
+export const ACCESS_LEVELS = ["public", "members", "paid"] as const;
+export type PostAccess = (typeof ACCESS_LEVELS)[number];
+
+/** Whether a post is mailed by kon-newsletter (migration 0015). `null` on the column = as before 2.4.0. */
+export const EMAIL_MODES = ["web_and_email", "email_only", "none"] as const;
+export type PostEmailMode = (typeof EMAIL_MODES)[number];
+
 // Blog status enum
 export const blogStatusEnum = pgEnum("blog_status", blogStatusValues);
 
@@ -276,6 +284,20 @@ export const blogPosts = pgTable("blog_posts", {
   reviewRequestedAt: timestamp("review_requested_at", { withTimezone: true }),
   reviewedBy: text("reviewed_by"),
   reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+
+  /**
+   * Who may read the body (migration 0015): `public`, `members` (any signed-in person) or `paid`.
+   * A reader without access gets the blocks before the first `paywall` block (src/access.ts).
+   */
+  access: varchar("access", { length: 10 }).default("public").notNull().$type<PostAccess>(),
+  /** With `paid`: the kon-members tiers whose live grant opens it. `null` = any paid tier. */
+  accessTierIds: jsonb("access_tier_ids").$type<string[] | null>(),
+  /** `null` = as before 2.4.0 (kon-newsletter's auto-send decides); see `EMAIL_MODES`. */
+  emailMode: varchar("email_mode", { length: 20 }).$type<PostEmailMode | null>(),
+  /** The kon-newsletter newsletter it is mailed to; `null` = the first one. */
+  emailNewsletterId: uuid("email_newsletter_id"),
+  /** The game version the post was written for (≤ 40 characters). */
+  gamePatch: varchar("game_patch", { length: 40 }),
 
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow(),

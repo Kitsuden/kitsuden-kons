@@ -72,6 +72,23 @@ export const Input = z
     locale: z.string(),
     translationGroupId: z.string().nullable(),
     plannedAt: servedDate().nullable().optional().describe("When a draft is meant to come out (a plan: nothing publishes on it)"),
+    access: z
+      .enum(["public", "members", "paid"])
+      .describe("Who may read the body: public, members (any signed-in person) or paid (kon-members tiers)"),
+    accessTierIds: z
+      .array(z.string())
+      .nullable()
+      .describe("With paid: the kon-members tier ids that open it; null = any paid tier"),
+    emailMode: z
+      .enum(["web_and_email", "email_only", "none"])
+      .nullable()
+      .describe("null = as before (kon-newsletter's auto-send); web_and_email; email_only (mailed, never on the web); none"),
+    emailNewsletterId: z.string().nullable().describe("The kon-newsletter newsletter it is mailed to; null = the first one"),
+    gamePatch: z.string().nullable().describe("The game version the post was written for"),
+    gated: z
+      .boolean()
+      .optional()
+      .describe("On reads: true when the body was cut at its first paywall block because this reader has no access"),
     warnings: z
       .array(
         z.object({

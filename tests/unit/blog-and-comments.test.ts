@@ -220,7 +220,8 @@ describe("the article says where its thread hangs", () => {
 
   it("the list count is ONE aggregate, not one per post", () => {
     const list = BLOG.slice(
-      BLOG.indexOf("const response = {") - 900,
+      // The list route between its count and its answer (kon-blog 2.4.0 cuts each post there too).
+      BLOG.indexOf("const response = {") - 2200,
       BLOG.indexOf("const response = {")
     );
 
