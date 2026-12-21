@@ -332,7 +332,12 @@ export function streamersOperations(ctx: KonContext): AnyOperation[] {
   );
 
   // ── Is the site's own channel live? ──
-  const readSiteLive = siteLiveReader({ social: ctx.site?.social });
+  // `ctx.site.social()` exists on a core from 2026-12-21 on; on an older one (and in its types) it
+  // does not, and the route answers `configured: false`. Called through `site`, not detached.
+  const site = ctx.site as
+    | { publicUrl(): Promise<string>; social?: () => Promise<Record<string, unknown>> }
+    | undefined;
+  const readSiteLive = siteLiveReader({ social: site?.social ? () => site.social!() : undefined });
 
   app.get(
     "/site-live",
