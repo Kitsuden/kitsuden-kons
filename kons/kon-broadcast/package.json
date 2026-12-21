@@ -40,8 +40,8 @@
   ],
   "license": "MIT",
   "devDependencies": {
-    "typescript": "^5.7.0",
-    "@kitsuden/kon-esports": "workspace:*"
+    "@kitsuden/kon-esports": "workspace:*",
+    "typescript": "^5.9.3"
   },
   "peerDependencies": {
     "@kitsuden/kon-esports": "^1.1.1",

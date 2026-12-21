@@ -78,10 +78,10 @@
   "author": "Victor Antinori Broce (https://github.com/vigogami)",
   "license": "MIT",
   "devDependencies": {
-    "@playwright/test": "^1.58.2",
-    "@types/node": "^22.19.0",
+    "@playwright/test": "^1.66.1",
+    "@types/node": "^22.20.8",
     "typescript": "^5.9.3",
-    "vitest": "^4.0.18"
+    "vitest": "^4.1.12"
   },
   "dependencies": {
     "@paralleldrive/cuid2": "^3.3.0"
