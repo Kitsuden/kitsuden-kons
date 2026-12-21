@@ -20,6 +20,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createTestKonContext } from "../../.kitsuden/apps/api/src/lib/test-kon-context";
 import { registerBlogPolicy } from "../../kons/kon-blog/src/blog.policy";
 import { createBlogRouter } from "../../kons/kon-blog/src/routes";
+import { applyKonBlogMigration } from "./helpers/kon-blog-migration";
 
 const ADMIN = "u-admin-0000000000000000000000";
 const EDITOR = "u-editor-000000000000000000000";
@@ -104,6 +105,9 @@ beforeAll(async () => {
     CREATE TABLE data_entries (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), title varchar(500) NOT NULL, data_set_id uuid NOT NULL, data jsonb NOT NULL, owner_id text);
     CREATE TABLE auth_users (id text PRIMARY KEY, email text, name text);
   `);
+  // The workflow columns and tables (scheduling, review, locks, notes): the file that ships.
+  await applyKonBlogMigration(client, "0013_editorial_workflow.sql");
+  await applyKonBlogMigration(client, "0014_sites_and_plans.sql");
   const db = drizzle(client);
 
   const ctx = createTestKonContext({
@@ -170,6 +174,26 @@ describe("blog:post:published on create", () => {
     const payload = published()[0]!.payload as { postId: string; post: { id: string; title: string } };
     expect(payload.postId).toBe(r.body.id);
     expect(payload.post.title).toBe("Born published");
+  });
+
+  it("carries the body drawn as HTML (contentHtml), which the newsletter mails", async () => {
+    // Since 0012 the body is in `blocks` and `content` is empty: without `contentHtml` the
+    // newsletter's auto-send went out with no body.
+    const r = await request("editor", "POST", "/api/blog", {
+      title: "With a body",
+      slug: "with-a-body",
+      status: "published",
+      blocks: [
+        { id: "b1", type: "richtext", order: 0, data: { format: "markdown", content: "Hello **readers**" } },
+        { id: "b2", type: "richtext", order: 1, data: { format: "html", content: '<p>Two<script>alert(1)</script></p>' } },
+      ],
+    });
+    expect(r.status, JSON.stringify(r.body)).toBe(201);
+    const payload = published()[0]!.payload as { post: { contentHtml: string; content: unknown } };
+    expect(payload.post.content ?? null).toBeNull();
+    expect(payload.post.contentHtml).toContain("<strong>readers</strong>");
+    expect(payload.post.contentHtml).toContain("Two");
+    expect(payload.post.contentHtml).not.toContain("<script");
   });
 
   it("a draft does not emit it", async () => {

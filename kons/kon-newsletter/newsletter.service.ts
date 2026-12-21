@@ -69,7 +69,7 @@ type Db = NewsletterDb;
  * confirmation without a session, so guessing them would allow unsubscribing
  * third parties. base64url so it survives a URL without escaping.
  */
-function newToken(): string {
+export function newToken(): string {
   return randomBytes(32).toString("base64url");
 }
 
@@ -928,7 +928,7 @@ async function updateDeliveryFromFeedback(db: Db, feedback: DeliveryFeedback): P
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
-async function resolveNewsletters(
+export async function resolveNewsletters(
   db: Db,
   slugs?: string[],
   optionsValue: { publicOnly?: boolean } = {}
@@ -945,7 +945,7 @@ async function resolveNewsletters(
   return db.select().from(nlNewsletters).where(active).limit(1);
 }
 
-async function linkNewsletters(db: Db, memberId: string, newsletterIds: string[]): Promise<void> {
+export async function linkNewsletters(db: Db, memberId: string, newsletterIds: string[]): Promise<void> {
   if (newsletterIds.length === 0) return;
   await db
     .insert(nlSubscriptions)

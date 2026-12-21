@@ -12,8 +12,8 @@
  *     public store), and the owner's 2026-10-25 decision (booking and directory: any session).
  *   - `http.ownBodyLimit`: dms, koe and vlkr apply their own body limit. academy dropped it in
  *     1.3.0: its /media routes take small JSON, so the API-wide limit applies.
- *   - kon-members' `rateLimits` on `/signin` (5 per hour, fail-closed): the magic link emails any
- *     address.
+ *   - kon-members' sign-in link and its 5-per-hour limit are gone (2.0.0, owner 2026-12-16: the
+ *     reader is a core account); the core's own magic link keeps that limit.
  *   - `events`: what the core's `DEFAULT_PUBLIC_EVENTS` and `LEGACY_EVENT_GRANTS` granted.
  *
  * Changing one of these is a security decision: change this table in the same commit, and say why.
@@ -91,8 +91,12 @@ const EVENTS: Record<string, unknown> = {
         "newsletter:address.suppressed",
         "newsletter:address.unsuppressed",
       ],
+      // The reader's newsletter flag in kon-members follows: an unsubscribe from an email, a
+      // confirmed form, a form subscriber who made an account (kon-members 2.0.0).
+      "kon-members": ["newsletter:member.subscribed", "newsletter:member.linked", "newsletter:member.unsubscribed"],
     },
   },
+  "kon-members": { subscribers: { "kon-newsletter": ["members:newsletter.*"] } },
   "kon-crm": {
     subscribers: {
       "kon-ecommerce": ["crm:quote.accepted"],
@@ -114,11 +118,11 @@ describe("kon.json http: the gates the core used to hold", () => {
     expect((manifest("kon-academy-lms").http as { ownBodyLimit?: unknown })?.ownBodyLimit).toBeUndefined();
   });
 
-  it("kon-members limits its sign-in link: 5 per hour, fail-closed", () => {
+  it("kon-members has no sign-in link of its own since 2.0.0: the core's magic link is the only one", () => {
     const index = readFileSync(join(KONS, "kon-members", "index.ts"), "utf8");
-    expect(index).toMatch(
-      /rateLimits:\s*\[\s*\{\s*path: "\/signin",\s*limit: 5,\s*window: 3600,[^}]*failClosed: true/
-    );
+    const routes = readFileSync(join(KONS, "kon-members", "members.routes.ts"), "utf8");
+    expect(index).not.toMatch(/path: "\/signin"/);
+    expect(routes).not.toMatch(/"\/signin/);
   });
 });
 

@@ -12,8 +12,12 @@
  *   · Categories: `[]` means "remove them all" and omitting the key "do not touch them". When
  *     editing, `categoryIds` ALWAYS travels, even empty, or removing the last one is never saved.
  *
- * Blocks travel with the post (the `blocks` column): the editor keeps the ones the post has.
+ * The body is the post's blocks (see body-blocks.ts): the text is written in `richtext` blocks,
+ * every other block travels as it came. `content` is an old HTML body: kept and sent back as it
+ * was loaded, never written by this editor.
  */
+
+import { blocksForSave, withTextBlock } from "./body-blocks";
 
 export type PostStatus = "draft" | "published" | "scheduled" | "archived";
 
@@ -41,7 +45,9 @@ export interface SeoOverrides {
 export interface PostForm {
   title: string;
   slug: string;
+  /** An old HTML body (`content`), sent back untouched. New text goes in `blocks`. */
   content: string;
+  /** The blocks in the order the site draws them, always with a text block to write in. */
   blocks: unknown[];
   excerpt: string;
   status: PostStatus;
@@ -81,7 +87,7 @@ export function emptyForm(): PostForm {
     title: "",
     slug: "",
     content: "",
-    blocks: [],
+    blocks: withTextBlock([]),
     excerpt: "",
     status: "draft",
     commentsEnabled: true,
@@ -154,7 +160,7 @@ export function formFromPost(
   // `content` is jsonb: an old row may carry an object. It is normalized to text on load, or
   // the editor would save "[object Object]" over the post.
   form.content = typeof post.content === "string" ? post.content : post.content ? JSON.stringify(post.content, null, 2) : "";
-  form.blocks = Array.isArray(post.blocks) ? (post.blocks as unknown[]) : [];
+  form.blocks = withTextBlock(post.blocks);
   form.excerpt = String(post.excerpt || "");
   form.status = (["draft", "published", "scheduled", "archived"].includes(String(post.status)) ? post.status : "draft") as PostStatus;
   // `!== false`: a post from before the column brings undefined, and it was never closed.
@@ -207,8 +213,8 @@ export function buildPostBody(form: PostForm, options: BodyOptions): Record<stri
     title: title.trim(),
     slug: slug || generateSlug(title),
     content,
-    // Blocks travel with the post: without this they would be edited and lost.
-    blocks,
+    // The body. An empty text block the editor added is not saved; the rest travel in the order shown.
+    blocks: blocksForSave(blocks),
     excerpt: excerpt.trim(),
     status,
     commentsEnabled,

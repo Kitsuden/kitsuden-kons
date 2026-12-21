@@ -7,34 +7,30 @@
  * What is pinned down here is not "CRUD works": it is the three properties that,
  * if they fail, have real consequences for people.
  *
- *   1. `/signin` does NOT reveal which emails are registered.
- *   2. A magic link is SINGLE-USE.
- *   3. The reader session does NOT open the backoffice.
+ *   1. The reader is a Kitsuden account: a member is linked to it only through a verified
+ *      address, never to an agent (2.0.0; the core signs the reader in).
+ *   2. A reader changes only their own name and newsletter choice, and the choice is announced.
+ *   3. An ordinary account does NOT open the backoffice.
  */
 
 import { PGlite } from "@electric-sql/pglite";
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from "vitest";
 import { drizzle } from "drizzle-orm/pglite";
+import { Hono } from "hono";
 
 import { respondError } from "@kitsuden/engine";
 
 import { createTestKonContext } from "../../.kitsuden/apps/api/src/lib/test-kon-context";
 
-import { createKonMembers, registerMembersPolicy } from "../../kons/kon-members/index";
-import {
-  consumeSigninToken,
-  hashToken,
-  issueSigninToken,
-  syncSubscriptionAccess,
-  upsertMember,
-} from "../../kons/kon-members/members.service";
+import { createKonMembers, listenToAccounts, registerMembersPolicy } from "../../kons/kon-members/index";
+import { syncSubscriptionAccess, upsertMember } from "../../kons/kon-members/members.service";
 
 const EDITOR = { id: "u1", role: "editor", email: "editor@example.com" };
 
 let app: ReturnType<typeof createKonMembers>;
 let client: PGlite;
 let db: ReturnType<typeof drizzle>;
-/** Emitted events: the magic link token travels through here, not in the response. */
+/** Emitted events. */
 const events: { name: string; payload: any }[] = [];
 
 async function body(res: Response): Promise<any> {
@@ -96,150 +92,105 @@ describe("planes", () => {
   });
 });
 
-describe("magic link", () => {
-  test("the token does NOT travel in the response, only through the email event", async () => {
-    const res = await app.request("/signin", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ email: "Lector@Example.com", name: "Lector" }),
+describe("the reader is a Kitsuden account (2.0.0)", () => {
+  const READERS: Record<string, any> = {
+    ana: { id: "acc-ana", role: "user", email: "Ana@Example.com", name: "Ana", emailVerified: true },
+    unverified: { id: "acc-unv", role: "user", email: "unv@example.com", emailVerified: false },
+    thief: { id: "acc-thief", role: "user", email: "press@example.com", emailVerified: false },
+    press: { id: "acc-press", role: "user", email: "press@example.com", emailVerified: true },
+    agent: { id: "key-1", role: "agent", email: "bot@example.com", emailVerified: true },
+  };
+  let readerApp: Hono;
+  const as = (who: string | null, path: string, init: RequestInit = {}) =>
+    readerApp.request(path, { ...init, headers: { ...(init.headers ?? {}), ...(who ? { "x-who": who } : {}) } });
+
+  beforeAll(() => {
+    const ctx = createTestKonContext({
+      db: { instance: db } as any,
+      auth: { requireAuth: (c: any, next: any) => (c.get("user") ? next() : c.json({ error: "Unauthorized" }, 401)) } as any,
+      events: { emit: (name: string, payload: unknown) => void events.push({ name, payload }), on: () => {}, off: () => {} } as any,
     });
-
-    expect(res.status).toBe(200);
-    const payload = await body(res);
-    expect(JSON.stringify(payload)).not.toMatch(/token/i);
-
-    const emitted = events.find((e) => e.name === "members.signin-requested");
-    expect(emitted).toBeDefined();
-    expect(emitted!.payload.token).toBeTruthy();
-    // Normalized email: identity cannot depend on casing.
-    expect(emitted!.payload.email).toBe("lector@example.com");
-  });
-
-  test("does NOT reveal whether an email is registered", async () => {
-    // Telling the two cases apart would turn this into an oracle for knowing who
-    // is subscribed — sensitive information depending on the topic of the publication.
-    const nextValue = await app.request("/signin", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ email: "desconocido@example.com" }),
+    const members = createKonMembers(ctx);
+    members.onError((err, c) => respondError(c, err));
+    readerApp = new Hono();
+    readerApp.use("*", async (c, next) => {
+      const who = c.req.header("x-who");
+      if (who) c.set("user" as never, READERS[who] as never);
+      await next();
     });
-    const existing = await app.request("/signin", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ email: "lector@example.com" }),
-    });
-
-    expect(nextValue.status).toBe(existing.status);
-    expect(await body(nextValue)).toEqual(await body(existing));
+    readerApp.route("/", members);
   });
 
-  test("an invalid email is rejected with 422", async () => {
-    const res = await app.request("/signin", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ email: "no-soy-un-email" }),
-    });
-    expect(res.status).toBe(422);
+  test("/me without a session is null; the old sign-in routes are gone", async () => {
+    expect((await body(await as(null, "/me"))).data).toBeNull();
+    for (const path of ["/signin", "/signin/verify", "/signout"]) {
+      expect((await as(null, path, { method: "POST" })).status).toBe(404);
+    }
   });
 
-  test("verifying opens a session and returns the member", async () => {
-    await app.request("/signin", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ email: "sesion@example.com" }),
-    });
-    const token = events.at(-1)!.payload.token;
-
-    const res = await app.request(`/signin/verify?token=${encodeURIComponent(token)}`, {
-      method: "POST",
-    });
-
-    expect(res.status).toBe(200);
-    const { data } = await body(res);
-    expect(data.email).toBe("sesion@example.com");
-
-    // The cookie is httpOnly: out of reach of any JS on the page.
-    const cookie = res.headers.get("set-cookie") ?? "";
-    expect(cookie).toMatch(/kitsuden_member=/);
-    expect(cookie).toMatch(/HttpOnly/i);
-    expect(cookie).toMatch(/SameSite=Lax/i);
+  test("the first /me of a verified account creates its member, linked, without the newsletter", async () => {
+    const { data, level } = await body(await as("ana", "/me"));
+    expect(data.email).toBe("ana@example.com");
+    expect(data.newsletterSubscribed).toBe(false);
+    expect(level).toBe(0);
+    const rows: any = await client.query("SELECT auth_user_id, source FROM members WHERE email = 'ana@example.com'");
+    expect(rows.rows).toEqual([{ auth_user_id: "acc-ana", source: "account" }]);
+    // Again: the same member, no second row.
+    expect((await body(await as("ana", "/me"))).data.id).toBe(data.id);
   });
 
-  test("a token is SINGLE-USE", async () => {
-    await app.request("/signin", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ email: "unsolouso@example.com" }),
-    });
-    const token = events.at(-1)!.payload.token;
-
-    const first = await app.request(`/signin/verify?token=${token}`, { method: "POST" });
-    expect(first.status).toBe(200);
-
-    // A forwarded email or a browser history cannot be a permanent
-    // key.
-    const second = await app.request(`/signin/verify?token=${token}`, { method: "POST" });
-    expect(second.status).toBe(401);
+  test("a member from before (press, import) is linked only to an account that proved the address", async () => {
+    const press = await upsertMember(db, { email: "press@example.com", source: "admin" });
+    expect((await body(await as("thief", "/me"))).data).toBeNull();
+    expect((await body(await as("press", "/me"))).data.id).toBe(press.id);
+    // Linked now: the unverified account with the same address still gets nothing.
+    expect((await body(await as("thief", "/me"))).data).toBeNull();
   });
 
-  test("a nonexistent token and an expired one give the SAME error", async () => {
-    const res = await app.request("/signin/verify?token=inventado", { method: "POST" });
-    expect(res.status).toBe(401);
-    // No one has to be told which of the three things they got right.
-    expect((await body(res)).error).toBe("Invalid or expired link");
-  });
-
-  test("the token is stored HASHED, never in the clear", async () => {
-    const member = await upsertMember(db, { email: "hash@example.com" });
-    const token = (await issueSigninToken(db, member.id))!;
-
-    const rows: any = await client.query("SELECT token_hash FROM member_signins");
-    const stored = rows.rows.map((r: any) => r.token_hash);
-
-    expect(stored).not.toContain(token);
-    expect(stored).toContain(hashToken(token));
-  });
-});
-
-describe("reader session", () => {
-  let cookie = "";
-
-  beforeAll(async () => {
-    const member = await upsertMember(db, { email: "me@example.com", name: "Yo" });
-    const token = (await issueSigninToken(db, member.id))!;
-    const result = await consumeSigninToken(db, token);
-    cookie = `kitsuden_member=${result!.sessionToken}`;
-  });
-
-  test("/me returns null without a cookie", async () => {
-    expect((await body(await app.request("/me"))).data).toBeNull();
-  });
-
-  test("/me identifies the reader with a cookie", async () => {
-    const res = await app.request("/me", { headers: { cookie } });
-    const { data, level } = await body(res);
-    expect(data.email).toBe("me@example.com");
-    expect(level).toBe(0); // has not paid yet
+  test("no member for an agent or an unverified address", async () => {
+    expect((await body(await as("agent", "/me"))).data).toBeNull();
+    expect((await body(await as("unverified", "/me"))).data).toBeNull();
+    const rows: any = await client.query("SELECT count(*)::int AS n FROM members WHERE email IN ('bot@example.com', 'unv@example.com')");
+    expect(rows.rows[0].n).toBe(0);
   });
 
   test("/me does NOT expose the team's internal notes", async () => {
-    // `note` holds staff observations about that person: returning them would
-    // put them a curl away from the very person they are about.
-    const { data } = await body(await app.request("/me", { headers: { cookie } }));
+    await client.query("UPDATE members SET note = 'internal' WHERE auth_user_id = 'acc-ana'");
+    const { data } = await body(await as("ana", "/me"));
     expect(data).not.toHaveProperty("note");
     expect(data).not.toHaveProperty("labels");
     expect(data).not.toHaveProperty("source");
   });
 
-  test("signing out invalidates it", async () => {
-    const member = await upsertMember(db, { email: "salgo@example.com" });
-    const token = (await issueSigninToken(db, member.id))!;
-    const { sessionToken } = (await consumeSigninToken(db, token))!;
-    const c = `kitsuden_member=${sessionToken}`;
+  test("PATCH /me: the reader turns the newsletter on and off, and it is announced once each time", async () => {
+    const patch = (b: unknown, who = "ana") =>
+      as(who, "/me", { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify(b) });
+    expect((await patch({ newsletterSubscribed: true })).status).toBe(200);
+    expect((await patch({ newsletterSubscribed: true })).status).toBe(200); // no change, no event
+    const on = events.filter((e) => e.name === "members:newsletter.subscribed");
+    expect(on).toHaveLength(1);
+    expect(on[0]!.payload).toMatchObject({ userId: "acc-ana", email: "ana@example.com" });
 
-    expect((await body(await app.request("/me", { headers: { cookie: c } }))).data).not.toBeNull();
-    await app.request("/signout", { method: "POST", headers: { cookie: c } });
-    expect((await body(await app.request("/me", { headers: { cookie: c } }))).data).toBeNull();
+    const off = await patch({ newsletterSubscribed: false, name: "Ana B" });
+    expect((await body(off)).data).toMatchObject({ newsletterSubscribed: false, name: "Ana B" });
+    expect(events.filter((e) => e.name === "members:newsletter.unsubscribed")).toHaveLength(1);
+  });
+
+  test("PATCH /me needs a session, a reader, and only its own fields", async () => {
+    const patch = (who: string | null, b: unknown) =>
+      as(who, "/me", { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify(b) });
+    expect((await patch(null, { newsletterSubscribed: true })).status).toBe(401);
+    expect((await patch("unverified", { newsletterSubscribed: true })).status).toBe(404);
+    expect((await patch("ana", { status: "paid" })).status).toBe(422);
+  });
+
+  test("/gate decides for the signed-in reader", async () => {
+    const res = await as("ana", "/gate", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ visibility: "members" }),
+    });
+    expect((await body(res)).data.allowed).toBe(true);
   });
 });
 
@@ -342,75 +293,6 @@ describe("synchronization with kon-payments", () => {
 
 // ── Security (review 2026-10-15) ─────────────────────────────────────────────
 
-describe("magic link: single use FOR REAL", () => {
-  const request = (email: string) =>
-    app.request("/signin", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ email }),
-    });
-
-  test("two SIMULTANEOUS verifications of the same link open ONE session only", async () => {
-    // Before: SELECT and then UPDATE. Both requests passed the read before
-    // either marked `used_at`, and came out with two sessions.
-    const member = await upsertMember(db, { email: "carrera@example.com" });
-    const token = (await issueSigninToken(db, member.id))!;
-
-    const results = await Promise.all(
-      Array.from({ length: 5 }, () => consumeSigninToken(db, token))
-    );
-    expect(results.filter(Boolean)).toHaveLength(1);
-
-    const sessions: any = await client.query(
-      "SELECT count(*)::int AS n FROM member_sessions WHERE member_id = $1",
-      [member.id]
-    );
-    expect(sessions.rows[0].n).toBe(1);
-  });
-
-  test("requesting a new link INVALIDATES the previous unused one", async () => {
-    const member = await upsertMember(db, { email: "reenvio@example.com" });
-    const old = (await issueSigninToken(db, member.id))!;
-    // The wait is skipped to simulate the owner requesting another one later.
-    await client.query(
-      "UPDATE member_signins SET created_at = now() - interval '10 minutes' WHERE member_id = $1",
-      [member.id]
-    );
-    const nextValue = (await issueSigninToken(db, member.id))!;
-
-    expect(await consumeSigninToken(db, old)).toBeNull();
-    expect(await consumeSigninToken(db, nextValue)).not.toBeNull();
-  });
-
-  test("an expired link does not open even if unused", async () => {
-    const member = await upsertMember(db, { email: "caducado@example.com" });
-    const token = (await issueSigninToken(db, member.id))!;
-    await client.query(
-      "UPDATE member_signins SET expires_at = now() - interval '1 second' WHERE member_id = $1",
-      [member.id]
-    );
-    expect(await consumeSigninToken(db, token)).toBeNull();
-  });
-
-  test("within the wait NO other email is sent, and the response is identical", async () => {
-    events.length = 0;
-    const firstValue = await request("buzon@example.com");
-    const secondValue = await request("buzon@example.com");
-
-    expect(secondValue.status).toBe(firstValue.status);
-    expect(await body(secondValue)).toEqual(await body(firstValue));
-    expect(events.filter((e) => e.name === "members.signin-requested")).toHaveLength(1);
-  });
-
-  test("requesting a link does NOT subscribe anyone to the newsletter", async () => {
-    await request("ajeno@example.com");
-    const rows: any = await client.query(
-      "SELECT newsletter_subscribed FROM members WHERE email = 'ajeno@example.com'"
-    );
-    expect(rows.rows[0].newsletter_subscribed).toBe(false);
-  });
-});
-
 describe("backoffice with any account (sign-up is public)", () => {
   let userApp: ReturnType<typeof createKonMembers>;
 
@@ -461,5 +343,36 @@ describe("backoffice with any account (sign-up is public)", () => {
       body: JSON.stringify({ slug: "gratis-total", name: "x", level: 100 }),
     });
     expect(res.status).toBe(403);
+  });
+});
+
+describe("following the core and kon-newsletter (events)", () => {
+  const handlers = new Map<string, (data: unknown) => void>();
+  const settle = () => new Promise((r) => setTimeout(r, 50));
+
+  beforeAll(() => {
+    const ctx = createTestKonContext({
+      db: { instance: db } as any,
+      events: { emit: () => {}, on: (name: string, fn: (d: unknown) => void) => void handlers.set(name, fn), off: () => {} } as any,
+    });
+    listenToAccounts(ctx);
+  });
+
+  test("auth:user.created links or creates the member at once, only with a verified address", async () => {
+    handlers.get("auth:user.created")!({ userId: "acc-new", email: "new@example.com", name: "New", emailVerified: true });
+    handlers.get("auth:user.created")!({ userId: "acc-discord", email: "disc@example.com", emailVerified: false });
+    await settle();
+    const rows: any = await client.query(
+      "SELECT email, auth_user_id FROM members WHERE email IN ('new@example.com', 'disc@example.com')"
+    );
+    expect(rows.rows).toEqual([{ email: "new@example.com", auth_user_id: "acc-new" }]);
+  });
+
+  test("newsletter:member.unsubscribed turns the member's flag off, by account or by address", async () => {
+    await client.query("UPDATE members SET newsletter_subscribed = true WHERE email = 'new@example.com'");
+    handlers.get("newsletter:member.unsubscribed")!({ userId: "acc-new", email: "new@example.com" });
+    await settle();
+    const rows: any = await client.query("SELECT newsletter_subscribed FROM members WHERE email = 'new@example.com'");
+    expect(rows.rows[0].newsletter_subscribed).toBe(false);
   });
 });

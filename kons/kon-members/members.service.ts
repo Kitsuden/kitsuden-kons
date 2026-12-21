@@ -1,13 +1,11 @@
 /**
- * Members — service: tokens, sessions and access resolution
+ * Members — service: accounts, access resolution and the payments bridge
  * ============================================================================
  *
  * The logic of WHO SEES WHAT lives in `members.access.ts`, pure and already
- * tested. Here is what needs a database: issuing and consuming magic links,
- * opening reader sessions and translating payment subscriptions into grants.
+ * tested. Here is what needs a database: the member of a Kitsuden account, the
+ * reader's own changes, and translating payment subscriptions into grants.
  */
-
-import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 
 import { and, eq, gt, isNull, ne, or } from "drizzle-orm";
 
@@ -16,54 +14,12 @@ import {
   type AccessGrant,
   type SubscriptionLike,
 } from "./members.access.js";
-import {
-  memberAccess,
-  memberSessions,
-  memberSignins,
-  memberTiers,
-  members,
-  type Member,
-} from "./members.schema.js";
+import { memberAccess, memberTiers, members, type Member } from "./members.schema.js";
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- the drizzle executor
    arrives typed as `any` from KonContext; narrowing it here would require exporting
    the host's full schema, which is exactly the coupling kons avoid. */
 type Db = any;
-
-// ── Tokens ───────────────────────────────────────────────────────────────────
-
-/** 32 bytes of entropy: enough that it can't be guessed, short enough for a URL. */
-const TOKEN_BYTES = 32;
-
-/** Magic links expire soon: a forwarded email is not an eternal key. */
-const SIGNIN_TTL_MS = 15 * 60 * 1000;
-
-/** Long session: a reader should not have to re-authenticate every week. */
-const SESSION_TTL_MS = 60 * 24 * 60 * 60 * 1000;
-
-export function generateToken(): string {
-  return randomBytes(TOKEN_BYTES).toString("base64url");
-}
-
-/**
- * SHA-256 and not argon2, unlike passwords and API keys.
- *
- * Argon2 is slow **on purpose** to resist brute force on low-entropy secrets.
- * A token of 32 random bytes is not guessable by brute force, and running it
- * through argon2 would add ~50 ms to EVERY authenticated request for no gain.
- * The hash here only protects against a leak of the table.
- */
-export function hashToken(token: string): string {
-  return createHash("sha256").update(token).digest("hex");
-}
-
-/** Constant-time comparison, in case it is ever compared without an index. */
-export function tokensMatch(a: string, b: string): boolean {
-  const ba = Buffer.from(a);
-  const bb = Buffer.from(b);
-  if (ba.length !== bb.length) return false;
-  return timingSafeEqual(ba, bb);
-}
 
 // ── Members ──────────────────────────────────────────────────────────────────
 
@@ -105,138 +61,134 @@ export async function upsertMember(
   return created;
 }
 
-// ── Magic links ──────────────────────────────────────────────────────────────
+// ── Accounts ─────────────────────────────────────────────────────────────────
 
 /**
- * Minimum wait between two links to the SAME person.
- *
- * The host's per-IP limit (5/hour) stops whoever hammers the endpoint, but not
- * whoever rotates IPs to fill a specific victim's mailbox. Within the wait
- * nothing is issued and the route responds exactly the same: from outside
- * «sent» cannot be told apart from «throttled».
+ * The reader is a Kitsuden account (2.0.0). The core signs them in (a magic link with
+ * `KITSUDEN_SIGNUP=readers`, or any other sign-in); this kon keeps what makes them a member:
+ * tiers, grants, labels, notes. `members.auth_user_id` is the link, and it is what kon-payments
+ * already pays by.
  */
-export const SIGNIN_COOLDOWN_MS = 60 * 1000;
-
-/**
- * Issues a magic link. Returns the token IN CLEAR only once: it is what goes
- * in the email, and it can no longer be recovered from the database.
- *
- * Requesting a new link INVALIDATES the previous unused ones: if one leaked
- * (forwarded email, shared mailbox), the last one its owner requested is the
- * only one that opens. Returns `null` if there is one too recent.
- */
-export async function issueSigninToken(db: Db, memberId: string): Promise<string | null> {
-  const [recentOne] = await db
-    .select({ id: memberSignins.id })
-    .from(memberSignins)
-    .where(
-      and(
-        eq(memberSignins.memberId, memberId),
-        isNull(memberSignins.usedAt),
-        gt(memberSignins.createdAt, new Date(Date.now() - SIGNIN_COOLDOWN_MS))
-      )
-    )
-    .limit(1);
-  if (recentOne) return null;
-
-  // Pending ones are burned (`used_at`) instead of deleted: the access history
-  // is what gets looked at when someone says «I didn't ask for that».
-  await db
-    .update(memberSignins)
-    .set({ usedAt: new Date() })
-    .where(and(eq(memberSignins.memberId, memberId), isNull(memberSignins.usedAt)));
-
-  const token = generateToken();
-  await db.insert(memberSignins).values({
-    memberId,
-    tokenHash: hashToken(token),
-    expiresAt: new Date(Date.now() + SIGNIN_TTL_MS),
-  });
-  return token;
+export interface AccountLike {
+  id?: string | null;
+  email?: string | null;
+  name?: string | null;
+  emailVerified?: boolean | null;
+  role?: string | null;
 }
 
 /**
- * Consumes a magic link and opens a session.
+ * The member of an account, linking or creating it the first time.
  *
- * Single-use, and ATOMIC: before, the row was read and then `usedAt` was
- * marked, so two simultaneous requests with the same link (an email scanner
- * opening it at the same time as its owner) both passed the read and
- * came out with TWO sessions. Now the marking and the check are the same
- * `UPDATE … WHERE used_at IS NULL AND expires_at > now() RETURNING`: only one
- * request can win that row.
+ *   · already linked (`auth_user_id`): that member.
+ *   · a member with the same address and no account (a reader from before 2.0.0, a press
+ *     contact gifted access, an import): linked to this account, ONLY if the account's address
+ *     is verified. A social provider may hand over an address nobody proved, and linking on it
+ *     would give a stranger someone else's paid access.
+ *   · no member: created (`source: "account"`, not subscribed to the newsletter), again only
+ *     with a verified address.
+ *
+ * `null` for an agent, an account with no verified address, or an address another account
+ * already holds. Runs as the system: the caller limits it to the account of the session or
+ * of the `auth:user.created` event.
  */
-export async function consumeSigninToken(
-  db: Db,
-  token: string,
-  meta: { userAgent?: string } = {}
-): Promise<{ member: Member; sessionToken: string } | null> {
-  const [row] = await db
-    .update(memberSignins)
-    .set({ usedAt: new Date() })
-    .where(
-      and(
-        eq(memberSignins.tokenHash, hashToken(token)),
-        isNull(memberSignins.usedAt),
-        gt(memberSignins.expiresAt, new Date())
-      )
-    )
+export async function memberForAccount(db: Db, account: AccountLike | null | undefined): Promise<Member | null> {
+  if (!account?.id || account.role === "agent") return null;
+
+  const [linked] = await db.select().from(members).where(eq(members.authUserId, account.id)).limit(1);
+  if (linked) return linked;
+
+  if (!account.email || !account.emailVerified) return null;
+  const email = normalizeEmail(account.email);
+
+  const existing = await findMemberByEmail(db, email);
+  if (existing) {
+    // Linked to this same account between the two reads (its own event and `/me`, or two
+    // `/me` at once): it is theirs. Linked to another account: not this one's to take.
+    if (existing.authUserId) return existing.authUserId === account.id ? existing : null;
+    const [claimed] = await db
+      .update(members)
+      .set({ authUserId: account.id, updatedAt: new Date() })
+      .where(and(eq(members.id, existing.id), isNull(members.authUserId)))
+      .returning();
+    if (claimed) return claimed;
+    const [again] = await db.select().from(members).where(eq(members.authUserId, account.id)).limit(1);
+    return again ?? null;
+  }
+
+  const [created] = await db
+    .insert(members)
+    .values({
+      email,
+      name: account.name ?? null,
+      authUserId: account.id,
+      source: "account",
+      newsletterSubscribed: false,
+    })
+    .onConflictDoNothing()
     .returning();
-
-  if (!row) return null;
-
-  const [member] = await db.select().from(members).where(eq(members.id, row.memberId)).limit(1);
-  if (!member) return null;
-
-  const sessionToken = await openSession(db, member.id, meta);
-  await db.update(members).set({ lastSeenAt: new Date() }).where(eq(members.id, member.id));
-
-  return { member, sessionToken };
+  if (created) return created;
+  // Two requests of the same new reader at once: the other one made it.
+  const [again] = await db.select().from(members).where(eq(members.authUserId, account.id)).limit(1);
+  return again ?? null;
 }
 
-// ── Sessions ─────────────────────────────────────────────────────────────────
-
-export async function openSession(
+/** What a reader may change about themselves. `null` leaves it as it is. */
+export async function updateReader(
   db: Db,
   memberId: string,
-  meta: { userAgent?: string } = {}
-): Promise<string> {
-  const token = generateToken();
-  await db.insert(memberSessions).values({
-    memberId,
-    tokenHash: hashToken(token),
-    expiresAt: new Date(Date.now() + SESSION_TTL_MS),
-    userAgent: meta.userAgent ?? null,
-  });
-  return token;
+  change: { name?: string | null; newsletterSubscribed?: boolean }
+): Promise<{ member: Member; newsletterChanged: boolean }> {
+  const [before] = await db.select().from(members).where(eq(members.id, memberId)).limit(1);
+  const set: Partial<typeof members.$inferInsert> = { updatedAt: new Date() };
+  if (change.name !== undefined) set.name = change.name;
+  if (change.newsletterSubscribed !== undefined) set.newsletterSubscribed = change.newsletterSubscribed;
+  const [member] = await db.update(members).set(set).where(eq(members.id, memberId)).returning();
+  return {
+    member,
+    newsletterChanged:
+      change.newsletterSubscribed !== undefined && before?.newsletterSubscribed !== change.newsletterSubscribed,
+  };
 }
 
-/** Resolves the member of a live session. `null` if there is none or it expired. */
-export async function memberFromSession(db: Db, token: string | undefined): Promise<Member | null> {
-  if (!token) return null;
-
-  const [session] = await db
-    .select()
-    .from(memberSessions)
-    .where(
-      and(
-        eq(memberSessions.tokenHash, hashToken(token)),
-        isNull(memberSessions.revokedAt),
-        gt(memberSessions.expiresAt, new Date())
-      )
-    )
-    .limit(1);
-
-  if (!session) return null;
-
-  const [member] = await db.select().from(members).where(eq(members.id, session.memberId)).limit(1);
-  return member ?? null;
+/**
+ * kon-newsletter says this reader subscribed (the form's double opt-in, or a subscriber who got
+ * an account). Sets the flag, by account or by address; creates no member and announces nothing.
+ */
+export async function newsletterJoined(db: Db, who: { userId?: string | null; email?: string | null }): Promise<boolean> {
+  // Either names the same person: the address is unique among members, and kon-newsletter
+  // proved it (double opt-in, or a verified account).
+  const by = [
+    ...(who.userId ? [eq(members.authUserId, who.userId)] : []),
+    ...(who.email ? [eq(members.email, normalizeEmail(who.email))] : []),
+  ];
+  if (!by.length) return false;
+  const where = by.length === 1 ? by[0]! : or(...by)!;
+  const rows = await db
+    .update(members)
+    .set({ newsletterSubscribed: true, updatedAt: new Date() })
+    .where(and(where, eq(members.newsletterSubscribed, false)))
+    .returning({ id: members.id });
+  return rows.length > 0;
 }
 
-export async function revokeSession(db: Db, token: string): Promise<void> {
-  await db
-    .update(memberSessions)
-    .set({ revokedAt: new Date() })
-    .where(eq(memberSessions.tokenHash, hashToken(token)));
+/**
+ * The reader unsubscribed in kon-newsletter (its unsubscribe link, a complaint): the member's
+ * flag follows, without announcing it back. By account when the event names one, else by address.
+ */
+export async function newsletterLeft(db: Db, who: { userId?: string | null; email?: string | null }): Promise<boolean> {
+  const where = who.userId
+    ? eq(members.authUserId, who.userId)
+    : who.email
+      ? eq(members.email, normalizeEmail(who.email))
+      : null;
+  if (!where) return false;
+  const rows = await db
+    .update(members)
+    .set({ newsletterSubscribed: false, updatedAt: new Date() })
+    .where(and(where, eq(members.newsletterSubscribed, true)))
+    .returning({ id: members.id });
+  return rows.length > 0;
 }
 
 // ── Access ───────────────────────────────────────────────────────────────────

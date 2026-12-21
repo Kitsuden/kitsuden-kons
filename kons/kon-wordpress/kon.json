@@ -1,0 +1,44 @@
+{
+  "$schema": "../../schemas/kon-schema.json",
+  "id": "kon-wordpress",
+  "name": "WordPress",
+  "description": "Bring a WordPress site into Kitsuden: its export (WXR) becomes kon-blog posts, with the body as blocks, categories, authors, dates and SEO. Install it for the move",
+  "version": "0.1.0",
+  "sdk": 1,
+  "type": "kon",
+  "tier": "specialized",
+  "maturity": "experimental",
+  "icon": "Download",
+  "category": "content",
+  "core": false,
+  "defaultEnabled": false,
+  "mount": {
+    "path": "/api/wordpress"
+  },
+  "http": {
+    "ownBodyLimit": [
+      "/import"
+    ]
+  },
+  "entryPoint": "./index.ts",
+  "schema": null,
+  "tables": [],
+  "features": [
+    "wordpress-import",
+    "dry-run",
+    "gutenberg-and-classic-bodies"
+  ],
+  "dependencies": {
+    "kons": [
+      "kon-blog"
+    ],
+    "core": [
+      "auth"
+    ]
+  },
+  "compatibility": {
+    "kitsuden": ">=0.9.0"
+  },
+  "author": "Victor Antinori Broce (https://github.com/vigogami)",
+  "license": "MIT"
+}

@@ -5,11 +5,13 @@
   markup ran as markup in it). Here every value is drawn as TEXT. The body is shown as written,
   line breaks kept, as the core's was.
 
-  Blocks: the core drew them with the API's block renderer (`@kitsuden/shared`), HTML this view
-  does not paint. They are listed by type and order, and the site renders them.
+  Blocks: the body. Text blocks are shown as written, in the order the site draws them; any other
+  block (tier list, deck…) is named where it goes, and the site renders it. An old `content`
+  comes after the blocks, as on the site.
 -->
 <script lang="ts">
   import { ToggleGroup } from "tallao";
+  import { blockLabel, inRenderOrder, isHtmlBlock, isTextBlock, textOf } from "./body-blocks";
 
   const {
     title = "",
@@ -30,8 +32,11 @@
   let viewport = $state("desktop");
   const WIDTH: Record<string, string> = { desktop: "100%", tablet: "768px", mobile: "375px" };
 
-  const blockTypes = $derived(
-    blocks.map((b) => (b && typeof b === "object" && typeof (b as { type?: unknown }).type === "string" ? (b as { type: string }).type : "block"))
+  /** What the preview draws, block by block: text as written, a card by its name. Empty text is skipped. */
+  const parts = $derived(
+    inRenderOrder(blocks)
+      .map((b) => (isTextBlock(b) || isHtmlBlock(b) ? { text: textOf(b), card: null } : { text: "", card: blockLabel(b) }))
+      .filter((p) => p.card || p.text.trim())
   );
 </script>
 
@@ -56,10 +61,14 @@
       <h1>{title || "Untitled Post"}</h1>
       {#if status}<p class="meta">{status.charAt(0).toUpperCase() + status.slice(1)}</p>{/if}
       {#if excerpt}<p class="excerpt">{excerpt}</p>{/if}
-      <div class="content">{content}</div>
-      {#if blockTypes.length}
-        <p class="blocks">{blockTypes.length} block{blockTypes.length === 1 ? "" : "s"} after the text ({blockTypes.join(", ")}): the site renders them.</p>
-      {/if}
+      {#each parts as part, i (i)}
+        {#if part.card}
+          <p class="blocks">{part.card}: the site renders this block here.</p>
+        {:else}
+          <div class="content">{part.text}</div>
+        {/if}
+      {/each}
+      {#if content.trim()}<div class="content">{content}</div>{/if}
     </article>
   </div>
 </section>

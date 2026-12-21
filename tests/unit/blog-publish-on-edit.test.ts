@@ -23,6 +23,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createTestKonContext } from "../../.kitsuden/apps/api/src/lib/test-kon-context";
 import { registerBlogPolicy } from "../../kons/kon-blog/src/blog.policy";
 import { createBlogRouter } from "../../kons/kon-blog/src/routes";
+import { applyKonBlogMigration } from "./helpers/kon-blog-migration";
 
 const ADMIN = "u-admin-0000000000000000000000";
 const EDITOR = "u-editor-000000000000000000000";
@@ -106,6 +107,9 @@ beforeAll(async () => {
     CREATE TABLE data_entries (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), title varchar(500) NOT NULL, data_set_id uuid NOT NULL, data jsonb NOT NULL, owner_id text);
     CREATE TABLE auth_users (id text PRIMARY KEY, email text, name text);
   `);
+  // The workflow columns and tables (scheduling, review, locks, notes): the file that ships.
+  await applyKonBlogMigration(client, "0013_editorial_workflow.sql");
+  await applyKonBlogMigration(client, "0014_sites_and_plans.sql");
   const db = drizzle(client);
 
   const ctx = createTestKonContext({
