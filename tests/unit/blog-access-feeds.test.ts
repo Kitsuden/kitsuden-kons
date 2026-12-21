@@ -26,6 +26,7 @@ import { registerBlogPolicy } from "../../kons/kon-blog/src/blog.policy";
 import { cdata, xmlEscape } from "../../kons/kon-blog/src/feeds";
 import { publishedEvent } from "../../kons/kon-blog/src/published-event";
 import { createBlogRouter } from "../../kons/kon-blog/src/routes";
+import { baseUrlFrom, postUrl, withoutTrailingSlashes } from "../../kons/kon-blog/src/sites";
 import { publishDue } from "../../kons/kon-blog/src/workflow";
 import { applyKonBlogMigration } from "./helpers/kon-blog-migration";
 
@@ -639,5 +640,24 @@ describe("without kon-members", () => {
     } finally {
       await client.exec("ALTER TABLE member_access_away RENAME TO member_access");
     }
+  });
+});
+
+describe("site URLs: trailing slashes without a backtracking regex", () => {
+  it("drops every slash at the end and only those", () => {
+    expect(withoutTrailingSlashes("https://a.test/blog///")).toBe("https://a.test/blog");
+    expect(withoutTrailingSlashes("https://a.test")).toBe("https://a.test");
+    expect(withoutTrailingSlashes("///")).toBe("");
+    expect(postUrl("https://a.test/es/", "mi guía")).toBe("https://a.test/es/blog/mi%20gu%C3%ADa");
+    expect(baseUrlFrom("https://a.test/es//")).toBe("https://a.test/es");
+    expect(baseUrlFrom("javascript:alert(1)")).toBeNull();
+  });
+
+  it("a long run of slashes that does not reach the end is linear (CodeQL js/polynomial-redos)", () => {
+    const hostile = `https://a.test/${"/".repeat(200_000)}x`;
+    const started = performance.now();
+    expect(withoutTrailingSlashes(hostile)).toBe(hostile);
+    expect(baseUrlFrom(hostile)).not.toBeNull();
+    expect(performance.now() - started).toBeLessThan(500);
   });
 });

@@ -154,6 +154,16 @@ export function withWarnings<T extends Record<string, unknown>>(post: T, blocks:
 // ── The public address of a post ─────────────────────────────────────────────
 
 /**
+ * `value` without the slashes it ends in. A loop and not `/\/+$/`: that regex backtracks on a long
+ * run of slashes that does not reach the end, and `?baseUrl=` is whatever the caller sends.
+ */
+export function withoutTrailingSlashes(value: string): string {
+  let end = value.length;
+  while (end > 0 && value.charCodeAt(end - 1) === 47 /* "/" */) end--;
+  return value.slice(0, end);
+}
+
+/**
  * The public site's origin, for links that leave the API (RSS, sitemap, the newsletter's "read
  * on the site"): the panel's Site URL (`ctx.site.publicUrl()`), else `SITE_URL`, else the
  * context's `config.siteUrl`. The same order kon-esports and kon-ecommerce use. A route that
@@ -162,11 +172,11 @@ export function withWarnings<T extends Record<string, unknown>>(post: T, blocks:
 export async function publicSiteUrl(ctx: Pick<KonContext, "site" | "config">): Promise<string> {
   try {
     const url = await ctx.site?.publicUrl();
-    if (url) return url.replace(/\/+$/, "");
+    if (url) return withoutTrailingSlashes(url);
   } catch {
     /* without a panel setting, the configured URL */
   }
-  return (process.env.SITE_URL || ctx.config?.siteUrl || "http://localhost:4321").replace(/\/+$/, "");
+  return withoutTrailingSlashes(process.env.SITE_URL || ctx.config?.siteUrl || "http://localhost:4321");
 }
 
 /**
@@ -178,7 +188,7 @@ export function baseUrlFrom(value: string): string | null {
     const url = new URL(value);
     if (url.protocol !== "http:" && url.protocol !== "https:") return null;
     if (url.username || url.password) return null;
-    return `${url.origin}${url.pathname}`.replace(/\/+$/, "");
+    return withoutTrailingSlashes(`${url.origin}${url.pathname}`);
   } catch {
     return null;
   }
@@ -186,5 +196,5 @@ export function baseUrlFrom(value: string): string | null {
 
 /** A post's address on the site: `<base>/blog/<slug>`, the canonical rule of seo-utils.ts. */
 export function postUrl(base: string, slug: string): string {
-  return `${base.replace(/\/+$/, "")}/blog/${encodeURIComponent(slug)}`;
+  return `${withoutTrailingSlashes(base)}/blog/${encodeURIComponent(slug)}`;
 }
