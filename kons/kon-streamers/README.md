@@ -30,14 +30,22 @@ it on in the admin panel (**Kons**). Restart the API afterwards.
 - **Games of a streamer** (`games_to_streamers`): one row per game id, with `is_primary` on the
   first game sent. Deleting a streamer deletes its rows here.
 
-The kon does not call Twitch, YouTube or Kick itself. Live status comes in through
-`POST /api/streamers/sync/status`, sent by whatever job you run.
+The kon does not poll Twitch, YouTube or Kick for the streamers it lists. Their live status comes
+in through `POST /api/streamers/sync/status`, sent by whatever job you run.
+
+The one call it makes itself is for the site's own channel: `GET /api/streamers/site-live` asks
+Twitch whether the channel saved in General settings → Social is live, for a "we are live"
+banner. See [Configuration](#configuration).
 
 ## Limits
 
 - Beta. The tests check who may call the live-status sync, not what it writes.
-- No real-time status of its own: nothing here polls or listens to the platforms. Without your sync
-  job nobody is ever shown live, and a channel left out of a batch keeps its last status.
+- No real-time status of the listed streamers: nothing here polls or listens to the platforms for
+  them. Without your sync job nobody is ever shown live, and a channel left out of a batch keeps its
+  last status.
+- The site's own channel is Twitch only, one channel, and up to 60 s behind (the answer is cached).
+  It needs a Kitsuden that hands kons the site's links (`ctx.site.social`); on an older one it
+  answers `configured: false`.
 - An update in a batch that omits `isLive` sets the streamer offline, and one that omits
   `viewerCount` sets it to 0.
 - Follower counts are never synced: the sync writes only the live flag, viewers, title and
@@ -51,6 +59,7 @@ The kon does not call Twitch, YouTube or Kick itself. Live status comes in throu
 | Route | Who | What it does |
 | --- | --- | --- |
 | `GET /api/streamers` | anyone | Paginated list (`limit` default 50, max 200; `page`). Filters `platform`, `live=true`. `sort` is a column, `-` for descending (default `-followerCount`); an unknown column falls back to the default. |
+| `GET /api/streamers/site-live` | anyone | Whether the site's own Twitch channel is live: `{ configured, live, reason? }`, `live` being `{ login, url, title, game, viewers, thumbnail }` or `null`. Cached 60 s. Never fails because of Twitch: offline and "Twitch did not answer" are both `live: null`. |
 | `GET /api/streamers/live` | anyone | Live streamers, most viewers first: `limit` (1-20, default 20) and `offset`; `hasMore` says whether more are live. |
 | `GET /api/streamers/slug/:slug` | anyone | One streamer by slug, with `games` (`gameId`, `isPrimary`). |
 | `POST /api/streamers/sync/status` | staff | Batch of up to 500 updates matched by `platform` + `channelId`; sets `isLive`, `viewerCount`, `currentStreamTitle`, `thumbnailId` and `lastSyncedAt`. Unmatched channels are skipped. Returns `{ synced, total }`. |
@@ -90,7 +99,13 @@ by row, so a 404 always means the streamer does not exist (or the id is not a uu
 
 ## Configuration
 
-None. The kon reads no environment variable and no setting.
+Only for `GET /api/streamers/site-live`; the rest of the kon reads no environment variable and no
+setting.
+
+- **The channel:** General settings → Social → Twitch in the admin panel, the channel login (what
+  goes in the channel's URL), not the whole address.
+- **`TWITCH_CLIENT_ID`, `TWITCH_CLIENT_SECRET`:** in the API's environment, from an app registered
+  at dev.twitch.tv. Without them the route answers `configured: false` with a `reason`.
 
 ## Agents and MCP
 
@@ -99,6 +114,7 @@ Every route is an SDK operation and an MCP tool:
 | MCP tool | Fine scope | Writes |
 | --- | --- | --- |
 | `streamers__list-streamers` | `kon:streamers:list-streamers` | no |
+| `streamers__get-site-live` | `kon:streamers:get-site-live` | no |
 | `streamers__list-live` | `kon:streamers:list-live` | no |
 | `streamers__get-streamer-by-slug` | `kon:streamers:get-streamer-by-slug` | no |
 | `streamers__get-streamer` | `kon:streamers:get-streamer` | no |

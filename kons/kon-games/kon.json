@@ -157,6 +157,10 @@
   "mount": {
     "path": "/api/games"
   },
+  "contracts": {
+    "games": 2,
+    "games-editorial": 2
+  },
   "http": {
     "gates": [
       {

@@ -16,6 +16,14 @@
   "mount": {
     "path": "/api/ingest"
   },
+  "queues": {
+    "formerNames": [
+      "kitsuden-ingest"
+    ],
+    "coreQueues": [
+      "kitsuden-embeddings"
+    ]
+  },
   "tables": [
     "ingest_documents",
     "ingest_chunks"

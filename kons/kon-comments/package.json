@@ -11,6 +11,7 @@
     "comments.engine.ts",
     "comments.policy.ts",
     "comments.schema.ts",
+    "comments.subjects.ts",
     "index.ts",
     "kon.json",
     "migrations",

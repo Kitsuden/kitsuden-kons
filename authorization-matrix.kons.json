@@ -108,6 +108,7 @@
   "GET /api/streamers": "public",
   "GET /api/streamers/:id": "public",
   "GET /api/streamers/live": "public",
+  "GET /api/streamers/site-live": "public",
   "GET /api/streamers/slug/:slug": "public",
   "GET /api/tierlist/decode/:code": "public",
   "GET /api/tierlist/templates": "public",

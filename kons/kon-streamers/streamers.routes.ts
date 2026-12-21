@@ -26,6 +26,7 @@ import { OF_TEAM, KON_ID, registry } from "./operations";
 import { registerStreamersPolicy } from "./streamers.policy";
 import type { StreamersDb } from "./streamers.db";
 import { streamers, gamesToStreamers } from "./streamers.schema";
+import { siteLiveReader } from "./streamers.twitch";
 
 /**
  * Columns by which the public listing can be sorted.
@@ -253,7 +254,7 @@ const ListOut = z.object({
 
 /**
  * The kon's operations (docs/kons/README.md). The order is the usual one:
- * literals (`/live`, `/slug/:slug`, `/sync/status`) before `/:id`.
+ * literals (`/site-live`, `/live`, `/slug/:slug`, `/sync/status`) before `/:id`.
  */
 export function streamersOperations(ctx: KonContext): AnyOperation[] {
   registerStreamersPolicy();
@@ -328,6 +329,38 @@ export function streamersOperations(ctx: KonContext): AnyOperation[] {
         hasPrevPage: page > 1,
       });
     }
+  );
+
+  // ── Is the site's own channel live? ──
+  const readSiteLive = siteLiveReader({ social: ctx.site?.social });
+
+  app.get(
+    "/site-live",
+    {
+      id: "get-site-live",
+      summary: "Is the site's channel live",
+      description:
+        "Whether the site's own Twitch channel (General settings → Social → Twitch, a channel login) is live right now, asked to Twitch and cached for 60 s: the data behind a \"we are live\" banner. `configured: false` when no channel is saved, the API has no TWITCH_CLIENT_ID / TWITCH_CLIENT_SECRET (`reason` says so) or the host does not hand over the site's links. `live` is null when the channel is offline or Twitch did not answer: this never fails because of Twitch. Public. It is not the streamers list: for those see `list-live`.",
+      access: "public",
+      upstream: "twitch",
+      output: {
+        schema: z.object({
+          configured: z.boolean(),
+          live: z
+            .object({
+              login: z.string(),
+              url: z.string(),
+              title: z.string(),
+              game: z.string(),
+              viewers: z.number().int(),
+              thumbnail: z.string(),
+            })
+            .nullable(),
+          reason: z.string().optional(),
+        }),
+      },
+    },
+    async (c) => c.json(await readSiteLive())
   );
 
   // ── Get Live Streamers ──

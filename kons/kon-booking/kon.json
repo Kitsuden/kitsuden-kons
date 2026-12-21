@@ -124,7 +124,8 @@
   },
   "schema": {
     "entry": null,
-    "strategy": "sql"
+    "strategy": "sql",
+    "merge": false
   },
   "category": "business"
 }

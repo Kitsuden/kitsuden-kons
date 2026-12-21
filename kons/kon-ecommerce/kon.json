@@ -113,6 +113,9 @@
     "path": "/api/shop"
   },
   "events": {
+    "namespaces": [
+      "shop"
+    ],
     "subscribers": {
       "kon-crm": [
         "shop:order.paid"

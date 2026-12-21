@@ -17,6 +17,9 @@
     "router": "createPaymentsKon"
   },
   "events": {
+    "namespaces": [
+      "payment"
+    ],
     "subscribers": {
       "kon-crm": [
         "payment:payment.succeeded",

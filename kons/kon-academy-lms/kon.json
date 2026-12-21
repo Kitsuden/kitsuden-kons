@@ -376,7 +376,8 @@
   },
   "schema": {
     "entry": "./academy-lms.schema.ts",
-    "strategy": "sql"
+    "strategy": "sql",
+    "merge": false
   },
   "tables": [
     "training_user_profiles",

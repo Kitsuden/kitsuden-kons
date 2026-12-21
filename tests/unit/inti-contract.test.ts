@@ -41,11 +41,26 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { createTestKonContext } from "../../.kitsuden/apps/api/src/lib/test-kon-context";
 import { httpProblems } from "../../.kitsuden/apps/api/src/middleware/problems-http";
-import {
-  CONTRACT_KON,
-  versionResponse,
-  versionRoutes,
-} from "../../.kitsuden/apps/api/src/routes/version";
+import * as versionModule from "../../.kitsuden/apps/api/src/routes/version";
+import gamesManifest from "../../kons/kon-games/kon.json" with { type: "json" };
+
+const { versionResponse, versionRoutes } = versionModule;
+
+/**
+ * kon-games announces its contracts in its kon.json (`contracts`), and a core from 2026-12-21 on
+ * reads them from there (`setKonContracts`); an older core held them in `CONTRACTS` and
+ * `CONTRACT_KON`. Both must answer the same to Inti, so the test takes whichever it finds.
+ */
+const GAMES_CONTRACTS: Record<string, number> =
+  (gamesManifest as { contracts?: Record<string, number> }).contracts ?? {};
+const setKonContracts = (versionModule as { setKonContracts?: (m: Map<string, unknown>) => string[] })
+  .setKonContracts;
+setKonContracts?.(new Map([["kon-games", GAMES_CONTRACTS]]));
+const CONTRACTS_ANNOUNCED: Record<string, number> = { ...CONTRACTS, ...GAMES_CONTRACTS };
+const CONTRACT_KON: Record<string, string> = {
+  ...Object.fromEntries(Object.keys(GAMES_CONTRACTS).map((name) => [name, "kon-games"])),
+  ...versionModule.CONTRACT_KON,
+};
 import { createBlocksRouter } from "../../.kitsuden/packages/core/blocks/blocks.routes";
 import * as blocksSchema from "../../.kitsuden/packages/core/blocks/blocks.schema";
 import { createGamesRouter } from "../../kons/kon-games/games.routes";
@@ -388,11 +403,11 @@ describe("declared version and contracts", () => {
     expect(await res.json()).toEqual({
       product: "kitsuden",
       version: KITSUDEN_VERSION,
-      contracts: CONTRACTS,
+      contracts: CONTRACTS_ANNOUNCED,
       // CODE contracts (the kon SDK): own field, Inti does not read them
       sdk: SDKS,
     });
-    expect((await versionResponse()).contracts).toEqual(CONTRACTS);
+    expect((await versionResponse()).contracts).toEqual(CONTRACTS_ANNOUNCED);
   });
 
   it("does not announce the contracts of a kon that is not mounted (kon-games turned off)", async () => {
@@ -432,8 +447,12 @@ describe("declared version and contracts", () => {
     }
   );
 
+  it("kon-games announces games and games-editorial in its kon.json, as Inti reads them", () => {
+    expect(GAMES_CONTRACTS).toEqual({ games: 2, "games-editorial": 2 });
+  });
+
   it("contracts are positive integers (major version), with kebab-case names", () => {
-    for (const [name, version] of Object.entries(CONTRACTS)) {
+    for (const [name, version] of Object.entries(CONTRACTS_ANNOUNCED)) {
       expect(name).toMatch(/^[a-z]+(-[a-z]+)*$/);
       expect(Number.isInteger(version) && version >= 1, name).toBe(true);
     }
@@ -482,7 +501,7 @@ describe.runIf(UPDATE)("regenerate the reference responses", () => {
         "They are read by the Kitsuden suite (the API still responds this way) and by the @intijs/adapter-kitsuden one (the adapter still understands them). " +
         "Do not edit by hand. Policy: docs/install/versions.md.",
       kitsuden: KITSUDEN_VERSION,
-      contracts: CONTRACTS,
+      contracts: CONTRACTS_ANNOUNCED,
       cases,
     };
     mkdirSync(dirname(FILE), { recursive: true });
@@ -499,7 +518,7 @@ describe.skipIf(UPDATE)("the API still responds like the reference responses", (
   });
 
   it("the file matches the current contracts (if you bumped one, regenerate)", () => {
-    expect(reference.contracts).toEqual(CONTRACTS);
+    expect(reference.contracts).toEqual(CONTRACTS_ANNOUNCED);
   });
 
   it("covers the routes the Inti adapter uses", () => {

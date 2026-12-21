@@ -41,7 +41,7 @@ import {
   commentableSubject,
   COMMENTABLE_SUBJECTS,
   SUBJECT_TYPES,
-} from "../../.kitsuden/packages/shared/src/comment-subjects";
+} from "../../kons/kon-comments/comments.subjects";
 import { withoutComments } from "../../.kitsuden/tests/unit/helpers/comments";
 
 const ROOT = join(__dirname, "..", "..");

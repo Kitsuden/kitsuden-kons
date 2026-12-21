@@ -81,13 +81,15 @@ const EVENTS: Record<string, unknown> = {
     subscribers: { "kon-newsletter": ["blog:post.email-test"] },
   },
   "kon-payments": {
+    // `payment:` is not its short id: it claims it (the core held the claim until 2026-12-21).
+    namespaces: ["payment"],
     subscribers: {
       "kon-crm": ["payment:payment.succeeded", "payment:payment.refunded"],
       "kon-ecommerce": ["payment:payment.succeeded", "payment:payment.refunded"],
       "kon-members": ["payment:subscription.*", "payment:payment.failed", "payment:payment.refunded"],
     },
   },
-  "kon-ecommerce": { subscribers: { "kon-crm": ["shop:order.paid"] } },
+  "kon-ecommerce": { namespaces: ["shop"], subscribers: { "kon-crm": ["shop:order.paid"] } },
   "kon-newsletter": {
     subscribers: {
       "kon-crm": [

@@ -895,13 +895,13 @@ describe("save warnings", () => {
   test("a block type the renderer does not know is saved and named; known ones say nothing", async () => {
     const blocks = [
       { id: "t1", type: "richtext", data: { content: "Hi" } },
-      { id: "b1", type: "bracket", data: { rounds: [] } },
-      { id: "b2", type: "bracket", data: { rounds: [] } },
+      { id: "b1", type: "no-such-block", data: { rounds: [] } },
+      { id: "b2", type: "no-such-block", data: { rounds: [] } },
     ];
-    const made = await request("editor", "POST", "/api/blog", { title: "Bracket", slug: "bracket", blocks });
+    const made = await request("editor", "POST", "/api/blog", { title: "Odd blocks", slug: "odd-blocks", blocks });
     expect(made.status, JSON.stringify(made.body)).toBe(201);
     expect(made.body.blocks).toHaveLength(3);
-    expect(made.body.warnings).toEqual([expect.objectContaining({ code: "unknown-block-type", type: "bracket", blockIds: ["b1", "b2"] })]);
+    expect(made.body.warnings).toEqual([expect.objectContaining({ code: "unknown-block-type", type: "no-such-block", blockIds: ["b1", "b2"] })]);
 
     const clean = await request("editor", "PATCH", `/api/blog/${made.body.id}`, { blocks: [blocks[0]] });
     expect(clean.body.warnings).toBeUndefined();
@@ -912,7 +912,7 @@ describe("save warnings", () => {
 
   test("contributors get the same warning", async () => {
     await request("admin", "PUT", `/api/blog/contributors/${USER}`);
-    const made = await request("user", "POST", "/api/blog/mine", { title: "Odd", blocks: [{ id: "x", type: "spoiler", data: {} }] });
-    expect(made.body.warnings?.[0]?.type).toBe("spoiler");
+    const made = await request("user", "POST", "/api/blog/mine", { title: "Odd", blocks: [{ id: "x", type: "no-such-block", data: {} }] });
+    expect(made.body.warnings?.[0]?.type).toBe("no-such-block");
   });
 });
