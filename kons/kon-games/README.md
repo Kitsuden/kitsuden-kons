@@ -6,7 +6,7 @@ let the team and agents edit the text of those pages without fighting the data l
 
 | Maturity | Category | Version | Mounted at | Requires |
 | --- | --- | --- | --- | --- |
-| beta | gaming | 2.3.0 | `/api/games` | — (core: `auth`; images from the core media library, `/api/media`) |
+| beta | gaming | 2.4.0 | `/api/games` | — (core: `auth`; images from the core media library, `/api/media`) |
 
 ## Install
 
@@ -31,6 +31,10 @@ Optional environment variable: `KITSUDEN_RESERVED_SEGMENTS` (see [Configuration]
 | `game_collections` | Curated groupings of games, with a display order. |
 | `game_collection_entries` | Which games each collection holds, in order. |
 | `games_to_platforms`, `games_to_tags` | Links between games and platforms or tags. |
+
+`games.current_patch` (2.4.0, up to 40 characters, free text such as `2.1` or `Season 4`) is the
+version the game is at now. kon-blog stores the version a post was written for, and a site compares
+the two to say a guide may be out of date. It is returned on every read and set with `PATCH`.
 
 `specs.coverUrl` and `specs.heroUrl` (http(s) only) are used as external art while a game has no
 cover in the media library.

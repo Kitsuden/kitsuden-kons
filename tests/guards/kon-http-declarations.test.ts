@@ -75,7 +75,11 @@ const OWN_BODY_LIMIT: Record<string, string[]> = {
 };
 
 const EVENTS: Record<string, unknown> = {
-  "kon-blog": { public: ["blog:post:published"] },
+  "kon-blog": {
+    public: ["blog:post:published"],
+    // «Send me a test» in the editor (kon-blog 2.4.0): one copy to the asker, only kon-newsletter hears it.
+    subscribers: { "kon-newsletter": ["blog:post.email-test"] },
+  },
   "kon-payments": {
     subscribers: {
       "kon-crm": ["payment:payment.succeeded", "payment:payment.refunded"],
