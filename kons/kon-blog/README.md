@@ -6,7 +6,7 @@ fields (BLUF, FAQ) for answer engines. For any site that publishes articles; mos
 
 | Maturity | Category | Version | Mounted at | Requires |
 | --- | --- | --- | --- | --- |
-| stable (tier `essential`) | core | 2.4.0 | `/api/blog` | kon-media (part of the core), core `auth` |
+| stable (tier `essential`) | core | 2.5.0 | `/api/blog` | kon-media (part of the core), core `auth` |
 
 ## Install
 
@@ -78,8 +78,21 @@ a translation was made from, and when it last matched it), `review_state` (`none
 - **Events** on the core event bus: `blog:post:created`, `blog:post:published` (on
   `POST /:id/publish`, on `PATCH` when the body sets `status: "published"`, and once on create
   when the post is created with `status: "published"`),
-  `blog:post:deleted`, `blog:post:promoted`. A `PATCH` also broadcasts `blog:post:<id>` on the
-  realtime channel.
+  `blog:post:deleted`, `blog:post:promoted`.
+- **Live feed (2.5.0).** `kon:blog:published` is a public realtime channel: a site listens with no
+  account and refetches a post the moment it changes. `post:changed` (`id`, `slug`, `locale`,
+  `previousSlug` when the address moved) for a published post that was created, edited,
+  published, restored or published on its date; `post:gone` for one that was unpublished or
+  deleted, under the address it had. Only addresses travel, after commit; a post that was never
+  published is never announced (`src/live.ts`). The edit locks stay on `kon:blog:lock:<post>`,
+  for the team; the KTG CMS editor joins the presence room of the same name to show who else is
+  in the post.
+- **Content releases (2.5.0).** With a core that has `/api/releases`, a release can carry
+  `blog:post` changes: `publish` or `unpublish` a post with the rest of a patch day, in the
+  release's single transaction. After commit a published post emits `blog:post:published` (the
+  newsletter's auto-send) and is announced on the live feed; the release's revert puts each post's
+  status and date back. A post scheduled by hand and then put in a release publishes with the
+  release (`src/releases.ts`).
 - **Cache.** List answers are cached for 60 seconds and invalidated by every write.
 - **History.** Creating a post, and every save that changes its title, text, excerpt, blocks, SEO
   fields, template or images, writes a revision (the newest 50 are kept). A post older than the
@@ -151,12 +164,31 @@ a translation was made from, and when it last matched it), `review_state` (`none
   whoever asks.
 - **Game patch (2.4.0).** `gamePatch` is the version a post was written for; a site compares it
   with kon-games' `currentPatch` to say a guide may be out of date.
+- **Translate with AI (2.5.0).** On the site's own key: a site administrator picks the core agent
+  identity that translates and a daily limit of model calls (`PUT /ai/settings`; the model and its
+  key are that agent's, set in the panel's Secrets). `POST /:id/ai-translations` translates one
+  post and waits; `POST /ai/translation-jobs` takes post ids or a filter and up to 10 languages and
+  runs one background job per post × language on the core's queue, with progress at
+  `GET /ai/translation-jobs/:jobId`. A language the group lacks becomes a new **draft** made as
+  `create-translation` makes one; a version translated from that post is never touched: the fresh
+  translation becomes the requester's **autosave** of it, to review, save and then mark current
+  with `POST /:id/translation-current`. Title, excerpt, BLUF, FAQ, SEO fields, image alt texts and
+  captions and the text of `richtext`, `hero`, `callout`, `spoiler`, `embed` and
+  `facebook-group` blocks are translated; block ids, Markdown, links and every other block stay as
+  they are, and a translation that changes a link is refused. Each result gets an editorial note
+  and a row in `blog_ai_translations` with its agent, provider, model and trace. Nothing is
+  published. Migration `0016`.
 - **Coming from WordPress.** The separate kon `kon-wordpress` imports a WordPress export into these
   tables (`POST /api/wordpress/import`); its posts carry `source.type = "wordpress"`. Install it for
   the move only.
 
 ## Limits
 
+- AI translation is one model call per 12,000 characters of text (at most 8 per post: a longer
+  post is a `409`), and the daily limit counts calls, not posts. The slug of an AI draft is
+  `<slug>-<locale>`, not translated. An autosave the AI wrote is seen by whoever asked for it only
+  (an autosave belongs to one writer); the note on the post says whose it is. A bulk request is at
+  most 50 posts and 100 translations.
 - A signed-in reader's list is never cached (what they may read depends on who they are), so
   member traffic costs a query per page; anonymous and team pages are cached as before.
 - A members or paid post is mailed as its excerpt and a link, never its body: a campaign goes to
@@ -242,12 +274,20 @@ Writes and editor tools (staff: see [Who can do what](#who-can-do-what)):
 | `DELETE /api/blog/:id/preview-link` | staff | Revokes the link. `{ revoked }`. |
 | `GET /api/blog/:id/translations` | staff | `{ groupId, docs, missingLocales }`: every post of the translation group, drafts included, with `locale`, `status`, `current`, `translatedFromId` and `outdated`. Query `locales=es,en,pt` (default: every language the blog uses) sets which are missing. |
 | `POST /api/blog/:id/translations` | staff | Creates a draft in another language from this post (`201`) and ties both to one group. Body `locale`, optional `title`, `slug` (default `<slug>-<locale>`), `copyContent` (default true), `authorId`. `409` if the group already has that language (`existingId`) or the slug is taken; `400` for the post's own language. |
+| `POST /api/blog/:id/ai-translations` | staff | Translates the post into `locale` with AI and waits (`201`): `{ translation, post, autosave }`. A missing language is a new draft (`post`; optional `authorId` as on `create-translation`); a version translated from this post gets the caller's autosave instead (`autosave`), the post untouched. `400` own language; `409` no agent engine, no agent chosen, unsaved work of the caller on that version, a version translated from another post, or a taken slug; `429` past today's calls; `502` an unusable answer (nothing written); `422` a filter stopped it. |
+| `GET /api/blog/:id/ai-translations` | staff | `{ docs, limit, offset, hasMore }`: the AI translations the post was the source or the result of, with `kind`, `status` and `generated` (agent, provider, model, trace). Query `limit` (≤100), `offset`. |
 | `POST /api/blog/:id/translation-current` | staff | Marks a translation as matching its original again (`outdated: false` until the original changes). `400` for a post that is not a translation. |
 | `POST /api/blog/:id/schedule` | staff | Body `publishedAt` (a future instant): sets `status: scheduled` and who scheduled it; the scheduler publishes it when the time comes. `400` for a past time. |
 | `GET /api/blog/calendar` | staff | `{ docs, truncated }`: the posts dated from `from` (inclusive) to `to` (exclusive, at most 93 days later), oldest first: drafts by `plannedAt`, published and scheduled posts by `publishedAt`. Each has `date`, `dateKind` (`planned`, `scheduled`, `published`) and `collection`. Optional `collection`, `withoutCollection` as on the list. At most 1000 posts. |
 | `GET /api/blog/review-queue` | staff | Paginated `{ docs, totalDocs, page, hasNextPage }` of the posts in one review state (`state`, default `requested`), oldest request first. Query `limit` (≤100), `page`. |
 | `POST /api/blog/:id/review/approve` | staff | Approves a post under review. `409` when nobody asked for a review. |
 | `POST /api/blog/:id/review/changes` | staff | Sends it back to its writer (`changes_requested`); optional `note` is kept on the post. |
+| `GET /api/blog/ai/settings` | staff | `{ settings, engine, ready, queue, callsLeftToday }`: the agent that translates (`translatorAgentId`) and `dailyLimit`. |
+| `PUT /api/blog/ai/settings` | admin | Body `translatorAgentId` (null turns AI translation off) and `dailyLimit` (0 to 100000, default 200). A person who is a site administrator only. |
+| `POST /api/blog/ai/translation-jobs` | staff | Body `postIds` (≤50) or `filter` (`status`, `locale`, `collection`, `withoutCollection`: the originals that match, ≤50), `locales` (≤10), `includeCurrent`, `authorId`. `202` with `{ job, items, notFound }`: every post × language planned as `queued` or `skipped` with the reason. `400` past 100 translations, `429` past today's calls, `409` without a job queue or an agent. |
+| `GET /api/blog/ai/translation-jobs` | staff | `{ docs, limit, offset, hasMore }` of the jobs, newest first, with `counts` and `finished`. |
+| `GET /api/blog/ai/translation-jobs/:jobId` | staff | `{ job, items }`: the progress, and each item's `status`, `targetPostId`, `autosaveId`, `error` and `generated`. |
+| `POST /api/blog/ai/translation-jobs/:jobId/cancel` | staff | Queued items become `cancelled`; running ones older than 15 minutes `failed`. What was written stays. |
 | `GET /api/blog/contributors` | admin | `{ docs }` of the contributors with `name`, `addedBy`, `createdAt`. |
 | `PUT /api/blog/contributors/:userId` | admin | Makes an existing account a contributor (idempotent). `404` for an account that does not exist. |
 | `DELETE /api/blog/contributors/:userId` | admin | Stops it being one; its posts stay. `{ removed }`. |
@@ -289,6 +329,8 @@ The policy is `src/blog.policy.ts`, with two resources:
 | `blog_post` | `review` | staff, as above |
 | `blog_post` | `contribute` | staff, or any signed-in person who is not an agent; the handler then requires a row in `blog_contributors` and a post the caller signs |
 | `blog_category` | `create`, `update`, `delete` | staff, as above |
+| `blog_ai` | `viewSettings`, `translate` | staff, as above |
+| `blog_ai` | `configure` | role `admin` only (the handler also refuses an agent with `admin` scopes) |
 
 An ordinary signed-in account is not staff: writes answer `403` (and `401` without a session).
 `content:edit` does not open the blog.
@@ -301,14 +343,17 @@ live in the handlers.
 
 ## Configuration
 
-None. The kon reads no environment variables or settings. The SEO and GEO routes take the site
+No environment variables. AI translation is off until a site administrator chooses an agent with
+`PUT /api/blog/ai/settings` (stored in `blog_ai_settings`); it needs the core's agent engine, and
+bulk translation the core's job queue for kons (`ctx.queue`, queue `blog:ai-translations`). The SEO and GEO routes take the site
 name and base URL from their `siteName` and `baseUrl` query parameters (defaults: `Kitsuden CMS`
 and the API's own origin).
 
 ## Agents and MCP
 
-Every operation except `refresh-og-cache` (it calls Facebook with a caller-chosen base URL) and
-`preview-by-token` (a public read for people who hold a link) is an MCP tool named
+Every operation except `refresh-og-cache` (it calls Facebook with a caller-chosen base URL),
+`preview-by-token` (a public read for people who hold a link) and `update-ai-settings` (which agent
+and key the site's AI spends on is an administrator's call) is an MCP tool named
 `blog__<operation>`:
 
 | Operation | MCP tool | Fine scope | Writes | Sensitive |
@@ -364,13 +409,22 @@ Every operation except `refresh-og-cache` (it calls Facebook with a caller-chose
 | `approve-review` | `blog__approve-review` | `kon:blog:approve-review` | yes | yes |
 | `request-changes` | `blog__request-changes` | `kon:blog:request-changes` | yes | no |
 | `mark-translation-current` | `blog__mark-translation-current` | `kon:blog:mark-translation-current` | yes | no |
+| `get-ai-settings` | `blog__get-ai-settings` | `kon:blog:get-ai-settings` | no | no |
+| `translate-post-with-ai` | `blog__translate-post-with-ai` | `kon:blog:translate-post-with-ai` | yes | no |
+| `list-post-ai-translations` | `blog__list-post-ai-translations` | `kon:blog:list-post-ai-translations` | no | no |
+| `start-ai-translation-job` | `blog__start-ai-translation-job` | `kon:blog:start-ai-translation-job` | yes | yes |
+| `list-ai-translation-jobs` | `blog__list-ai-translation-jobs` | `kon:blog:list-ai-translation-jobs` | no | no |
+| `get-ai-translation-job` | `blog__get-ai-translation-job` | `kon:blog:get-ai-translation-job` | no | no |
+| `cancel-ai-translation-job` | `blog__cancel-ai-translation-job` | `kon:blog:cancel-ai-translation-job` | yes | no |
+| `update-ai-settings` | not exposed | `kon:blog:update-ai-settings` | yes | no |
 | `preview-by-token` | not exposed | none (public) | no | no |
 | `refresh-og-cache` | not exposed | `kon:blog:refresh-og-cache` | no | no |
 
 The policy scopes `blog_post:<action>` and `blog_category:<action>` also grant them. When an admin
 turns human approval on, `publish-post`, `schedule-post`, `approve-review`, `add-contributor`,
-`delete-post`, `delete-category` and `create-preview-link` (it takes a draft outside the team) are
-the ones held by default. An agent cannot schedule through `create-post` or `update-post` either
+`delete-post`, `delete-category`, `create-preview-link` (it takes a draft outside the team) and
+`start-ai-translation-job` (it spends the site's AI budget on many posts) are the ones held by
+default. An agent cannot schedule through `create-post` or `update-post` either
 (`403`), and is never a contributor. Notes for agents: [AGENTS.md](AGENTS.md).
 
 ## Guides
@@ -394,6 +448,7 @@ the ones held by default. An agent cannot schedule through `create-post` or `upd
 | `tests/unit/blog-docs-review-fixes.test.ts` | `blog:post:published` on create-as-published, category `description`, `og:locale` from the post language. |
 | `tests/unit/blog-and-comments.test.ts` | Comment thread info and counts on posts. |
 | `tests/unit/english-block-keys.test.ts` | `0010_english_block_keys.sql` and the 422 for old keys. |
+| `tests/unit/blog-ai-translation.test.ts` | AI translation: settings, one post (draft, autosave, links, provenance, limits), bulk jobs (plan, per-item failures, cancel), migration `0016`. |
 | `tests/unit/event-blog-newsletter.test.ts` | The `blog:post:published` event kon-newsletter listens to. |
 | `kons/kon-blog/blog.simple.test.ts`, `kons/kon-blog/blog.sandbox.test.ts` | Bun tests of the router and SEO helpers. |
 
@@ -402,6 +457,7 @@ pnpm vitest run tests/unit/sec-blog-routes.test.ts
 pnpm vitest run tests/unit/sec-blog-sanitize.test.ts
 pnpm vitest run tests/unit/drafts-not-public.test.ts
 pnpm vitest run tests/unit/blog-publish-on-edit.test.ts
+pnpm vitest run tests/unit/blog-ai-translation.test.ts
 pnpm test:bun        # the bun tests in kons/kon-blog (needs Bun)
 ```
 

@@ -91,12 +91,15 @@ It is a `stable`, tier `essential` kon: most sites run it, so behaviour changes 
 | `src/workflow.ts` | The scheduler (`publishDue`, `blogSchedules`), `schedule-post`, edit locks (`lockHeldByOther`, `LOCK_SECONDS`), notes, review, contributors and `/mine`, `mark-translation-current`; `agentMaySetStatus`. |
 | `src/sites.ts` | Which collection owns a post (`siteCondition`, `ownerCollectionSql`, `collectionsInstalled`) and save warnings (`blockWarnings`, `withWarnings`). |
 | `src/editorial.ts` | Revisions (`recordRevision`, `REVISION_FIELDS`, `MAX_REVISIONS`), autosave, preview links (`tokenHash`), authors and translations: their operations, added to the list by `routes.ts`. |
+| `src/ai-translate.ts` | AI translation's door to the model: `aiRun` (`ctx.agents.run`, no tools), `parseJsonAnswer`, the daily limit (`useQuota`), the segments of a post (`segmentsOf`: which fields and block types are translated), chunks and the links check. |
+| `src/ai-translate.routes.ts` | Its operations (`/ai/settings`, `/:id/ai-translations`, `/ai/translation-jobs`), the `blog_ai` policy, the plan (draft or autosave), the writes, and the queue handler `processAiTranslationItem` (registered in `onStartup`). |
+| `src/ai-translate.schema.ts` | Its tables (migration 0016), re-exported by `schema.local.ts`. |
 | `src/content-target.ts` | `blogContentTarget`: creates a post from another source (used by `promote-from-source`). |
 | `src/content-utils.ts` | Slug, template, excerpt and reading-time helpers for content targets. |
 | `src/schema.local.ts` | Drizzle tables, enum, relations and types. |
 | `src/schema.ts` | Re-exports `schema.local.ts`. |
 | `blog.simple.test.ts`, `blog.sandbox.test.ts` | Bun tests (run with `pnpm test:bun`). |
-| `migrations/0000_initial.sql` … `0014_sites_and_plans.sql` | Schema chain; `history.json` lists renamed files and previous checksums. |
+| `migrations/0000_initial.sql` … `0016_ai_translation.sql` | Schema chain; `history.json` lists renamed files and previous checksums. |
 | `*_GUIDE.md`, `DATAEXPLORER_CONFIG.md` | Guides linked from the README. |
 | `tsconfig.json` | Extends `../../tsconfig.kons.json`. |
 
@@ -117,6 +120,11 @@ It is a `stable`, tier `essential` kon: most sites run it, so behaviour changes 
 - **The history never fails a save.** `recordRevision` runs in its own savepoint (`attemptSql`) and
   logs a warning; a revision keeps only `REVISION_FIELDS`, so restoring cannot publish, unpublish,
   move a slug or change the author.
+- **The AI never publishes and never writes a live row.** A missing language is a new `draft`; an
+  existing translation gets the requester's autosave, and only when they have none (`409`
+  otherwise). The model runs with `allowedTools: []`, only as the agent chosen in
+  `blog_ai_settings`, after the daily quota is taken outside the request's transaction; a
+  translated segment must keep its links, or nothing is written.
 - **An autosave never changes the post** and belongs to one writer; its body schema is strict.
 - **`create-translation` does not move the original's `updatedAt`** when it puts it in a group: an
   editor that has the original open must still be able to save.
@@ -197,6 +205,7 @@ pnpm test:bun
 - `src/editorial.ts`, `migrations/0011_*`: `blog-editorial`.
 - `src/sites.ts`, `migrations/0014_*` (site filter, game order, calendar, warnings): `blog-editorial`; the panel's warning: `kon-blog-admin-view`.
 - `src/workflow.ts`, `migrations/0013_*` (scheduler, locks, notes, review, contributors, translation state): `blog-editorial`; the panel's lock: `kon-blog-admin-view`.
+- `src/ai-translate*.ts`, `migrations/0016_*` (AI translation): `blog-ai-translation`.
 - `migrations/0012_*`, `admin-src/body-blocks.ts`: `blog-body-in-blocks`, `kon-blog-editor`,
   `kon-blog-admin-view`.
 - `src/sanitize.ts`: `sec-blog-sanitize`, `english-block-keys`.

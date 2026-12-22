@@ -54,6 +54,7 @@ import { z } from "@kitsuden/kon-sdk/zod";
 // Registers the "game" policy (side-effect).
 import "./games.policy";
 import type { GamesDb } from "./games.db";
+import { registerGamePatchKind } from "./games.releases";
 import {
   failureResponse,
   gameToServe,
@@ -264,6 +265,9 @@ export function gamesOperations(ctx: KonContext): AnyOperation[] {
 
   // Helper to get db instance
   const dbInstance = db.instance as GamesDb;
+
+  // A content release can move `currentPatch` with the posts that go with it (games.releases.ts).
+  registerGamePatchKind(ctx, dbInstance);
 
   // ═══════════════════════════════════════════════════════════════════════════
   // PUBLIC/SPECIFIC ROUTES (must come before parameterized routes)

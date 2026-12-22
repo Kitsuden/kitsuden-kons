@@ -43,6 +43,7 @@ import { isTeam } from "./blog.policy";
 import { recordRevision, type EditorialDeps } from "./editorial";
 import { oldBlockKeysError, sanitizeBlocks } from "./sanitize";
 import { blogContributors, blogPostLocks, blogPostNotes, blogPosts } from "./schema";
+import { announcePost, blogChannelAuthorizer, wireLiveFeed } from "./live";
 import { publishedEventFor } from "./published-event";
 import { ownersOf, siteCondition, withWarnings } from "./sites";
 import { FullEntry, Input, ParamId } from "./schemas";
@@ -85,6 +86,7 @@ export async function publishDue(ctx: KonContext, at: Date): Promise<string[]> {
   for (const post of published) {
     await ctx.cache.invalidate(`blog:post:${post.id}`);
     ctx.events.emit("blog:post:published", await publishedEventFor(ctx, post));
+    announcePost(ctx, null, post);
     ctx.logger.info("Blog post published on its date", { postId: post.id, scheduledBy: post.scheduledBy });
   }
   return published.map((p) => p.id);
@@ -680,8 +682,10 @@ export function workflowPostOperations(ctx: KonContext, deps: EditorialDeps): An
   const { db, postById, mayWorkOn, nameOf, invalidate } = helpers(ctx, deps);
   const ops: AnyOperation[] = [];
 
-  // Locks are announced to the team on `kon:blog:lock:<postId>`.
-  ctx.realtime?.channels?.((rest, user) => rest.startsWith("lock:") && (user.role === "admin" || user.role === "editor"));
+  // Locks are announced to the team on `kon:blog:lock:<postId>`; published posts to anyone on
+  // `kon:blog:published` (src/live.ts).
+  ctx.realtime?.channels?.(blogChannelAuthorizer);
+  wireLiveFeed(ctx);
   const announce = (postId: string, message: unknown) => {
     try {
       ctx.realtime?.broadcast(`kon:blog:lock:${postId}`, message);

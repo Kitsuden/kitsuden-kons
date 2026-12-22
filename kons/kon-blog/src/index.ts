@@ -35,6 +35,7 @@
  */
 
 import { blogSchedules } from "./workflow";
+import { registerBlogAiQueue } from "./ai-translate.routes";
 import { defineKonSdk } from "@kitsuden/kon-sdk";
 import type { KonDefinition, KonContext } from "@kitsuden/shared";
 
@@ -171,6 +172,8 @@ const hooks: KonHooks = {
    * onStartup: Verify tables exist
    */
   onStartup: async (ctx: KonContext) => {
+    // Bulk AI translation runs one queue job per post × language (src/ai-translate.routes.ts).
+    registerBlogAiQueue(ctx);
     ctx.logger.info("[Blog] Verifying database tables...");
 
     try {

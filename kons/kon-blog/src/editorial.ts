@@ -48,6 +48,7 @@ import {
   blogPostsToTags,
   blogPreviewLinks,
 } from "./schema";
+import { announcePost } from "./live";
 import { FullEntry, Input, ParamId } from "./schemas";
 
 type Db = KonContext["db"]["instance"];
@@ -587,6 +588,7 @@ export function editorialPostOperations(ctx: KonContext, deps: EditorialDeps): A
         await cache.invalidate("blog:list:*");
         await cache.invalidate(`blog:post:${id}`);
         realtime.broadcast(`blog:post:${id}`, { type: "update", data: after });
+        announcePost(ctx, before, after);
         ctx.logger.info("Blog post restored to a revision", { postId: id, revisionId });
         return c.json(after);
       },
