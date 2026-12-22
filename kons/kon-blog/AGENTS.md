@@ -42,6 +42,8 @@ It is a `stable`, tier `essential` kon: most sites run it, so behaviour changes 
 - **Authors.** `list-authors` gives the account ids usable as `authorId`.
 - **Preview links.** `create-preview-link` returns a token ONCE; anyone holding it reads the post
   unpublished until it expires. Report the link to the person who asked; never post it elsewhere.
+  With `unsaved: true` the link also shows the maker's own autosave (only theirs) over the saved
+  post; the read answers `unsaved: true` when it does.
 - **Approval.** `publish-post`, `schedule-post`, `approve-review`, `add-contributor`, `delete-post`,
   `delete-category` and `create-preview-link` are sensitive: with human approval on they come back
   `202 KITSUDEN_E_APPROVAL_REQUIRED`. Report it, do not retry.
