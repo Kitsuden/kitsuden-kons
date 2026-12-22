@@ -59,7 +59,7 @@ banner. See [Configuration](#configuration).
 | Route | Who | What it does |
 | --- | --- | --- |
 | `GET /api/streamers` | anyone | Paginated list (`limit` default 50, max 200; `page`). Filters `platform`, `live=true`. `sort` is a column, `-` for descending (default `-followerCount`); an unknown column falls back to the default. |
-| `GET /api/streamers/site-live` | anyone | Whether the site's own Twitch channel is live: `{ configured, live, reason? }`, `live` being `{ login, url, title, game, viewers, thumbnail }` or `null`. Cached 60 s. Never fails because of Twitch: offline and "Twitch did not answer" are both `live: null`. |
+| `GET /api/streamers/site-live` | anyone | Whether the site's own Twitch channel is live: `{ configured, live }`, `live` being `{ login, url, title, game, viewers, thumbnail }` or `null`. Cached 60 s. Never fails because of Twitch: offline and "Twitch did not answer" are both `live: null`. |
 | `GET /api/streamers/live` | anyone | Live streamers, most viewers first: `limit` (1-20, default 20) and `offset`; `hasMore` says whether more are live. |
 | `GET /api/streamers/slug/:slug` | anyone | One streamer by slug, with `games` (`gameId`, `isPrimary`). |
 | `POST /api/streamers/sync/status` | staff | Batch of up to 500 updates matched by `platform` + `channelId`; sets `isLive`, `viewerCount`, `currentStreamTitle`, `thumbnailId` and `lastSyncedAt`. Unmatched channels are skipped. Returns `{ synced, total }`. |
@@ -105,7 +105,7 @@ setting.
 - **The channel:** General settings → Social → Twitch in the admin panel, the channel login (what
   goes in the channel's URL), not the whole address.
 - **`TWITCH_CLIENT_ID`, `TWITCH_CLIENT_SECRET`:** in the API's environment, from an app registered
-  at dev.twitch.tv. Without them the route answers `configured: false` with a `reason`.
+  at dev.twitch.tv. Without them the route answers `configured: false` and the log says which are missing.
 
 ## Agents and MCP
 

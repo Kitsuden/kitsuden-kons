@@ -142,6 +142,7 @@ beforeAll(async () => {
   // Twice: the file is idempotent.
   await applyKonBlogMigration(client, "0015_access_email_and_patch.sql");
   await applyKonBlogMigration(client, "0011_revisions_and_preview_links.sql");
+  await applyKonBlogMigration(client, "0016_preview_unsaved.sql");
   await client.exec(`
     CREATE TRIGGER blog_posts_search_trigger BEFORE INSERT OR UPDATE ON blog_posts
       FOR EACH ROW EXECUTE FUNCTION blog_posts_search_update();

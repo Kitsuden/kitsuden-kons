@@ -77,13 +77,11 @@ describe("the reader", () => {
     expect(client).not.toHaveBeenCalled();
   });
 
-  it("no credentials: not configured, and it says which variables are missing", async () => {
-    const read = siteLiveReader({ social: async () => ({ twitch: "mychannel" }), client: null });
-    expect(await read()).toEqual({
-      configured: false,
-      live: null,
-      reason: "Missing TWITCH_CLIENT_ID / TWITCH_CLIENT_SECRET",
-    });
+  it("no credentials: not configured; the log, not the public answer, says which are missing", async () => {
+    const warn = vi.fn();
+    const read = siteLiveReader({ social: async () => ({ twitch: "mychannel" }), client: null, warn });
+    expect(await read()).toEqual({ configured: false, live: null });
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("TWITCH_CLIENT_ID"));
   });
 
   it("Twitch fails: the page does not go down, it reads as «not live»", async () => {
@@ -127,6 +125,19 @@ describe("the reader", () => {
     clock += 2_000;
     await read();
     expect(client).toHaveBeenCalledTimes(2);
+  });
+
+  it("visitors who arrive together while the cache is empty share one question to Twitch", async () => {
+    let answer!: (value: typeof STREAM) => void;
+    const client = vi.fn<TwitchLiveClient>(() => new Promise((resolve) => (answer = resolve)));
+    const read = siteLiveReader({ social: async () => ({ twitch: "mychannel" }), client });
+
+    const visits = Promise.all([read(), read(), read()]);
+    await vi.waitFor(() => expect(client).toHaveBeenCalled());
+    answer(STREAM);
+    const answers = await visits;
+    expect(client).toHaveBeenCalledTimes(1);
+    expect(new Set(answers.map((a) => a.live?.viewers))).toEqual(new Set([42]));
   });
 });
 
@@ -173,6 +184,33 @@ describe("the Twitch client", () => {
     expect(streams.url).toBe("https://api.twitch.tv/helix/streams?user_login=mychannel");
     expect(streams.init.headers).toMatchObject({ "client-id": "the-id", authorization: "Bearer tok" });
   });
+
+  it("asks for one token however many calls start together, and keeps it when Twitch gives no expiry", async () => {
+    let tokens = 0;
+    vi.stubGlobal("fetch", async (url: string) => {
+      if (String(url).includes("oauth2/token")) {
+        tokens++;
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        // No `expires_in`: it used to make the expiry NaN, and the token was asked for again on
+        // every call.
+        return Response.json({ access_token: "tok2" });
+      }
+      return Response.json({ data: [] });
+    });
+    // Its own credentials so no token from another test is reused.
+    const client = twitchLiveClient({ TWITCH_CLIENT_ID: "id-2", TWITCH_CLIENT_SECRET: "s-2" })!;
+    await Promise.all([client("a_channel"), client("b_channel"), client("c_channel")]);
+    await client("d_channel");
+    expect(tokens).toBeLessThanOrEqual(1);
+  });
+
+  it("refuses a token answer without a token", async () => {
+    vi.stubGlobal("fetch", async (url: string) =>
+      String(url).includes("oauth2/token") ? Response.json({}) : Response.json({ data: [] })
+    );
+    const client = twitchLiveClient({ TWITCH_CLIENT_ID: "id-3", TWITCH_CLIENT_SECRET: "s-3" })!;
+    await expect(client("a_channel")).rejects.toThrow(/without a token/);
+  });
 });
 
 describe("GET /site-live", () => {
@@ -183,27 +221,28 @@ describe("GET /site-live", () => {
   });
   afterEach(() => vi.unstubAllEnvs());
 
-  function router(site?: { social?: () => Promise<Record<string, unknown>> }) {
-    const auth = { requireAuth: (async (_c, next) => next()) as MiddlewareHandler };
-    return createStreamersRouter({ db: { instance: {} }, auth, site } as any);
+  function router(
+    site?: { social?: () => Promise<Record<string, unknown>> },
+    requireAuth: MiddlewareHandler = async (_c, next) => next()
+  ) {
+    return createStreamersRouter({ db: { instance: {} }, auth: { requireAuth }, site } as any);
   }
 
   it("is public and is not taken for a streamer id", async () => {
-    const res = await router({ social: async () => ({}) }).request("/site-live");
+    // An auth that turns everybody away: a route behind it would answer 401.
+    const requireAuth = vi.fn<MiddlewareHandler>(async (c) => c.json({ error: "sign in" }, 401));
+    const res = await router({ social: async () => ({}) }, requireAuth).request("/site-live");
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ configured: false, live: null });
+    expect(requireAuth).not.toHaveBeenCalled();
   });
 
   it("reads the channel from the site's links the host hands over", async () => {
     const social = vi.fn(async () => ({ twitch: "mychannel" }));
     const res = await router({ social }).request("/site-live");
     expect(social).toHaveBeenCalled();
-    // The channel is there; the credentials are not.
-    expect(await res.json()).toEqual({
-      configured: false,
-      live: null,
-      reason: "Missing TWITCH_CLIENT_ID / TWITCH_CLIENT_SECRET",
-    });
+    // The channel is there; the credentials are not (the log says so, not the answer).
+    expect(await res.json()).toEqual({ configured: false, live: null });
   });
 
   it("answers on a host that hands over no site links", async () => {
