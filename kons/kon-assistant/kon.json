@@ -1,6 +1,7 @@
 {
   "$schema": "../../schemas/kon-schema.json",
   "id": "kon-assistant",
+  "formerIds": ["kon-chat"],
   "name": "Assistant",
   "description": "The conversational face of the core's agents: team assistants with tool groups, public website bots with an embeddable widget answering from what you teach them, and bots answering koe's customer channels",
   "version": "2.0.0",
@@ -15,6 +16,9 @@
     "path": "/api/assistant",
     "formerPaths": ["/api/chat"],
     "router": "createKonAssistant"
+  },
+  "queues": {
+    "formerNames": ["chat-channel-turns"]
   },
   "entryPoint": "./index.ts",
   "tables": [

@@ -6,8 +6,9 @@ Repository-wide rules: [../../AGENTS.md](../../AGENTS.md).
 ## What it is
 
 The streamers a site features (`streamers`) and the games each one plays (`games_to_streamers`),
-mounted at `/api/streamers`. Reading is public; every write is for site staff. Live status is
-pushed in by a sync job; the kon calls no streaming platform itself.
+mounted at `/api/streamers`. Reading is public; every write is for site staff. Live status of
+the listed streamers is pushed in by a sync job. The only call to a streaming platform is
+`get-site-live`: it asks Twitch whether the site's own channel is live.
 
 ## Calling it
 
@@ -16,6 +17,10 @@ pushed in by a sync job; the kon calls no streaming platform itself.
   `streamer:update`, `streamer:delete`, `streamer:sync`, or `streamer:*`; the kon-wide
   `streamers:*`; or a fine scope such as `kon:streamers:update-streamer`. `content:edit` is not
   enough. Example for a sync agent: `["streamer:sync"]`.
+- `get-site-live` (`{ configured, live, reason? }`) is about the SITE's channel, the one saved in
+  General settings → Social, not about a streamer row. `configured: false` is not an error: no
+  channel is saved or the API has no Twitch credentials. `live: null` means offline, or Twitch did
+  not answer; it is cached for 60 s, so asking again sooner returns the same answer.
 - MCP tools (`streamers__<op>`): `list-streamers` (`docs` plus pagination totals), `list-live`
   (`docs`, `totalDocs` of the page, `hasMore`; `limit` 1-20, default 20, and `offset`), `get-streamer-by-slug` (the streamer plus `games`), `get-streamer`,
   `create-streamer` (the new row, 201), `update-streamer` (the updated row), `delete-streamer`
@@ -39,8 +44,9 @@ pushed in by a sync job; the kon calls no streaming platform itself.
 | --- | --- |
 | `index.ts` | `defineKonSdk` (mount, admin view copied from `kon.json`, dependencies) and the startup check that both tables exist. |
 | `operations.ts` | `KON_ID`, the `registry()` helper that turns `app.get(path, declaration, handler)` into SDK operations, `OF_TEAM(action)`. |
-| `streamers.routes.ts` | The eight operations, `cleanStreamer` (write validation), the sortable-column list. |
+| `streamers.routes.ts` | The nine operations, `cleanStreamer` (write validation), the sortable-column list. |
 | `streamers.policy.ts` | The `streamer` policy: `create`, `update`, `delete`, `sync` for admin or editor. |
+| `streamers.twitch.ts` | `get-site-live`: the Twitch client (app token, one stream by login), the login check and the 60 s reader. The only file that calls a platform. |
 | `streamers.schema.ts` | Drizzle tables `streamers`, `games_to_streamers` and the enum `streamers_platform`. |
 | `streamers.db.ts` | The typed Drizzle client type. |
 | `migrations/0000_base_tables.sql` | Creates the enum, both tables, indexes, and the `games` foreign key when `games` exists. |
@@ -81,5 +87,6 @@ pnpm vitest run tests/unit/sec-esports-streamers.test.ts                    # po
 pnpm vitest run tests/unit/streamers-and-collections-malformed-ids.test.ts  # :id handling
 pnpm vitest run tests/unit/streamers-unique-channel.test.ts                 # 409s, live fields, migration 0002
 pnpm vitest run tests/unit/kon-streamers-live-pagination.test.ts          # list-live pages
+pnpm vitest run tests/unit/kon-streamers-site-live.test.ts                # get-site-live, with a stand-in for Twitch
 pnpm vitest run tests/guards/kon-docs.test.ts -t "kon-streamers"            # these docs
 ```

@@ -26,8 +26,8 @@ afterwards. No other kon is required, but a thread can only hang from a subject 
 | `comments` | One row per comment: subject (`subject_type`, `subject_id`), `parent_id`, `depth` (stored at write time), `body`, `status`, denormalized `score`, `author_id`, a copy of the author's display name (`author_name`). |
 | `comment_votes` | One row per account and comment (unique on `comment_id, user_id`), `value` +1 or -1. It is the source of truth for `comments.score`, which is recounted from it on every vote. |
 
-- **Subjects.** The valid subject types come from `COMMENTABLE_SUBJECTS` in `@kitsuden/shared`
-  (the core), not from this kon: `blog_post` (`blog_posts`), `block_page` (`block_pages`) and
+- **Subjects.** The valid subject types are this kon's own vocabulary, `COMMENTABLE_SUBJECTS` in
+  `comments.subjects.ts` (the core held it until kon-comments 1.1): `blog_post` (`blog_posts`), `block_page` (`block_pages`) and
   `wiki_page` (`wiki_pages`). A comment can only be posted, and a thread only read, when the subject
   exists and the caller can see it (for blog posts and builder pages: `status = 'published'`,
   unless the caller is admin or editor). There is no foreign key to the subject.

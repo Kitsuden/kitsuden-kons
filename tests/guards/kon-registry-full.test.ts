@@ -92,20 +92,23 @@ describe("KON_REGISTRY", () => {
     expect(broken).toEqual([]);
   });
 
-  it("hand curation takes precedence over what is derived", () => {
-    // kon-crm is curated: it carries `referencedBy`, which cannot be deduced from the
-    // manifest. If the derived data overwrote it, the graph would be lost.
+  it("a kon's card says what its manifest says, whoever wrote it", () => {
+    // The core used to carry a hand-written card for kon-crm (its own colour, a reference graph).
+    // It no longer names any kon from outside the core: the card is derived from kon.json, and the
+    // graph is read from the database's foreign keys. This holds on both cores, the one that
+    // still has the card and the one that does not, so it does not assert the colour's value.
     const crm = KON_REGISTRY.find((k) => k.key === "kon-crm");
+    const manifest = JSON.parse(readFileSync(join(KONS, "kon-crm", "kon.json"), "utf8"));
 
     expect(crm).toBeDefined();
     expect(crm!.category).toBe("optional");
-    expect(crm!.color).toBe("#E91E63");
+    expect(crm!.color).toMatch(/^(#[0-9a-f]{6}|hsl\(\d+, \d+%, \d+%\))$/i);
+    expect(crm!.dependsOn).toEqual(manifest.dependencies?.kons ?? []);
   });
 
-  it("fills the gaps of a curated record from the manifest", () => {
-    // kon-crm was curated with `tables: []` because its 6 tables lived in
-    // `database.tables`, the field nobody reads. The curated record keeps
-    // its own (color, category) and takes from the manifest what it lacked.
+  it("the tables of a card are the manifest's", () => {
+    // kon-crm's card once said `tables: []` because its 6 tables lived in
+    // `database.tables`, the field nobody reads.
     const crm = KON_REGISTRY.find((k) => k.key === "kon-crm")!;
     const manifest = JSON.parse(readFileSync(join(KONS, "kon-crm", "kon.json"), "utf8"));
 

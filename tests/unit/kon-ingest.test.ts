@@ -25,6 +25,7 @@ import { createRequire } from "node:module";
 import { resolve } from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
+import * as queueAccess from "../../.kitsuden/apps/api/src/lib/queue-kon-access";
 import { bindKonQueue } from "../../.kitsuden/apps/api/src/lib/queue-kon-access";
 import { createTestKonContext } from "../../.kitsuden/apps/api/src/lib/test-kon-context";
 import { runAsKon } from "../../.kitsuden/apps/api/src/lib/queue-kon-access";
@@ -249,6 +250,13 @@ beforeAll(async () => {
   const db = await dropToAppRole(client);
   const auth = testAuth();
   const host = rlsHost(db, auth);
+  // What kon-ingest claims in its kon.json (`queues`: `kitsuden-ingest`, `kitsuden-embeddings`), as
+  // the core's loader registers it. A core from before 2026-12-21 has no setKonQueueClaims: it held
+  // those names itself.
+  const manifest = JSON.parse(readFileSync(resolve(__dirname, "../../kons/kon-ingest/kon.json"), "utf8"));
+  (queueAccess as { setKonQueueClaims?: (claims: Map<string, unknown>) => unknown }).setKonQueueClaims?.(
+    new Map([["kon-ingest", manifest.queues]])
+  );
   // `ctx.queue` as the host binds it (lib/kon-setup.ts): the kon's id goes with each job, so the
   // core's allowlist (kon-ingest → `kitsuden-embeddings`) applies, not the refusal of unnamed callers.
   ctx = { ...createTestKonContext({ db: host.db as never, auth: auth as never } as never), queue: bindKonQueue("kon-ingest") as never };

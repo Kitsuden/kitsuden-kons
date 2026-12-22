@@ -127,6 +127,10 @@
             "null"
           ],
           "description": "Path to the schema module, relative to the kon root. Required if strategy is \"drizzle\"."
+        },
+        "merge": {
+          "type": "boolean",
+          "description": "false: the kon handles its own migrations and its Drizzle tables stay out of the core's merged schema (lib/schema-merger.ts)."
         }
       },
       "allOf": [
@@ -272,6 +276,52 @@
         }
       }
     },
+    "formerIds": {
+      "type": "array",
+      "items": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,63}$" },
+      "description": "Ids this kon had before a rename (\"kon-chat\"). An installation that still declares an old id loads this kon when the old one is gone."
+    },
+    "contracts": {
+      "type": "object",
+      "propertyNames": { "pattern": "^[a-z][a-z0-9-]{0,47}$" },
+      "additionalProperties": { "type": "integer", "minimum": 1 },
+      "description": "Public HTTP contracts the kon serves, with their major version ({ \"games\": 2 }). GET /api/version announces them while the kon is mounted; a name the core or another kon announces is ignored."
+    },
+    "queues": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "formerNames": {
+          "type": "array",
+          "items": { "type": "string", "pattern": "^[a-z][a-z0-9_.-]{1,80}\\*?$" },
+          "description": "Queue names the kon used before the rule \"namespace = short id\" (\"koe-*\" is a prefix). A name two kons claim goes to neither; a core name only when the core handed it over."
+        },
+        "coreQueues": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Core queues the kon queues jobs on, among those the core opens to kons (kitsuden-embeddings)."
+        }
+      },
+      "description": "Queue names the kon holds beyond its namespace (lib/queue-kon-access.ts)."
+    },
+    "events": {
+      "type": "object",
+      "properties": {
+        "namespaces": {
+          "type": "array",
+          "items": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,39}$" },
+          "description": "Event namespaces beyond the kon's short id, for events named before the rule (\"shop\" of kon-ecommerce). A namespace two kons claim goes to neither."
+        },
+        "public": { "type": "array", "items": { "type": "string" } },
+        "subscribers": {
+          "type": "object",
+          "additionalProperties": { "type": "array", "items": { "type": "string" } }
+        },
+        "emits": { "type": "object" },
+        "listens": { "type": "array", "items": { "type": "string" } }
+      },
+      "description": "What the kon emits and hears, and who may hear it (docs/kons/events.md)."
+    },
     "entryPoint": {
       "type": "string"
     },
@@ -352,6 +402,35 @@
       "type": "object",
       "additionalProperties": true,
       "properties": {
+        "team": {
+          "type": "boolean",
+          "description": "The team (administrators and editors) works in this kon: it is in the editors' menu too (GET /api/team/kons)."
+        },
+        "jump": {
+          "type": "string",
+          "pattern": "^[a-z]$",
+          "description": "With team: the letter after g that jumps to the kon in the panel."
+        },
+        "count": {
+          "type": "object",
+          "required": ["path", "label"],
+          "additionalProperties": false,
+          "properties": {
+            "path": {
+              "type": "string",
+              "pattern": "^/[a-z0-9_-]+(/[a-z0-9_-]+){0,5}$",
+              "description": "A GET under the kon's own mount answering { count }."
+            },
+            "label": {
+              "oneOf": [
+                { "type": "string" },
+                { "type": "object", "additionalProperties": { "type": "string" } }
+              ],
+              "description": "The tile's label, or one per language ({ \"en\": \"Posts\", \"es\": \"Artículos\" })."
+            }
+          },
+          "description": "With team: a count on the panel's home page."
+        },
         "enabled": {
           "type": "boolean"
         },

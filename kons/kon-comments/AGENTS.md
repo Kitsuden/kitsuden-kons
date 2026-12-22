@@ -6,7 +6,7 @@ Repository-wide rules: [../../AGENTS.md](../../AGENTS.md).
 ## What it is
 
 Polymorphic comments: a thread hangs from `(subjectType, subjectId)`, where the type is one of
-`COMMENTABLE_SUBJECTS` in `@kitsuden/shared` (`blog_post`, `block_page`, `wiki_page`). Replies up
+`COMMENTABLE_SUBJECTS` in `comments.subjects.ts` (`blog_post`, `block_page`, `wiki_page`). Replies up
 to depth 3, one vote per account, and moderation by status (`published`, `pending`, `hidden`).
 
 ## Calling it
@@ -84,8 +84,8 @@ to depth 3, one vote per account, and moderation by status (`published`, `pendin
 
 ## Changing it
 
-- **New commentable subject:** add it to `COMMENTABLE_SUBJECTS` in the core
-  (`packages/shared/src/comment-subjects.ts`), not here. This kon imports no other kon.
+- **New commentable subject:** add it to `COMMENTABLE_SUBJECTS` in `comments.subjects.ts`. It names
+  the table and columns; this kon imports no other kon. (The list lived in the core until 1.1.)
 - **New migration:** next number in `migrations/` (`0003_...`); never edit an applied one. Renames
   and comment-only edits of applied files go in `migrations/history.json`.
 - **New file at the root:** run `pnpm kon:sync`.

@@ -22,6 +22,7 @@ import { Hono } from "hono";
 import { beforeAll, describe, expect, it } from "vitest";
 
 import { hasOwnLimit } from "../../.kitsuden/apps/api/src/lib/body-limit";
+import * as eventAccess from "../../.kitsuden/apps/api/src/lib/kon-event-access";
 import {
   mayListenToKonEvent,
   setKonEventSharing,
@@ -38,7 +39,7 @@ const manifests = readdirSync(KONS, { withFileTypes: true })
         id: string;
         mount?: { path?: string; formerPaths?: string[] };
         http?: unknown;
-        events?: { public?: string[]; subscribers?: Record<string, string[]> };
+        events?: { public?: string[]; subscribers?: Record<string, string[]>; namespaces?: string[] };
       };
     } catch {
       return null;
@@ -47,6 +48,17 @@ const manifests = readdirSync(KONS, { withFileTypes: true })
   .filter((m) => m !== null);
 
 beforeAll(() => {
+  // The event namespaces the kons claim (`events.namespaces`: kon-ecommerce `shop`, kon-payments
+  // `payment`), as the core's loader registers them. A core from before 2026-12-21 has no
+  // setKonEventNamespaceClaims: it held those names itself.
+  (
+    eventAccess as {
+      setKonEventNamespaceClaims?: (claims: Map<string, string[]>, installed: string[]) => unknown;
+    }
+  ).setKonEventNamespaceClaims?.(
+    new Map(manifests.filter((m) => m.events?.namespaces).map((m) => [m.id, m.events!.namespaces!])),
+    manifests.map((m) => m.id)
+  );
   for (const m of manifests) {
     if (m.http && m.mount?.path) {
       registerKonHttp(m.id, [m.mount.path, ...(m.mount.formerPaths ?? [])], m.http);

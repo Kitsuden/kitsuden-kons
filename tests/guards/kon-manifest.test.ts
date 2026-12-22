@@ -26,6 +26,8 @@ import { describe, expect, it } from "vitest";
 const ROOT = join(__dirname, "..", "..");
 const KONS = join(ROOT, "kons");
 const SCHEMA = join(ROOT, ".kitsuden", "packages", "schemas", "kon-schema.json");
+/** This repository's copy, which documents keys a kon may use before the core it is tested against knows them. */
+const OWN_SCHEMA = join(ROOT, "schemas", "kon-schema.json");
 
 function listKons(): string[] {
   return readdirSync(KONS, { withFileTypes: true })
@@ -136,6 +138,27 @@ function isType(v: unknown, t: string): boolean {
   return typeof v === t;
 }
 
+/**
+ * The core's schema, plus the properties this repository's copy defines and the core's does not
+ * (at any depth, by `properties`). Kons ship ahead of the core: a new key (`schema.merge`,
+ * `events.namespaces`…) is documented here first, and a core that does not know it ignores it at
+ * runtime (it reads kon.json with a plain JSON.parse). Once the core has the key, this adds nothing.
+ * Every key the core defines is still validated by the core's definition.
+ */
+function withOwnAdditions(core: Json, own: Json | undefined): Json {
+  if (!own || typeof own !== "object") return core;
+  const out: Json = { ...core };
+  const coreProps = core.properties as Record<string, Json> | undefined;
+  const ownProps = own.properties as Record<string, Json> | undefined;
+  if (coreProps && ownProps) {
+    const merged: Record<string, Json> = {};
+    for (const [key, def] of Object.entries(coreProps)) merged[key] = withOwnAdditions(def, ownProps[key]);
+    for (const [key, def] of Object.entries(ownProps)) if (!(key in merged)) merged[key] = def;
+    out.properties = merged;
+  }
+  return out;
+}
+
 // ── Tests ──────────────────────────────────────────────────────────────────
 
 describe("kon-schema.json", () => {
@@ -151,7 +174,7 @@ describe("kon-schema.json", () => {
 });
 
 describe("all kon.json files satisfy the schema", () => {
-  const schema = read(SCHEMA) as Json;
+  const schema = withOwnAdditions(read(SCHEMA) as Json, existsSync(OWN_SCHEMA) ? (read(OWN_SCHEMA) as Json) : undefined);
 
   it.each(listKons())("%s", (kon) => {
     const failures = validate(read(join(KONS, kon, "kon.json")), schema);

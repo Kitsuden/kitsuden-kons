@@ -32,16 +32,17 @@ import {
   type AuthzUser,
   type AnyOperation,
 } from "@kitsuden/kon-sdk";
+import type { KonContext } from "@kitsuden/shared";
+import { inArray, sql } from "drizzle-orm";
+import type { Hono } from "hono";
+import { z } from "@kitsuden/kon-sdk/zod";
+
 import {
   isSubjectType,
   commentableSubject,
   COMMENTABLE_SUBJECTS,
   SUBJECT_TYPES,
-  type KonContext,
-} from "@kitsuden/shared";
-import { inArray, sql } from "drizzle-orm";
-import type { Hono } from "hono";
-import { z } from "@kitsuden/kon-sdk/zod";
+} from "./comments.subjects.js";
 
 import "./comments.policy.js";
 import {

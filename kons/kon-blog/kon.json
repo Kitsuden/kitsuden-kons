@@ -72,6 +72,15 @@
     ]
   },
   "admin": {
+    "team": true,
+    "jump": "b",
+    "count": {
+      "path": "/posts/count",
+      "label": {
+        "en": "Posts",
+        "es": "Artículos"
+      }
+    },
     "category": "core",
     "order": 3,
     "icon": "FileText",

@@ -14,7 +14,8 @@
     "streamers.db.ts",
     "streamers.policy.ts",
     "streamers.routes.ts",
-    "streamers.schema.ts"
+    "streamers.schema.ts",
+    "streamers.twitch.ts"
   ],
   "types": "./index.ts",
   "scripts": {
