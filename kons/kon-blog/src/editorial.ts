@@ -7,7 +7,9 @@
  * · **Autosave**: a writer's unsaved work, on the server, WITHOUT touching the post. Readers keep
  *   seeing what was last saved, so a published post can be autosaved.
  * · **Preview links**: a token that shows one unpublished post to whoever holds it, until it
- *   expires or is revoked.
+ *   expires or is revoked. A link made with `unsaved: true` shows its maker's autosave over the
+ *   saved post, so an editor can preview the site's own page without saving (on a published
+ *   post, saving means going live).
  * · **Authors**: who can be chosen as the author of a post.
  * · **Translations**: the versions of a post, and making a new one from it.
  *
@@ -275,6 +277,12 @@ const Autosave = z.object({
 const previewLinkSchema = z
   .object({
     expiresInHours: z.number().int().min(1).max(PREVIEW_MAX_HOURS).optional().describe(`Default ${PREVIEW_DEFAULT_HOURS}`),
+    unsaved: z
+      .boolean()
+      .optional()
+      .describe(
+        "Default false. true = the link also shows the caller's own autosave of the post (PUT /:id/autosave), laid over what was last saved, whenever it is read; without one it shows the saved post"
+      ),
   })
   .strict();
 
@@ -282,6 +290,19 @@ const PreviewLinkCreated = z.object({
   token: z.string().describe("Shown ONCE: only its hash is stored"),
   path: z.string().describe("The API path that serves the post to whoever holds the token"),
   expiresAt: servedDate(),
+  unsaved: z
+    .boolean()
+    .describe("Whether the link shows its maker's autosave (what was stored). Absent from kon-blog before 2.5.0, which refuses the field"),
+});
+
+/** What `preview-by-token` serves: the post as get-by-slug serves it, marked as a preview. */
+const PreviewEntry = FullEntry.extend({
+  preview: z.literal(true),
+  unsaved: z
+    .literal(true)
+    .optional()
+    .describe("Present when the link was made with unsaved: true and its maker has an autosave: the editorial fields are that autosave's"),
+  unsavedAt: servedDate().optional().describe("When that autosave was written; present with unsaved"),
 });
 const PreviewLinkState = z.object({ active: z.boolean(), expiresAt: servedDate().nullable() });
 
@@ -363,11 +384,51 @@ function wordsOf(snapshot: Record<string, unknown> | null | undefined): number {
 }
 
 /**
+ * The post with an autosave's editorial fields laid over it, for a preview link made with
+ * `unsaved: true`.
+ *
+ * Only the fields a revision keeps (`REVISION_FIELDS`): never the status, the slug, the access,
+ * the dates or an id, so the preview cannot show a post as somewhere or someone it is not. A
+ * field the autosave does not carry stays the saved one. The body and the blocks were sanitized
+ * when the autosave was written and are sanitized again here: the snapshot is a row of the
+ * database, and this answer goes to anyone holding the link.
+ */
+export function withAutosave(post: Post, snapshot: Record<string, unknown> | null | undefined): Post {
+  if (!snapshot || typeof snapshot !== "object") return post;
+  const out: Record<string, unknown> = { ...post };
+  for (const field of REVISION_FIELDS) {
+    if (!(field in snapshot) || snapshot[field] === undefined) continue;
+    const value = snapshot[field];
+    if (field === "title" && typeof value !== "string") continue;
+    if (field === "layout" && value !== "article" && value !== "tips") continue;
+    if (field === "blocks" && !Array.isArray(value)) continue;
+    out[field] = field === "content" ? sanitizeBody(value) : field === "blocks" ? sanitizeBlocks(value) : value;
+  }
+  return out as Post;
+}
+
+/**
  * The literal paths: `routes.ts` declares them BEFORE `/:id`.
  */
 export function editorialLiteralOperations(ctx: KonContext, deps: EditorialDeps): AnyOperation[] {
   const db: Db = ctx.db.instance;
   const ops: AnyOperation[] = [];
+
+  /** One writer's autosave of a post: theirs only (the link's maker), never another writer's. */
+  async function autosaveOf(postId: string, writer: string) {
+    const [row] = await db
+      .select({ snapshot: blogPostRevisions.snapshot, createdAt: blogPostRevisions.createdAt })
+      .from(blogPostRevisions)
+      .where(
+        and(
+          eq(blogPostRevisions.postId, postId),
+          eq(blogPostRevisions.kind, "autosave"),
+          eq(blogPostRevisions.savedBy, writer)
+        )
+      )
+      .limit(1);
+    return row ?? null;
+  }
 
   /**
    * GET /api/blog/authors — who can sign a post
@@ -424,17 +485,21 @@ export function editorialLiteralOperations(ctx: KonContext, deps: EditorialDeps)
       route: "/preview/:token",
       summary: "Read a post through its preview link",
       description:
-        "The post a preview link points at, in the shape of get-by-slug, whatever its status. The token is the credential: wrong, expired or revoked is a 404. Answers are never cached and carry X-Robots-Tag: noindex.",
+        "The post a preview link points at, in the shape of get-by-slug, whatever its status, with preview: true. A link made with unsaved: true shows the editorial fields (title, text, blocks, SEO fields, template, images) of its maker's autosave over the saved post, with unsaved: true and unsavedAt; with no autosave it is the saved post. Status, address and access are always the saved post's. The token is the credential: wrong, expired or revoked is a 404. Answers are never cached and carry X-Robots-Tag: noindex.",
       access: "public",
       input: { params: ParamToken },
-      output: { schema: FullEntry },
+      output: { schema: PreviewEntry },
       errors: ["KITSUDEN_E_NOT_FOUND"],
       mcp: { exclude: "a public read for people holding a link; an agent reads a draft with get-post" },
       handle: async (input, { c }) => {
         const { token } = input.params;
         if (!RE_TOKEN.test(token)) return c.json(notFound, 404);
         const [link] = await db
-          .select({ postId: blogPreviewLinks.postId })
+          .select({
+            postId: blogPreviewLinks.postId,
+            createdBy: blogPreviewLinks.createdBy,
+            withUnsaved: blogPreviewLinks.withUnsaved,
+          })
           .from(blogPreviewLinks)
           .where(and(eq(blogPreviewLinks.tokenHash, await tokenHash(token)), gt(blogPreviewLinks.expiresAt, new Date())))
           .limit(1);
@@ -444,8 +509,13 @@ export function editorialLiteralOperations(ctx: KonContext, deps: EditorialDeps)
 
         c.header("Cache-Control", "private, no-store");
         c.header("X-Robots-Tag", "noindex, nofollow");
+        const unsaved = link.withUnsaved && link.createdBy ? await autosaveOf(post.id, link.createdBy) : null;
+        const shown = unsaved ? withAutosave(post, unsaved.snapshot) : post;
         // `forTeam: false`: the holder of a link is a reader, not staff (no raw source rows).
-        return c.json({ ...(await deps.fullEntry(post, false)), preview: true });
+        const entry = await deps.fullEntry(shown, false);
+        return c.json(
+          unsaved ? { ...entry, preview: true, unsaved: true, unsavedAt: unsaved.createdAt } : { ...entry, preview: true }
+        );
       },
     })
   );
@@ -730,7 +800,7 @@ export function editorialPostOperations(ctx: KonContext, deps: EditorialDeps): A
       method: "POST",
       route: "/:id/preview-link",
       summary: "Make a link that shows an unpublished post",
-      description: `Returns a token that lets ANYONE who holds it read this post through GET /api/blog/preview/<token>, published or not, until it expires (default ${PREVIEW_DEFAULT_HOURS} hours, at most ${PREVIEW_MAX_HOURS}). The token is shown once. A new link replaces the previous one, which stops working.`,
+      description: `Returns a token that lets ANYONE who holds it read this post through GET /api/blog/preview/<token>, published or not, until it expires (default ${PREVIEW_DEFAULT_HOURS} hours, at most ${PREVIEW_MAX_HOURS}). The token is shown once. A new link replaces the previous one, which stops working. With unsaved: true the link also shows the caller's own autosave (PUT /:id/autosave) over the saved post each time it is read, so an editor can preview work without saving it; the answer echoes unsaved (kon-blog before 2.5.0 refuses the field).`,
       access: "session",
       permission: { policy: { resource: "blog_post", action: "update" } },
       // It takes a draft outside the team: for an agent, a human approves it.
@@ -745,17 +815,21 @@ export function editorialPostOperations(ctx: KonContext, deps: EditorialDeps): A
         const token = newToken();
         const expiresAt = new Date(Date.now() + hours * 3_600_000);
         const hash = await tokenHash(token);
+        const createdBy = deps.userOf(c)?.id ?? null;
+        // An autosave belongs to a writer: a link with no maker has none to show.
+        const withUnsaved = input.body?.unsaved === true && createdBy !== null;
         await withSavepoint(async () => {
           await db.delete(blogPreviewLinks).where(eq(blogPreviewLinks.postId, post.id));
           await db.insert(blogPreviewLinks).values({
             postId: post.id,
             tokenHash: hash,
-            createdBy: deps.userOf(c)?.id ?? null,
+            createdBy,
+            withUnsaved,
             expiresAt,
           });
         });
-        ctx.logger.info("Blog preview link created", { postId: post.id, expiresAt });
-        return c.json({ token, path: `/api/blog/preview/${token}`, expiresAt }, 201);
+        ctx.logger.info("Blog preview link created", { postId: post.id, expiresAt, unsaved: withUnsaved });
+        return c.json({ token, path: `/api/blog/preview/${token}`, expiresAt, unsaved: withUnsaved }, 201);
       },
     })
   );
