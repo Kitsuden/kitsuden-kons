@@ -37,6 +37,12 @@
     "kons": [],
     "core": [
       "auth"
+    ],
+    "references": [
+      {
+        "column": "collection_marks.dataset_id",
+        "kon": "kon-datasets"
+      }
     ]
   },
   "schema": {

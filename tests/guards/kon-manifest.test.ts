@@ -106,6 +106,14 @@ function validate(datum: unknown, schema: Json, route = ""): string[] {
       for (const key of Object.keys(obj)) {
         if (!(key in props)) failures.push(`${where}: unrecognized key "${key}"`);
       }
+    } else if (schema.additionalProperties && typeof schema.additionalProperties === "object") {
+      // A schema for the keys not named (`konConfigSchema`'s fields): each one is checked against it.
+      const rest = schema.additionalProperties as Json;
+      for (const [key, value] of Object.entries(obj)) {
+        if (!(key in props)) {
+          failures.push(...validate(value, rest, route ? `${route}.${key}` : key));
+        }
+      }
     }
     for (const [key, sub] of Object.entries(props)) {
       if (key in obj) failures.push(...validate(obj[key], sub, route ? `${route}.${key}` : key));
@@ -166,6 +174,18 @@ describe("kon-schema.json", () => {
     // The kon.json files reference it as "../../schemas/kon-schema.json" from
     // packages/kons/<kon>/, which resolves right here.
     expect(existsSync(SCHEMA)).toBe(true);
+  });
+
+  it("the validator checks the keys an additionalProperties schema covers", () => {
+    const schema = {
+      type: "object",
+      properties: { known: { type: "string" } },
+      additionalProperties: { type: "string" },
+    };
+    expect(validate({ known: "a", other: "b" }, schema)).toEqual([]);
+    expect(validate({ known: "a", other: 1 }, schema)).toEqual([
+      "other: expected string, got integer",
+    ]);
   });
 
   it("there are kons to validate", () => {

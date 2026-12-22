@@ -345,7 +345,7 @@ export function streamersOperations(ctx: KonContext): AnyOperation[] {
       id: "get-site-live",
       summary: "Is the site's channel live",
       description:
-        "Whether the site's own Twitch channel (General settings → Social → Twitch, a channel login) is live right now, asked to Twitch and cached for 60 s: the data behind a \"we are live\" banner. `configured: false` when no channel is saved, the API has no TWITCH_CLIENT_ID / TWITCH_CLIENT_SECRET (`reason` says so) or the host does not hand over the site's links. `live` is null when the channel is offline or Twitch did not answer: this never fails because of Twitch. Public. It is not the streamers list: for those see `list-live`.",
+        "Whether the site's own Twitch channel (General settings → Social → Twitch, a channel login) is live right now, asked to Twitch and cached for 60 s: the data behind a \"we are live\" banner. `configured: false` when no channel is saved, the API has no TWITCH_CLIENT_ID / TWITCH_CLIENT_SECRET (the server's log says so) or the host does not hand over the site's links. `live` is null when the channel is offline or Twitch did not answer: this never fails because of Twitch. Public. It is not the streamers list: for those see `list-live`.",
       access: "public",
       upstream: "twitch",
       output: {
@@ -361,7 +361,6 @@ export function streamersOperations(ctx: KonContext): AnyOperation[] {
               thumbnail: z.string(),
             })
             .nullable(),
-          reason: z.string().optional(),
         }),
       },
     },
