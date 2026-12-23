@@ -43,6 +43,9 @@ import {
   SUBJECT_TYPES,
 } from "../../kons/kon-comments/comments.subjects";
 import { withoutComments } from "../../.kitsuden/tests/unit/helpers/comments";
+// The page blocks are declared once in the core's @kitsuden/shared (core #114): read the specs
+// themselves, not the admin's source, which now builds its list from them.
+import { BLOCK_SPECS } from "../../.kitsuden/packages/shared/src/block-fields";
 
 const ROOT = join(__dirname, "..", "..");
 const COMMENTS = withoutComments(
@@ -55,7 +58,8 @@ const BLOG_SCHEMA = readFileSync(
   join(ROOT, "kons", "kon-blog", "src", "schema.local.ts"),
   "utf-8"
 );
-const BLOCKS = readFileSync(join(ROOT, ".kitsuden", "packages", "admin", "src", "types", "blocks.ts"), "utf-8");
+const BLOCK_TYPES = readFileSync(join(ROOT, ".kitsuden", "packages", "admin", "src", "types", "blocks.ts"), "utf-8");
+const COMMENTS_BLOCK = BLOCK_SPECS.find((b) => b.type === "comments");
 
 describe("the vocabulary lives in one place", () => {
   it("declares at least the blog article", () => {
@@ -265,35 +269,25 @@ describe("the article says where its thread hangs", () => {
 
 describe("the page builder can place a thread", () => {
   it("the block exists", () => {
-    expect(BLOCKS).toContain('type: "comments"');
-    expect(BLOCKS).toContain('| "comments"');
+    expect(COMMENTS_BLOCK, "the comments block was not found in BLOCK_SPECS").toBeDefined();
+    expect(BLOCK_TYPES).toContain('| "comments"');
   });
 
   it("the subject type is a dropdown, not free text", () => {
-    const block = BLOCKS.slice(
-      BLOCKS.indexOf('type: "comments"'),
-      BLOCKS.indexOf('type: "tier-list"')
-    );
-
-    expect(block.length, "the comments block was not found").toBeGreaterThan(0);
-
-    const field = block.slice(block.indexOf('key: "subjectType"'));
+    const field = COMMENTS_BLOCK?.fields.find((f) => f.key === "subjectType");
+    expect(field, "the comments block has no subjectType field").toBeDefined();
     expect(
-      field.slice(0, 200).includes('type: "select"'),
+      field?.input,
       "with free text we are back at the start: \"post\" and \"blog_post\" open two " +
         "different threads on the same article, without giving any error."
-    ).toBe(true);
+    ).toBe("select");
   });
 
   it("the dropdown options are those of the vocabulary", () => {
-    const block = BLOCKS.slice(
-      BLOCKS.indexOf('type: "comments"'),
-      BLOCKS.indexOf('type: "tier-list"')
-    );
-
+    const offered = new Set((COMMENTS_BLOCK?.fields.find((f) => f.key === "subjectType")?.options ?? []).map((o) => o.value));
     for (const type of SUBJECT_TYPES) {
       expect(
-        block.includes(`value: "${type}"`),
+        offered.has(type),
         `«${type}» is in the vocabulary and the block does not offer it: it was declared as ` +
           `a commentable subject that nobody can choose from the panel.`
       ).toBe(true);
