@@ -66,7 +66,7 @@
     />
   </Loadable>
   {#if booth.notice.phase}
-    {@const notice = booth.notice.phase}
+    {const notice = $derived(booth.notice.phase)}
     <Alert
       variant={notice.variant}
       title={notice.title}

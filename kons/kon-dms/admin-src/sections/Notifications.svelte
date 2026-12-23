@@ -65,7 +65,7 @@
   <Loadable load={data} empty={notices.length === 0} emptyTitle="No notifications" errorTitle="Could not load the notifications">
     <ul class="notices">
       {#each notices as n (n.id)}
-        <li class="notice" class:read={n.read} data-hud-row data-id={n.id}>
+        <li class={["notice", { read: n.read }]} data-hud-row data-id={n.id}>
           <div class="text">
             <div class="head">
               <h3>{noticeLabel(n.type)}</h3>

@@ -131,14 +131,14 @@
               </TableHeader>
               <TableBody>
                 {#each summary.firstResponse as t (t.teamId ?? "_none")}
-                  {@const sla = summary.sla.find((s) => s.teamId === t.teamId)}
+                  {const sla = $derived(summary.sla.find((s) => s.teamId === t.teamId))}
                   <TableRow>
                     <TableCell>{t.team ?? "No team"}</TableCell>
                     <TableCell class="num">{t.conversations}</TableCell>
                     <TableCell class="num"><strong>{duration(t.medianSeconds)}</strong></TableCell>
                     <TableCell class="num">{duration(t.avgSeconds)}</TableCell>
                     <TableCell class="num">
-                      {#if sla}<span class:bad={sla.breachRate > 0.1}>{pct(sla.breachRate)}</span>{:else}—{/if}
+                      {#if sla}<span class={{ bad: sla.breachRate > 0.1 }}>{pct(sla.breachRate)}</span>{:else}—{/if}
                     </TableCell>
                   </TableRow>
                 {/each}

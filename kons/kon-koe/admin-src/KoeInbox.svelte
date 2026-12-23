@@ -212,7 +212,7 @@
   {:else if inbox.auth === "error"}
     <div class="center"><EmptyState variant="error" size="md" level={1} title={T.failedTitle} description={inbox.authError} onRetry={() => void inbox!.start()} retryLabel={T.retry} /></div>
   {:else}
-    <div class="app" data-pane={pane} class:with-contact={contactShown && !!inbox.openId}>
+    <div class={["app", { "with-contact": contactShown && !!inbox.openId }]} data-pane={pane}>
       <header class="bar">
         <h1>{T.appTitle}</h1>
         <span class="live live--{inbox.live}" role="status" title={liveLabel}><span class="dot" aria-hidden="true"></span><span class="live-text">{liveLabel}</span></span>

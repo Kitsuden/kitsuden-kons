@@ -430,13 +430,13 @@
     {#if error}<Alert variant="error" onDismiss={() => (error = "")} dismissLabel={T.close}>{error}</Alert>{/if}
     {#each uploads as u (u)}<p class="uploading"><Spinner size="sm" label={T.uploading(u)} /> {T.uploading(u)}</p>{/each}
 
-    <div class="box" class:note={mode === "note"}>
+    <div class={["box", { note: mode === "note" }]}>
       {#if qrOpen}
         <ul class="menu" role="listbox" aria-label={T.quickReplies}>
           {#if qrLoading}<li class="menu-empty" aria-busy="true"><span class="sr">{T.loading}</span><Skeleton lines={2} /></li>{/if}
           {#each qrItems as q, i (q.id)}
             <li role="option" aria-selected={i === active}>
-              <button type="button" class="menu-item" class:active={i === active} onmousedown={(e) => e.preventDefault()} onclick={() => pickQuick(q)}>
+              <button type="button" class={["menu-item", { active: i === active }]} onmousedown={(e) => e.preventDefault()} onclick={() => pickQuick(q)}>
                 <span class="shortcut">/{q.shortcut}</span>
                 <span class="menu-title">{q.title}</span>
                 <span class="menu-body">{q.preview ?? q.body ?? ""}{#if q.attachments.length}
@@ -451,7 +451,7 @@
         <ul class="menu" role="listbox" aria-label={T.mention}>
           {#each mentionItems as mm, i (mm.userId)}
             <li role="option" aria-selected={i === active}>
-              <button type="button" class="menu-item" class:active={i === active} onmousedown={(e) => e.preventDefault()} onclick={() => pickMention(mm)}>
+              <button type="button" class={["menu-item", { active: i === active }]} onmousedown={(e) => e.preventDefault()} onclick={() => pickMention(mm)}>
                 <span class="menu-title">@{mm.displayName}</span>
               </button>
             </li>
@@ -509,7 +509,7 @@
             {:else}
               <div class="stickers">
                 {#each stickers as s (s.id)}
-                  {@const src = safeUrl(s.media?.url)}
+                  {const src = $derived(safeUrl(s.media?.url))}
                   {#if src}
                     <button type="button" class="sticker" aria-label={s.name ?? T.sticker} onclick={() => sendSticker(s)}><img {src} alt="" loading="lazy" /></button>
                   {/if}

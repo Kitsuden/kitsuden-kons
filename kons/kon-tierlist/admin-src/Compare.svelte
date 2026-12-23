@@ -72,7 +72,7 @@
   </div>
 
   {#if lastDiff}
-    {@const groups = diffGroups(lastDiff)}
+    {const groups = $derived(diffGroups(lastDiff))}
     {#each groups as [title, changes] (title)}
       <section class="group">
         <h3 class="sub">{title} ({changes.length})</h3>

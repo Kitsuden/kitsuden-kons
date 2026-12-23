@@ -38,7 +38,7 @@
 </script>
 
 {#snippet side(participantId: string | null | undefined)}
-  {@const entry = participantId ? booth.names[participantId] : null}
+  {const entry = $derived(participantId ? booth.names[participantId] : null)}
   {#if participantId}
     <Button
       variant="outline"
