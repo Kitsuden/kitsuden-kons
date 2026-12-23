@@ -55,8 +55,8 @@
   let reacting = $state(false);
 </script>
 
-<div class="msg" class:out class:failed={m.status === "failed"} id={`msg-${m.id}`}>
-  <div class="bubble" class:sticker={m.kind === "sticker"}>
+<div class={["msg", { out, failed: m.status === "failed" }]} id={`msg-${m.id}`}>
+  <div class={["bubble", { sticker: m.kind === "sticker" }]}>
     {#if who}<span class="who">{who}</span>{/if}
     {#if m.replyToId}
       <button type="button" class="quote" onclick={() => onQuote(m.replyToId!)}>

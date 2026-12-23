@@ -80,8 +80,8 @@
     {#if !office.isAdmin}<p class="hint">{w.editorNote}</p>{/if}
     <ul class="floor">
       {#each office.plan as p (p.member.agentId)}
-        {@const m = p.member}
-        {@const state = office.stateOf(m.agentId)}
+        {const m = $derived(p.member)}
+        {const state = $derived(office.stateOf(m.agentId))}
         <li class="spot">
           <AgentDesk
             name={m.name}

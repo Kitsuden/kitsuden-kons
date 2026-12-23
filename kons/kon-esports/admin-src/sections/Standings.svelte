@@ -51,7 +51,7 @@
   >
     {#snippet cell(s, col)}
       {#if col.key === "status"}
-        {@const tag = TAG[s.status] ?? { label: s.status, variant: "default" as const }}
+        {const tag = $derived(TAG[s.status] ?? { label: s.status, variant: "default" as const })}
         <Badge variant={tag.variant} dot>{tag.label}</Badge>
       {:else if col.key === "participant"}
         {nameOf(s)}

@@ -24,7 +24,7 @@
   {:else if block.t === "ul" || block.t === "ol"}
     <svelte:element this={block.t} start={block.t === "ol" && block.start !== 1 ? block.start : undefined}>
       {#each block.items as item, k (k)}
-        <li class:task={item.task !== null}>
+        <li class={{ task: item.task !== null }}>
           {#if item.task !== null}<input type="checkbox" checked={item.task} disabled aria-label={item.task ? "Done" : "To do"} />{/if}
           {#if item.c.length === 1 && item.c[0].t === "p"}<InlineView nodes={item.c[0].c} />{:else}<MarkdownView blocks={item.c} />{/if}
         </li>

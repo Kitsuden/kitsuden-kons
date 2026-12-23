@@ -301,8 +301,7 @@
               type="button"
               role="option"
               aria-selected={i === selectedCommandIndex}
-              class="menu-item"
-              class:active={i === selectedCommandIndex}
+              class={["menu-item", { active: i === selectedCommandIndex }]}
               onmousedown={(e) => e.preventDefault()}
               onclick={() => executeCommand(cmd)}
               onmouseenter={() => (selectedCommandIndex = i)}

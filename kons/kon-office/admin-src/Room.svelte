@@ -140,7 +140,7 @@
         </div>
       </div>
 
-      <div class="window" class:night style:left="118px" style:top="6px" aria-hidden="true">
+      <div class={["window", { night }]} style:left="118px" style:top="6px" aria-hidden="true">
         <i class="tower" style="left: 4px; width: 14px; height: 18px"></i>
         <i class="tower" style="left: 20px; width: 10px; height: 25px"></i>
         <i class="tower" style="left: 33px; width: 16px; height: 14px"></i>
@@ -151,7 +151,7 @@
       </div>
 
       <div class="screen" style:left="{SCENE_W - 12 - 96}px" style:top="8px">
-        <span class="screen-live" class:on={office.live === "live"}>{office.live === "live" ? w.live : w.polling}</span>
+        <span class={["screen-live", { on: office.live === "live" }]}>{office.live === "live" ? w.live : w.polling}</span>
         <span class="screen-agents">{w.screenAgents(office.plan.length)}</span>
         <span class="bars" aria-hidden="true">
           <i style:height="{Math.min(14, 2 + office.counts.working * 3)}px" class="bar bar--work"></i>
@@ -168,11 +168,11 @@
 
       <!-- The desks. -->
       {#each office.plan as p (p.member.agentId)}
-        {@const m = p.member}
-        {@const pos = layout.seats.get(p.seat)}
-        {@const state = office.stateOf(m.agentId)}
-        {@const look = p.look ?? defaultLook(m.agentId)}
-        {@const tone = toneOf(m.agentId)}
+        {const m = $derived(p.member)}
+        {const pos = $derived(layout.seats.get(p.seat))}
+        {const state = $derived(office.stateOf(m.agentId))}
+        {const look = $derived(p.look ?? defaultLook(m.agentId))}
+        {const tone = $derived(toneOf(m.agentId))}
         {#if pos}
           <div class="cell cell--{state}" style:left="{pos.x}px" style:top="{pos.y}px" style:width="{CELL_W}px" style:height="{CELL_H}px" data-agent={m.agentId} data-state={state}>
             {@render sprite(CHAIR, 8, 3)}
@@ -184,7 +184,7 @@
             {@render sprite(monitor(state), 22, 5)}
             {#if state !== "offline" && state !== "waiting"}{@render sprite(hands(state, m.agentId), 9, 13)}{/if}
 
-            <span class="tag" class:tag--off={state === "offline"} style:left="{CELL_W / 2}px" style:top="{CELL_H - 6}px" aria-hidden="true">{m.name}</span>
+            <span class={["tag", { "tag--off": state === "offline" }]} style:left="{CELL_W / 2}px" style:top="{CELL_H - 6}px" aria-hidden="true">{m.name}</span>
             {#if BUBBLE[state]}
               <span class="say" style:left="15px" style:top="1px" aria-hidden="true">
                 <span class="say-in" in:scaleIn>

@@ -128,8 +128,7 @@
         {#each media as item (item.id)}
           <button
             type="button"
-            class="tile"
-            class:chosen={selectedId === item.id}
+            class={["tile", { chosen: selectedId === item.id }]}
             aria-pressed={selectedId === item.id}
             aria-label={item.alt || item.filename}
             onclick={() => onSelect(item)}

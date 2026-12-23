@@ -267,8 +267,8 @@
       {#if waiting}
         <ChatMessage role="assistant" author={bot.name} pending />
       {:else if answer && (sources(answer).length || answer.toolCalls?.length)}
-        {@const used = sources(answer)}
-        {@const tools = answer.toolCalls ?? []}
+        {const used = $derived(sources(answer))}
+        {const tools = $derived(answer.toolCalls ?? [])}
         <ChatMessage role="assistant" author={bot.name} content={answer.reply}>
           {#snippet footer()}
             {#if used.length}<div>Sources: {used.join(", ")}</div>{/if}
@@ -350,10 +350,10 @@
     >
       <div class="thread">
         {#each transcript as m, i (i)}
-          {@const role = m.role === "user" ? "user" : "assistant"}
-          {@const author = m.role === "user" ? who(reading) : bot.name}
+          {const role = $derived(m.role === "user" ? "user" : "assistant")}
+          {const author = $derived(m.role === "user" ? who(reading) : bot.name)}
           {#if m.toolCalls?.length}
-            {@const tools = m.toolCalls}
+            {const tools = $derived(m.toolCalls)}
             <ChatMessage {role} {author} content={m.content}>
               {#snippet footer()}Tools: {tools.join(", ")}{/snippet}
             </ChatMessage>

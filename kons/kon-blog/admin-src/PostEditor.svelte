@@ -806,7 +806,7 @@
   {#if loading}
     <div class="loading"><Spinner size="lg" label="Loading editor..." /></div>
   {:else}
-    <div class="body" class:split={showPreview}>
+    <div class={["body", { split: showPreview }]}>
       <div class="panels">
         {#if activeTab === "content"}
           <div id="post-panel-content" role="tabpanel" aria-labelledby="post-tab-content" tabindex="-1" class="content-grid">
@@ -1125,7 +1125,7 @@
                 <CardContent>
                   <ul class="checklist">
                     {#each checklist as check (check.label)}
-                      <li class:pass={check.pass}><span aria-hidden="true">{check.pass ? "✓" : "○"}</span> {check.label}<span class="sr">{check.pass ? " (done)" : " (to do)"}</span></li>
+                      <li class={{ pass: check.pass }}><span aria-hidden="true">{check.pass ? "✓" : "○"}</span> {check.label}<span class="sr">{check.pass ? " (done)" : " (to do)"}</span></li>
                     {/each}
                   </ul>
                 </CardContent>

@@ -64,7 +64,7 @@
 {:else if broken}
   <a class="file" href={media.url ?? src} target="_blank" rel="noopener noreferrer">{T.openFile}</a>
 {:else}
-  <div class="voice" class:mine>
+  <div class={["voice", { mine }]}>
     <audio
       bind:this={audio}
       {src}
@@ -106,7 +106,7 @@
         }}
       >
         {#each bars as b, i (i)}
-          <span class="bar" class:played={i / bars.length < progress} style:height={`${Math.round(b * 100)}%`}></span>
+          <span class={["bar", { played: i / bars.length < progress }]} style:height={`${Math.round(b * 100)}%`}></span>
         {/each}
       </div>
     {:else}
