@@ -389,6 +389,7 @@ beforeAll(async () => {
   await client.exec(
     readFileSync(join(__dirname, "..", "..", "kons", "kon-blog", "migrations", "0011_revisions_and_preview_links.sql"), "utf-8")
   );
+  await applyKonBlogMigration(client, "0016_preview_unsaved.sql");
 
   ctx = createTestKonContext({
     db: { instance: drizzle(client) } as any,

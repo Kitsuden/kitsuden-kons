@@ -160,6 +160,14 @@
       ]
     }
   ],
+  "dependencies": {
+    "references": [
+      {
+        "column": "dms_document_diagrams.media_id",
+        "kon": "kon-media"
+      }
+    ]
+  },
   "admin": {
     "category": "content",
     "hasCustomView": true,

@@ -154,8 +154,9 @@ beforeAll(async () => {
       "utf-8",
     ),
   );
+  await applyKonBlogMigration(client, "0016_preview_unsaved.sql");
   // 2.6.0: the pending version of a post (the file that ships).
-  await applyKonBlogMigration(client, "0017_pending_versions.sql");
+  await applyKonBlogMigration(client, "0018_pending_versions.sql");
   db = drizzle(client);
 
   const ctx: any = createTestKonContext({

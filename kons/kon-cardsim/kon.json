@@ -159,6 +159,12 @@
     "kons": [],
     "core": [
       "auth"
+    ],
+    "references": [
+      {
+        "column": "cardsim_games.catalog_dataset_id",
+        "kon": "kon-datasets"
+      }
     ]
   },
   "schema": {
