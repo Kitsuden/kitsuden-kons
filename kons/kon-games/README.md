@@ -41,6 +41,13 @@ In a content release (2.5.0, a core with `/api/releases`), the kind `games:patch
 sets `currentPatch` when the release publishes, with the posts that go with it, and the release's
 revert puts the previous one back (`games.releases.ts`).
 
+`games.glossary` (2.6.0) is the game's glossary for whoever writes or translates about it:
+`[{ "term": "Echo", "translations": { "es": "Eco" } }, { "term": "Rover", "keep": true }]`, at most
+300 terms, set with `POST` and `PATCH` and replaced as a whole (`null` clears it). `keep` means the
+name is never translated; `translations` holds its official name per language (codes like `es` or
+`pt-BR`); `note` is a hint. kon-blog 2.6.0 gives the terms that appear in a post to its AI when it
+translates the post or helps write it.
+
 `specs.coverUrl` and `specs.heroUrl` (http(s) only) are used as external art while a game has no
 cover in the media library.
 

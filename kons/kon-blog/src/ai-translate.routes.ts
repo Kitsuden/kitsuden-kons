@@ -47,6 +47,7 @@ import type { KonContext, KonQueueJob } from "@kitsuden/shared";
 import { agentSignature } from "@kitsuden/shared";
 import { and, asc, desc, eq, inArray, isNull, ne, or, sql, type SQL } from "drizzle-orm";
 
+import { ASSIST_TASKS, ASSIST_TEXT_MAX, assistText } from "./ai-assist";
 import { AiProblem, assertEngine, callsLeftToday, translateFields, useQuota, type TranslatableFields } from "./ai-translate";
 import {
   blogAiJobs,
@@ -58,6 +59,7 @@ import {
   type BlogAiTranslation,
 } from "./ai-translate.schema";
 import { isTeam } from "./blog.policy";
+import { glossaryEntries } from "./glossary";
 import { recordRevision, type EditorialDeps } from "./editorial";
 import {
   blogPostNotes,
@@ -101,6 +103,8 @@ export function registerBlogAiPolicy(): void {
     viewSettings: (u) => isTeam(u),
     configure: (u) => u?.role === "admin",
     translate: (u) => isTeam(u),
+    // Writing help writes nothing: the team asks, the editor keeps what they want (ai-assist.ts).
+    assist: (u) => isTeam(u),
   });
 }
 
@@ -232,6 +236,27 @@ const JobBody = z
   })
   .strict()
   .refine((b) => Boolean(b.postIds) !== Boolean(b.filter), "Send postIds or filter, one of the two");
+
+const AssistBody = z
+  .object({
+    task: z
+      .enum(ASSIST_TASKS)
+      .describe("shorten, lengthen or proofread the text; or propose seo-title, excerpt or meta-description suggestions for it"),
+    text: z.string().min(1).max(ASSIST_TEXT_MAX).describe(`The text to work on (Markdown or HTML), at most ${ASSIST_TEXT_MAX} characters; for suggestions, the article's text`),
+    locale: LOCALE.describe("The text's language: the answer is in it"),
+    title: z.string().max(500).optional().describe("The article's title, as context"),
+    postId: z.guid().optional().describe("The post the text is from: the glossaries of its games go along"),
+    gameIds: z.array(z.guid()).max(10).optional().describe("Instead of postId (a post not saved yet): the games whose glossaries go along"),
+  })
+  .strict();
+
+const AssistResult = z.object({
+  task: z.enum(ASSIST_TASKS),
+  result: z.string().nullable().describe("shorten, lengthen, proofread: the rewritten text; null for suggestions"),
+  suggestions: z.array(z.string()).describe("seo-title, excerpt, meta-description: up to 3 proposals; empty for rewrites"),
+  glossaryTerms: z.number().int().describe("Terms of the games' glossaries that were given to the model"),
+  generated: Generated,
+});
 
 const TranslateResult = z.object({
   translation: TranslationRow,
@@ -407,6 +432,7 @@ export function aiTranslationWork(ctx: KonContext) {
       to: locale,
       fields: fieldsOf(source),
       takeQuota: quotaOf(settings.dailyLimit),
+      glossary: await glossaryEntries(db, { postId: source.id }),
     });
     const t = translated.fields;
     const g = translated.generated;
@@ -558,7 +584,7 @@ export function aiTranslationWork(ctx: KonContext) {
     };
   }
 
-  return { db, settingsOf, postById, planFor, execute, jobOut };
+  return { db, settingsOf, quotaOf, postById, planFor, execute, jobOut };
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -761,6 +787,41 @@ export function aiLiteralOperations(ctx: KonContext, deps: EditorialDeps): AnyOp
           queue: Boolean(ctx.queue),
         });
       },
+    })
+  );
+
+  ops.push(
+    defineOperation({
+      id: "assist-with-ai",
+      method: "POST",
+      route: "/ai/assist",
+      summary: "Help with a piece of text: shorten, lengthen, proofread, or propose a title, excerpt or description",
+      description:
+        "Runs one writing task on `text` with the blog's AI and returns the answer WITHOUT writing anything: the editor decides what to keep. `shorten`, `lengthen` (develops what the text says, adds no facts) and `proofread` (spelling, grammar, punctuation only) return `result`; `seo-title` (≤60 characters), `excerpt` (≤300) and `meta-description` (≤160) return up to 3 `suggestions`. With `postId` (or `gameIds`) the glossaries of those games go along: names that are never translated and official names. An answer that adds a link the text did not have is refused (502). One model call, counted against the daily limit." +
+        AI_NOTE,
+      access: "session",
+      permission: { policy: { resource: "blog_ai", action: "assist" } },
+      cost: 2,
+      input: { body: AssistBody },
+      output: { schema: AssistResult },
+      errors: [...AI_ERRORS],
+      handle: async (input, { c }) =>
+        guarded(c, async () => {
+          const body = input.body;
+          const settings = await work.settingsOf();
+          assertEngine(ctx, settings.translatorAgentId);
+          const glossary = await glossaryEntries(db, body.postId ? { postId: body.postId } : { gameIds: body.gameIds });
+          const answer = await assistText(ctx, {
+            agentId: settings.translatorAgentId,
+            task: body.task,
+            text: body.text,
+            locale: body.locale,
+            title: body.title ?? null,
+            glossary,
+            takeQuota: work.quotaOf(settings.dailyLimit),
+          });
+          return c.json(answer);
+        }),
     })
   );
 

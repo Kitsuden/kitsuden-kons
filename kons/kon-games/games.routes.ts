@@ -74,6 +74,7 @@ import {
   tags,
   gameCollections,
   gameCollectionEntries,
+  type GlossaryEntry,
 } from "./games.schema";
 import {
   ANY_ACCOUNT,
@@ -133,6 +134,46 @@ const GameList = z
 const ids = (that: string) => z.array(z.string()).describe(that);
 const nullableText = (max: number) => z.string().max(max).nullable().optional();
 
+/** At most this many terms in a game's glossary. */
+export const GLOSSARY_MAX = 300;
+const GLOSSARY_LOCALE = z.string().regex(/^[a-z]{2}(-[A-Z]{2})?$/, 'A language is a code like "es", "en" or "pt-BR"');
+const GLOSSARY = z
+  .array(
+    z
+      .object({
+        term: z.string().trim().min(1).max(120),
+        keep: z.boolean().optional(),
+        translations: z.record(GLOSSARY_LOCALE, z.string().trim().min(1).max(120)).optional(),
+        note: z.string().trim().max(300).optional(),
+      })
+      .strict(),
+  )
+  .max(GLOSSARY_MAX);
+
+/**
+ * A glossary as stored: trimmed (the handlers read the raw body, the schema only validates it),
+ * empty is none, and a term listed twice keeps its first entry.
+ */
+export function glossaryOf(value: unknown): GlossaryEntry[] | null {
+  if (!Array.isArray(value) || value.length === 0) return null;
+  const seen = new Set<string>();
+  const out: GlossaryEntry[] = [];
+  for (const raw of value as GlossaryEntry[]) {
+    const term = String(raw.term).trim();
+    const key = term.toLowerCase();
+    if (!term || seen.has(key)) continue;
+    seen.add(key);
+    const entry: GlossaryEntry = { term };
+    if (raw.keep === true) entry.keep = true;
+    if (raw.translations && Object.keys(raw.translations).length) {
+      entry.translations = Object.fromEntries(Object.entries(raw.translations).map(([k, v]) => [k, String(v).trim()]));
+    }
+    if (raw.note?.trim()) entry.note = raw.note.trim();
+    out.push(entry);
+  }
+  return out.length ? out : null;
+}
+
 /** What is written for a game (create and edit). */
 const GameFields = {
   title: z.string().max(500).optional(),
@@ -165,6 +206,11 @@ const GameFields = {
     .nullable()
     .optional()
     .describe("The version the game is at now (\"2.1\", \"Season 4\"); null or \"\" = none. A site compares it with a post's gamePatch"),
+  glossary: GLOSSARY.nullable()
+    .optional()
+    .describe(
+      "Terms of the game for writers and translators, replaced as a whole: [{ term, keep?, translations?: { <locale>: text }, note? }]. keep = never translate it; translations = its official name per language. kon-blog's AI follows it. null = none",
+    ),
   platformIds: ids("Platform ids (GET /api/games/platforms); replaces the links").optional(),
   tagIds: ids("Tag ids (GET /api/games/tags); replaces the links").optional(),
 };
@@ -1018,6 +1064,7 @@ export function gamesOperations(ctx: KonContext): AnyOperation[] {
           blocks: body.blocks || [],
           isFeaturedOnHome: body.isFeaturedOnHome ?? false,
           currentPatch: patchOf(body.currentPatch),
+          glossary: glossaryOf(body.glossary),
         } as any)
         .returning();
 
@@ -1194,6 +1241,7 @@ export function gamesOperations(ctx: KonContext): AnyOperation[] {
       } = body;
 
       if (columnUpdates.currentPatch !== undefined) columnUpdates.currentPatch = patchOf(columnUpdates.currentPatch);
+      if (columnUpdates.glossary !== undefined) columnUpdates.glossary = glossaryOf(columnUpdates.glossary);
 
       // Renaming the slug is MOVING the game's address: same rule as when creating it
       if (columnUpdates.slug !== undefined) {

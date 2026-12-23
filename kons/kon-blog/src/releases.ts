@@ -5,8 +5,11 @@
  * A release (the core's `/api/releases`) publishes a patch day together: the patch notes, the
  * updated guides, the game's new `currentPatch`. This kind is the blog's side:
  *
- *   publish    the post goes live (`publishedAt` kept if it had one, otherwise now).
- *   unpublish  the post goes back to draft (an outdated guide the release retires).
+ *   publish        the post goes live (`publishedAt` kept if it had one, otherwise now).
+ *   unpublish      the post goes back to draft (an outdated guide the release retires).
+ *   apply-pending  the post's pending version (save-pending-version: a published guide's new text,
+ *                  saved for the patch) is written over the post. Its status does not change. A
+ *                  revert puts the old text back and the pending version with it.
  *
  * Both write only through the release's transaction, so one failing change leaves nothing of
  * the others. After commit, a published post is announced as any publication is:
@@ -16,12 +19,13 @@
  * `ctx.releases` arrived with the core's content releases; an older host leaves it undefined
  * and the kind is simply not offered.
  */
-import { eq } from "drizzle-orm";
-import type { KonContext } from "@kitsuden/shared";
+import { and, eq } from "drizzle-orm";
+import { KonError, type KonContext } from "@kitsuden/shared";
 
+import { pendingFields, snapshotOf } from "./editorial";
 import { announcePost, type LivePost } from "./live";
 import { publishedEventFor } from "./published-event";
-import { blogPosts } from "./schema";
+import { blogPostRevisions, blogPosts } from "./schema";
 
 /** The part of a release item this kind reads. */
 interface Item {
@@ -54,7 +58,20 @@ export interface PostSnapshot {
   publishedAt: string | null;
   slug: string;
   locale: string | null;
+  /** `apply-pending`: the post's editorial fields before, and the pending version it applied. */
+  fields?: Record<string, unknown>;
+  pending?: { snapshot: Record<string, unknown>; savedBy: string | null; postUpdatedAt: string | null };
 }
+
+/** The pending version of a post, through `db` (the kon's instance or the release's tx). */
+const pendingRow = async (db: Db, postId: string) =>
+  (
+    await db
+      .select()
+      .from(blogPostRevisions)
+      .where(and(eq(blogPostRevisions.postId, postId), eq(blogPostRevisions.kind, "pending")))
+      .limit(1)
+  )[0] ?? null;
 
 const IS_UUID =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -83,10 +100,18 @@ export function registerBlogPostKind(ctx: KonContext): void {
   releases.kind({
     kind: "post",
     label: "Blog post",
-    actions: ["publish", "unpublish"],
-    describe: async ({ ref }) => {
+    actions: ["publish", "unpublish", "apply-pending"],
+    describe: async ({ ref, action }) => {
       const post = await postOf(ref);
-      return post ? { title: post.title } : null;
+      if (!post) return null;
+      if (action === "apply-pending" && !(await pendingRow(db, post.id))) {
+        throw new KonError(
+          `"${post.title}" has no pending version: save one first (PUT /api/blog/${post.id}/pending)`,
+          "KITSUDEN_E_CONFLICT",
+          409,
+        );
+      }
+      return { title: post.title };
     },
     apply: async (item, { tx }) => {
       const t = tx as Db;
@@ -106,6 +131,37 @@ export function registerBlogPostKind(ctx: KonContext): void {
         slug: post.slug,
         locale: post.locale ?? null,
       };
+      if (item.action === "apply-pending") {
+        const pending = await pendingRow(t, post.id);
+        if (!pending) {
+          throw new Error(
+            `"${post.title}" has no pending version any more: save it again or take it out of the release`,
+          );
+        }
+        snapshot.fields = snapshotOf(post);
+        snapshot.pending = {
+          snapshot: pending.snapshot,
+          savedBy: pending.savedBy ?? null,
+          postUpdatedAt: pending.postUpdatedAt
+            ? new Date(pending.postUpdatedAt).toISOString()
+            : null,
+        };
+        const after = { ...snapshot.fields, ...pendingFields(pending.snapshot) };
+        await t
+          .update(blogPosts)
+          .set({ ...pendingFields(pending.snapshot), updatedAt: new Date() })
+          .where(eq(blogPosts.id, post.id));
+        // The pending version is now the post's text: it joins the history, and stops waiting.
+        await t.insert(blogPostRevisions).values({
+          postId: post.id,
+          kind: "revision",
+          savedBy: pending.savedBy ?? null,
+          snapshot: after,
+          postUpdatedAt: new Date(),
+        });
+        await t.delete(blogPostRevisions).where(eq(blogPostRevisions.id, pending.id));
+        return snapshot;
+      }
       const set =
         item.action === "publish"
           ? {
@@ -124,6 +180,28 @@ export function registerBlogPostKind(ctx: KonContext): void {
     revert: async (item, snapshot, { tx }) => {
       const before = snapshot as PostSnapshot | null;
       if (!before?.status) return;
+      if (item.action === "apply-pending") {
+        const t = tx as Db;
+        if (before.fields) {
+          await t
+            .update(blogPosts)
+            .set({ ...pendingFields(before.fields), updatedAt: new Date() })
+            .where(eq(blogPosts.id, item.ref));
+        }
+        // The new text waits again, so the release (or another) can send it out later.
+        if (before.pending && !(await pendingRow(t, item.ref))) {
+          await t.insert(blogPostRevisions).values({
+            postId: item.ref,
+            kind: "pending",
+            savedBy: before.pending.savedBy,
+            snapshot: before.pending.snapshot,
+            postUpdatedAt: before.pending.postUpdatedAt
+              ? new Date(before.pending.postUpdatedAt)
+              : null,
+          });
+        }
+        return;
+      }
       await (tx as Db)
         .update(blogPosts)
         .set({
@@ -137,6 +215,11 @@ export function registerBlogPostKind(ctx: KonContext): void {
       await purge(item.ref);
       const post = await postOf(item.ref);
       if (!post) return;
+      if (item.action === "apply-pending") {
+        // Same post, same status, new text: the site re-reads it; nobody is mailed again.
+        if (post.status === "published") announcePost(ctx, post as LivePost, post as LivePost);
+        return;
+      }
       if (item.action === "publish" && post.status === "published") {
         ctx.events.emit(
           "blog:post:published",
@@ -156,6 +239,10 @@ export function registerBlogPostKind(ctx: KonContext): void {
       await purge(item.ref);
       const post = await postOf(item.ref);
       if (!post) return;
+      if (item.action === "apply-pending") {
+        if (post.status === "published") announcePost(ctx, post as LivePost, post as LivePost);
+        return;
+      }
       // A publish reverted takes the post off the site; an unpublish reverted puts it back.
       const was: LivePost = {
         ...(post as LivePost),
