@@ -154,6 +154,7 @@ beforeAll(async () => {
       "utf-8",
     ),
   );
+  await applyKonBlogMigration(client, "0016_preview_unsaved.sql");
   db = drizzle(client);
 
   const ctx: any = createTestKonContext({

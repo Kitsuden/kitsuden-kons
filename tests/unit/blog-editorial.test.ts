@@ -127,6 +127,7 @@ beforeAll(async () => {
       "utf-8"
     )
   );
+  await applyKonBlogMigration(client, "0016_preview_unsaved.sql");
   const db = drizzle(client);
 
   ctx = createTestKonContext({
@@ -369,6 +370,171 @@ describe("preview links", () => {
     expect((await request("anonymous", "POST", `/api/blog/${id}/preview-link`, {})).status).toBe(401);
     expect((await request("user", "POST", `/api/blog/${id}/preview-link`, {})).status).toBe(403);
     expect((await request("agent", "POST", `/api/blog/${id}/preview-link`, {})).status).toBe(403);
+    expect(await count("blog_preview_links")).toBe(0);
+  });
+});
+
+describe("preview links with unsaved work", () => {
+  async function previewOf(who: keyof typeof USERS, id: string, body: Record<string, unknown>) {
+    const link = await request(who, "POST", `/api/blog/${id}/preview-link`, body);
+    expect(link.status, JSON.stringify(link.body)).toBe(201);
+    return link;
+  }
+
+  it("without the flag the link shows the saved post, even when its maker has an autosave", async () => {
+    const id = await insertPost({ title: "Saved", slug: "no-flag", author_id: EDITOR, content: "saved text" });
+    await request("editor", "PUT", `/api/blog/${id}/autosave`, { title: "Unsaved", content: "unsaved text" });
+
+    const link = await previewOf("editor", id, {});
+    // The 201 says what was stored.
+    expect(link.body.unsaved).toBe(false);
+    const seen = await request("anonymous", "GET", link.body.path);
+    expect(seen.status).toBe(200);
+    expect(seen.body.title).toBe("Saved");
+    expect(seen.body.content).toBe("saved text");
+    expect(seen.body.preview).toBe(true);
+    expect(seen.body.unsaved).toBeUndefined();
+    expect(seen.body.unsavedAt).toBeUndefined();
+  });
+
+  it("with the flag it shows its maker's autosave over the saved post, and readers still see the saved one", async () => {
+    const id = await insertPost({
+      title: "Live title",
+      slug: "with-flag",
+      author_id: EDITOR,
+      content: "what readers see",
+      excerpt: "saved excerpt",
+      status: "published",
+      published_at: new Date("2026-01-01T00:00:00Z"),
+    });
+    const put = await request("editor", "PUT", `/api/blog/${id}/autosave`, {
+      title: "Work in progress",
+      content: "half a sentence",
+    });
+    expect(put.status, JSON.stringify(put.body)).toBe(200);
+
+    const link = await previewOf("editor", id, { unsaved: true });
+    expect(link.body.unsaved).toBe(true);
+    const stored = await client.query<{ with_unsaved: boolean; created_by: string }>(
+      "SELECT with_unsaved, created_by FROM blog_preview_links"
+    );
+    expect(stored.rows[0]).toEqual({ with_unsaved: true, created_by: EDITOR });
+
+    const seen = await request("anonymous", "GET", link.body.path);
+    expect(seen.status, JSON.stringify(seen.body)).toBe(200);
+    expect(seen.body.title).toBe("Work in progress");
+    expect(seen.body.content).toBe("half a sentence");
+    // A field the autosave does not carry stays the saved one.
+    expect(seen.body.excerpt).toBe("saved excerpt");
+    expect(seen.body.status).toBe("published");
+    expect(seen.body.slug).toBe("with-flag");
+    expect(seen.body.preview).toBe(true);
+    expect(seen.body.unsaved).toBe(true);
+    expect(new Date(seen.body.unsavedAt).toISOString()).toBe(new Date(put.body.savedAt).toISOString());
+    expect(seen.headers.get("cache-control")).toContain("no-store");
+
+    // The published post did not move.
+    const live = await request("anonymous", "GET", `/api/blog/${id}`);
+    expect(live.body.title).toBe("Live title");
+    expect(live.body.content).toBe("what readers see");
+
+    // The link reads the autosave when it is opened, not when it was made.
+    await request("editor", "PUT", `/api/blog/${id}/autosave`, { content: "a whole sentence." });
+    expect((await request("anonymous", "GET", link.body.path)).body.content).toBe("a whole sentence.");
+
+    // Once the work is saved the autosave is gone, and the link shows the saved post.
+    await request("editor", "PATCH", `/api/blog/${id}`, { content: "a whole sentence, saved." });
+    const after = await request("anonymous", "GET", link.body.path);
+    expect(after.body.content).toBe("a whole sentence, saved.");
+    expect(after.body.unsaved).toBeUndefined();
+  });
+
+  it("never shows another writer's autosave", async () => {
+    const id = await insertPost({ title: "Shared", slug: "other-writer", author_id: EDITOR, content: "saved" });
+    await request("admin", "PUT", `/api/blog/${id}/autosave`, { title: "Admin's draft", content: "admin's words" });
+
+    const link = await previewOf("editor", id, { unsaved: true });
+    const seen = await request("anonymous", "GET", link.body.path);
+    expect(seen.status).toBe(200);
+    expect(seen.body.title).toBe("Shared");
+    expect(seen.body.content).toBe("saved");
+    expect(seen.body.unsaved).toBeUndefined();
+
+    // The editor's own autosave is the one it shows, with the admin's still there.
+    await request("editor", "PUT", `/api/blog/${id}/autosave`, { content: "editor's words" });
+    const mine = await request("anonymous", "GET", link.body.path);
+    expect(mine.body.content).toBe("editor's words");
+    expect(mine.body.title).toBe("Shared");
+    expect(await count("blog_post_revisions WHERE post_id = $1 AND kind = 'autosave'", [id])).toBe(2);
+  });
+
+  it("with the flag but no autosave it is the saved post, without unsaved", async () => {
+    const id = await insertPost({ title: "Nothing pending", slug: "no-autosave", author_id: EDITOR, content: "saved" });
+    const link = await previewOf("editor", id, { unsaved: true });
+    expect(link.body.unsaved).toBe(true);
+    const seen = await request("anonymous", "GET", link.body.path);
+    expect(seen.status).toBe(200);
+    expect(seen.body.content).toBe("saved");
+    expect(seen.body.preview).toBe(true);
+    expect(seen.body.unsaved).toBeUndefined();
+    expect(seen.body.unsavedAt).toBeUndefined();
+  });
+
+  it("an autosave row is sanitized on the way out and lends only editorial fields", async () => {
+    const id = await insertPost({
+      title: "Clean",
+      slug: "sanitized",
+      author_id: EDITOR,
+      content: "saved",
+      status: "draft",
+    });
+    // Written straight to the table: the read must not trust what the write once cleaned.
+    await client.query(
+      `INSERT INTO blog_post_revisions (post_id, kind, saved_by, snapshot)
+       VALUES ($1, 'autosave', $2, $3)`,
+      [
+        id,
+        EDITOR,
+        JSON.stringify({
+          content: '<p>body</p><script>alert("body")</script>',
+          blocks: [
+            {
+              type: "richtext",
+              data: { format: "html", content: '<p>ok</p><script>alert("block")</script><img src=x onerror="alert(1)">' },
+            },
+          ],
+          status: "published",
+          slug: "moved",
+          authorId: ADMIN,
+          access: "paid",
+          id: "00000000-0000-0000-0000-000000000000",
+          baseUpdatedAt: "2020-01-01T00:00:00Z",
+        }),
+      ]
+    );
+
+    const link = await previewOf("editor", id, { unsaved: true });
+    const seen = await request("anonymous", "GET", link.body.path);
+    expect(seen.status, JSON.stringify(seen.body)).toBe(200);
+    expect(seen.body.unsaved).toBe(true);
+    const served = JSON.stringify(seen.body);
+    expect(served).not.toContain("<script");
+    expect(served).not.toContain("onerror");
+    expect(seen.body.content).toContain("<p>body</p>");
+    expect(seen.body.blocks[0].data.content).toContain("<p>ok</p>");
+    // Status, address, author, access and id are the saved post's.
+    expect(seen.body.id).toBe(id);
+    expect(seen.body.status).toBe("draft");
+    expect(seen.body.slug).toBe("sanitized");
+    expect(seen.body.access).toBe("public");
+    expect(seen.body.author.id).toBe(EDITOR);
+    expect(seen.body.baseUpdatedAt).toBeUndefined();
+  });
+
+  it("the flag must be a boolean, and an unknown field is still refused", async () => {
+    const id = await insertPost({ title: "Strict", slug: "strict-link", author_id: EDITOR });
+    expect((await request("editor", "POST", `/api/blog/${id}/preview-link`, { unsaved: "yes" })).status).toBe(422);
+    expect((await request("editor", "POST", `/api/blog/${id}/preview-link`, { withDrafts: true })).status).toBe(422);
     expect(await count("blog_preview_links")).toBe(0);
   });
 });

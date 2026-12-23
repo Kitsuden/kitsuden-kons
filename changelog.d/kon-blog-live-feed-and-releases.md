@@ -1,4 +1,4 @@
-- **kon-blog 2.5.0: sites update by themselves, and posts ship with a content release.** The
+- **kon-blog 2.6.0: sites update by themselves, and posts ship with a content release.** The
   public realtime channel `kon:blog:published` announces `post:changed` and `post:gone` (ids,
   slugs and language only, after commit) whenever a published post is created, edited,
   published, restored, unpublished or deleted, so a site refetches it at once instead of waiting

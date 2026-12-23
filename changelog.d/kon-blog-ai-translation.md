@@ -1,5 +1,5 @@
-- **kon-blog 2.5.0: translate posts with AI, one at a time or in bulk, on the site's own key.**
-  Migration `0016` adds four tables and no column to `blog_posts`. A site administrator chooses the
+- **kon-blog 2.6.0: translate posts with AI, one at a time or in bulk, on the site's own key.**
+  Migration `0017` adds four tables and no column to `blog_posts`. A site administrator chooses the
   core agent identity that translates and a daily limit of model calls (`PUT /api/blog/ai/settings`;
   the model and key are that agent's); every call goes through the core's agent engine with no
   tools, the injection filter and a schema-checked JSON answer, and the quota is counted atomically

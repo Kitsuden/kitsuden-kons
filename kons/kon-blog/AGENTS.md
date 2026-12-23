@@ -42,6 +42,8 @@ It is a `stable`, tier `essential` kon: most sites run it, so behaviour changes 
 - **Authors.** `list-authors` gives the account ids usable as `authorId`.
 - **Preview links.** `create-preview-link` returns a token ONCE; anyone holding it reads the post
   unpublished until it expires. Report the link to the person who asked; never post it elsewhere.
+  With `unsaved: true` the link also shows the maker's own autosave (only theirs) over the saved
+  post; the read answers `unsaved: true` when it does.
 - **Approval.** `publish-post`, `schedule-post`, `approve-review`, `add-contributor`, `delete-post`,
   `delete-category` and `create-preview-link` are sensitive: with human approval on they come back
   `202 KITSUDEN_E_APPROVAL_REQUIRED`. Report it, do not retry.
@@ -93,13 +95,13 @@ It is a `stable`, tier `essential` kon: most sites run it, so behaviour changes 
 | `src/editorial.ts` | Revisions (`recordRevision`, `REVISION_FIELDS`, `MAX_REVISIONS`), autosave, preview links (`tokenHash`), authors and translations: their operations, added to the list by `routes.ts`. |
 | `src/ai-translate.ts` | AI translation's door to the model: `aiRun` (`ctx.agents.run`, no tools), `parseJsonAnswer`, the daily limit (`useQuota`), the segments of a post (`segmentsOf`: which fields and block types are translated), chunks and the links check. |
 | `src/ai-translate.routes.ts` | Its operations (`/ai/settings`, `/:id/ai-translations`, `/ai/translation-jobs`), the `blog_ai` policy, the plan (draft or autosave), the writes, and the queue handler `processAiTranslationItem` (registered in `onStartup`). |
-| `src/ai-translate.schema.ts` | Its tables (migration 0016), re-exported by `schema.local.ts`. |
+| `src/ai-translate.schema.ts` | Its tables (migration 0017), re-exported by `schema.local.ts`. |
 | `src/content-target.ts` | `blogContentTarget`: creates a post from another source (used by `promote-from-source`). |
 | `src/content-utils.ts` | Slug, template, excerpt and reading-time helpers for content targets. |
 | `src/schema.local.ts` | Drizzle tables, enum, relations and types. |
 | `src/schema.ts` | Re-exports `schema.local.ts`. |
 | `blog.simple.test.ts`, `blog.sandbox.test.ts` | Bun tests (run with `pnpm test:bun`). |
-| `migrations/0000_initial.sql` … `0016_ai_translation.sql` | Schema chain; `history.json` lists renamed files and previous checksums. |
+| `migrations/0000_initial.sql` … `0017_ai_translation.sql` | Schema chain; `history.json` lists renamed files and previous checksums. |
 | `*_GUIDE.md`, `DATAEXPLORER_CONFIG.md` | Guides linked from the README. |
 | `tsconfig.json` | Extends `../../tsconfig.kons.json`. |
 
@@ -205,7 +207,7 @@ pnpm test:bun
 - `src/editorial.ts`, `migrations/0011_*`: `blog-editorial`.
 - `src/sites.ts`, `migrations/0014_*` (site filter, game order, calendar, warnings): `blog-editorial`; the panel's warning: `kon-blog-admin-view`.
 - `src/workflow.ts`, `migrations/0013_*` (scheduler, locks, notes, review, contributors, translation state): `blog-editorial`; the panel's lock: `kon-blog-admin-view`.
-- `src/ai-translate*.ts`, `migrations/0016_*` (AI translation): `blog-ai-translation`.
+- `src/ai-translate*.ts`, `migrations/0017_*` (AI translation): `blog-ai-translation`.
 - `migrations/0012_*`, `admin-src/body-blocks.ts`: `blog-body-in-blocks`, `kon-blog-editor`,
   `kon-blog-admin-view`.
 - `src/sanitize.ts`: `sec-blog-sanitize`, `english-block-keys`.

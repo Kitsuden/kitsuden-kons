@@ -90,7 +90,7 @@ use a kon has had, not how many features it has:
 
 | Kon | Maturity | Version | SDK | Mounted at | What it does |
 | --- | --- | --- | --- | --- | --- |
-| `kon-blog` | stable | 2.5.0 | 1 | `/api/blog` | Complete CMS publishing platform. Includes all content management features: rich text editing, SEO metadata… |
+| `kon-blog` | stable | 2.6.0 | 1 | `/api/blog` | Complete CMS publishing platform. Includes all content management features: rich text editing, SEO metadata… |
 | `kon-members` | stable | 2.0.0 | 1 | `/api/members` | Paid memberships: tiers, members and content access control |
 | `kon-site` | beta | 0.1.0 | 1 | `/api/site` | Several public sites from one Kitsuden: each site's name, logo, colours and menu, and the domains that lead… |
 

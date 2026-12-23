@@ -1,5 +1,5 @@
 /**
- * Kon Blog — translate posts with AI (2.5.0): settings, one post, many posts in the background
+ * Kon Blog — translate posts with AI (2.6.0): settings, one post, many posts in the background
  * ============================================================================
  *
  * On the site's own key, like kon-academy-lms 1.4.0: a site administrator picks the core agent

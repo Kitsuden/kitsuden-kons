@@ -1,5 +1,5 @@
 /**
- * Kon Blog — the tables of AI translation (migration 0016_ai_translation.sql)
+ * Kon Blog — the tables of AI translation (migration 0017_ai_translation.sql)
  *
  * Re-exported by schema.local.ts, the kon's schema entry. See src/ai-translate.ts.
  */

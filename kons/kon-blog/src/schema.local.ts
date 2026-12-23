@@ -418,6 +418,8 @@ export const blogPreviewLinks = pgTable("blog_preview_links", {
     .references(() => blogPosts.id, { onDelete: "cascade" }),
   tokenHash: text("token_hash").notNull(),
   createdBy: text("created_by"),
+  /** true = the link shows `createdBy`'s autosave over the saved post (migration 0016). */
+  withUnsaved: boolean("with_unsaved").default(false).notNull(),
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 });
@@ -710,5 +712,5 @@ export interface BlogPostAPIPayload {
   };
 }
 
-// The tables of AI translation (migration 0016): src/ai-translate.schema.ts.
+// The tables of AI translation (migration 0017): src/ai-translate.schema.ts.
 export * from "./ai-translate.schema";

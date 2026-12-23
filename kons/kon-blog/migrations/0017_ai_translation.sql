@@ -1,4 +1,4 @@
--- 0016 — Translate posts with AI, on the site's own key
+-- 0017 — Translate posts with AI, on the site's own key
 -- ============================================================================
 -- Idempotent. Only adds tables: no row of `blog_posts` is read or written, and `blog_posts` gets
 -- no new column (every test and loader that builds the table by hand keeps working).

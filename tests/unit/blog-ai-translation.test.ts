@@ -2,7 +2,7 @@
  * kon-blog 2.5.0: translate posts with AI (src/ai-translate.ts, src/ai-translate.routes.ts)
  * ============================================================================
  *
- * Real SQL with PGlite (the setup of blog-editorial.test.ts) and the kon's own migrations, 0016
+ * Real SQL with PGlite (the setup of blog-editorial.test.ts) and the kon's own migrations, 0017
  * included. The agent engine is a double of `ctx.agents.run` that "translates" by prefixing each
  * text with the language, and can be told to break links, answer garbage or fail. The queue is a
  * double that records what was added and runs it through the handler the kon registers.
@@ -184,8 +184,9 @@ beforeAll(async () => {
   await client.exec(
     readFileSync(join(__dirname, "..", "..", "kons", "kon-blog", "migrations", "0011_revisions_and_preview_links.sql"), "utf-8")
   );
+  await applyKonBlogMigration(client, "0016_preview_unsaved.sql");
   // The migration under test: the file that ships.
-  await applyKonBlogMigration(client, "0016_ai_translation.sql");
+  await applyKonBlogMigration(client, "0017_ai_translation.sql");
   const db = drizzle(client);
 
   ctx = createTestKonContext({

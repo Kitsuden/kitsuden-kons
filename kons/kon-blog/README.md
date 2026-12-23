@@ -6,7 +6,7 @@ fields (BLUF, FAQ) for answer engines. For any site that publishes articles; mos
 
 | Maturity | Category | Version | Mounted at | Requires |
 | --- | --- | --- | --- | --- |
-| stable (tier `essential`) | core | 2.5.0 | `/api/blog` | kon-media (part of the core), core `auth` |
+| stable (tier `essential`) | core | 2.6.0 | `/api/blog` | kon-media (part of the core), core `auth` |
 
 ## Install
 
@@ -35,7 +35,7 @@ Optional companions, detected at run time:
 | `blog_categories` | Categories: `name`, unique `slug`, `description`, optional `parent_id` (a tree), `display_order`. |
 | `blog_posts_to_categories` | Post to category links. |
 | `blog_post_revisions` | A post's history (`kind = revision`: its editorial fields after a save, and who saved) and each writer's unsaved work (`kind = autosave`, one row per post and writer). |
-| `blog_preview_links` | One link per post that shows it unpublished: the SHA-256 of its token, who made it, when it expires. |
+| `blog_preview_links` | One link per post that shows it unpublished: the SHA-256 of its token, who made it, whether it shows that person's autosave (`with_unsaved`), when it expires. |
 | `blog_post_locks` | Who is editing a post (`held_by`) and until when (`expires_at`): one row per post. |
 | `blog_post_notes` | The team's notes on a post (`author_id`, `body`), and who resolved them and when. |
 | `blog_contributors` | Accounts that are not staff and may write drafts of their own (`user_id`, `added_by`). |
@@ -79,7 +79,7 @@ a translation was made from, and when it last matched it), `review_state` (`none
   `POST /:id/publish`, on `PATCH` when the body sets `status: "published"`, and once on create
   when the post is created with `status: "published"`),
   `blog:post:deleted`, `blog:post:promoted`.
-- **Live feed (2.5.0).** `kon:blog:published` is a public realtime channel: a site listens with no
+- **Live feed (2.6.0).** `kon:blog:published` is a public realtime channel: a site listens with no
   account and refetches a post the moment it changes. `post:changed` (`id`, `slug`, `locale`,
   `previousSlug` when the address moved) for a published post that was created, edited,
   published, restored or published on its date; `post:gone` for one that was unpublished or
@@ -87,7 +87,7 @@ a translation was made from, and when it last matched it), `review_state` (`none
   published is never announced (`src/live.ts`). The edit locks stay on `kon:blog:lock:<post>`,
   for the team; the KTG CMS editor joins the presence room of the same name to show who else is
   in the post.
-- **Content releases (2.5.0).** With a core that has `/api/releases`, a release can carry
+- **Content releases (2.6.0).** With a core that has `/api/releases`, a release can carry
   `blog:post` changes: `publish` or `unpublish` a post with the rest of a patch day, in the
   release's single transaction. After commit a published post emits `blog:post:published` (the
   newsletter's auto-send) and is announced on the live feed; the release's revert puts each post's
@@ -146,6 +146,15 @@ a translation was made from, and when it last matched it), `review_state` (`none
 - **Preview links.** `POST /:id/preview-link` returns a token (32 random bytes, shown once, stored
   as a SHA-256) that serves the post through `GET /preview/:token` whatever its status, until it
   expires (72 hours by default, 30 days at most). A new link replaces the previous one.
+- **Previewing unsaved work (2.5.0).** A link made with `{ "unsaved": true }` shows, each time it
+  is opened, the autosave of whoever made it laid over the saved post: title, text, blocks, SEO
+  fields, template and images (the fields a revision keeps), sanitized again on the way out.
+  Status, slug, access, author and ids stay the saved post's, and another writer's autosave is
+  never shown. The answer then carries `unsaved: true` and `unsavedAt`; with no autosave it is the
+  saved post, as before. An editor that shows the site's real preview page in a frame flushes its
+  autosave and opens such a link instead of saving, because saving a published post puts it live.
+  Migration `0016` adds `with_unsaved` to `blog_preview_links`. The `201` echoes `unsaved`, so a
+  client can tell this version from an older one, which refuses the field (its body is strict).
 - **Who can read a post (2.4.0).** `access` is `public` (every older post), `members` (any
   signed-in account) or `paid` (a live kon-members grant: one of `accessTierIds` or a tier above
   the lowest of them, as kon-members' tiers are hierarchical; with no `accessTierIds`, any tier of
@@ -164,7 +173,7 @@ a translation was made from, and when it last matched it), `review_state` (`none
   whoever asks.
 - **Game patch (2.4.0).** `gamePatch` is the version a post was written for; a site compares it
   with kon-games' `currentPatch` to say a guide may be out of date.
-- **Translate with AI (2.5.0).** On the site's own key: a site administrator picks the core agent
+- **Translate with AI (2.6.0).** On the site's own key: a site administrator picks the core agent
   identity that translates and a daily limit of model calls (`PUT /ai/settings`; the model and its
   key are that agent's, set in the panel's Secrets). `POST /:id/ai-translations` translates one
   post and waits; `POST /ai/translation-jobs` takes post ids or a filter and up to 10 languages and
@@ -177,7 +186,7 @@ a translation was made from, and when it last matched it), `review_state` (`none
   `facebook-group` blocks are translated; block ids, Markdown, links and every other block stay as
   they are, and a translation that changes a link is refused. Each result gets an editorial note
   and a row in `blog_ai_translations` with its agent, provider, model and trace. Nothing is
-  published. Migration `0016`.
+  published. Migration `0017`.
 - **Coming from WordPress.** The separate kon `kon-wordpress` imports a WordPress export into these
   tables (`POST /api/wordpress/import`); its posts carry `source.type = "wordpress"`. Install it for
   the move only.
@@ -244,7 +253,7 @@ Reads (anyone; staff also see unpublished posts):
 | `GET /api/blog/categories` | anyone | Every category as a flat list with `parentId` and `postCount`, by `displayOrder` then name. Whole, with no page size (declared `unpaginated`). |
 | `GET /api/blog/rss.xml` | anyone | RSS 2.0 of published posts that are not `email_only`, newest first. Query: `collection`, `withoutCollection`, `locale`, `baseUrl` (the site's origin for the links), `limit` (1-100, default 20). A members or paid post carries only its excerpt. |
 | `GET /api/blog/sitemap.xml` | anyone | Sitemap of the same posts, with `hreflang` alternates per translation group. Same query as the feed, without `limit` (50,000 addresses at most). |
-| `GET /api/blog/preview/:token` | whoever holds the token | The post a preview link points at, in the shape of `GET /slug/:slug` plus `preview: true`, whatever its status. A wrong, expired, replaced or revoked token is a `404`. Sent with `Cache-Control: private, no-store` and `X-Robots-Tag: noindex, nofollow`. |
+| `GET /api/blog/preview/:token` | whoever holds the token | The post a preview link points at, in the shape of `GET /slug/:slug` plus `preview: true`, whatever its status. A link made with `unsaved: true` shows its maker's autosave over the saved post, with `unsaved: true` and `unsavedAt`. A wrong, expired, replaced or revoked token is a `404`. Sent with `Cache-Control: private, no-store` and `X-Robots-Tag: noindex, nofollow`. |
 
 Writes and editor tools (staff: see [Who can do what](#who-can-do-what)):
 
@@ -269,7 +278,7 @@ Writes and editor tools (staff: see [Who can do what](#who-can-do-what)):
 | `PUT /api/blog/:id/autosave` | staff | Keeps the caller's unsaved work (editorial fields only; anything else is a `422`). Optional `baseUpdatedAt`. `{ id, savedAt }`. |
 | `GET /api/blog/:id/autosave` | staff | `{ autosave }`: the caller's own autosave with `snapshot`, `savedAt` and `stale`, or `null`. |
 | `DELETE /api/blog/:id/autosave` | staff | Discards the caller's own autosave. `{ deleted }`. |
-| `POST /api/blog/:id/preview-link` | staff | Makes the post's preview link (`201`): `{ token, path, expiresAt }`. Body `expiresInHours` (1 to 720, default 72). Replaces the previous link. |
+| `POST /api/blog/:id/preview-link` | staff | Makes the post's preview link (`201`): `{ token, path, expiresAt, unsaved }`. Body `expiresInHours` (1 to 720, default 72) and `unsaved` (default `false`: `true` shows the caller's autosave too). Replaces the previous link. |
 | `GET /api/blog/:id/preview-link` | staff | `{ active, expiresAt }`. The token cannot be read again. |
 | `DELETE /api/blog/:id/preview-link` | staff | Revokes the link. `{ revoked }`. |
 | `GET /api/blog/:id/translations` | staff | `{ groupId, docs, missingLocales }`: every post of the translation group, drafts included, with `locale`, `status`, `current`, `translatedFromId` and `outdated`. Query `locales=es,en,pt` (default: every language the blog uses) sets which are missing. |
@@ -448,7 +457,7 @@ default. An agent cannot schedule through `create-post` or `update-post` either
 | `tests/unit/blog-docs-review-fixes.test.ts` | `blog:post:published` on create-as-published, category `description`, `og:locale` from the post language. |
 | `tests/unit/blog-and-comments.test.ts` | Comment thread info and counts on posts. |
 | `tests/unit/english-block-keys.test.ts` | `0010_english_block_keys.sql` and the 422 for old keys. |
-| `tests/unit/blog-ai-translation.test.ts` | AI translation: settings, one post (draft, autosave, links, provenance, limits), bulk jobs (plan, per-item failures, cancel), migration `0016`. |
+| `tests/unit/blog-ai-translation.test.ts` | AI translation: settings, one post (draft, autosave, links, provenance, limits), bulk jobs (plan, per-item failures, cancel), migration `0017`. |
 | `tests/unit/event-blog-newsletter.test.ts` | The `blog:post:published` event kon-newsletter listens to. |
 | `kons/kon-blog/blog.simple.test.ts`, `kons/kon-blog/blog.sandbox.test.ts` | Bun tests of the router and SEO helpers. |
 

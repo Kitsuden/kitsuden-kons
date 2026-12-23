@@ -17,7 +17,7 @@ the listed streamers is pushed in by a sync job. The only call to a streaming pl
   `streamer:update`, `streamer:delete`, `streamer:sync`, or `streamer:*`; the kon-wide
   `streamers:*`; or a fine scope such as `kon:streamers:update-streamer`. `content:edit` is not
   enough. Example for a sync agent: `["streamer:sync"]`.
-- `get-site-live` (`{ configured, live, reason? }`) is about the SITE's channel, the one saved in
+- `get-site-live` (`{ configured, live }`) is about the SITE's channel, the one saved in
   General settings → Social, not about a streamer row. `configured: false` is not an error: no
   channel is saved or the API has no Twitch credentials. `live: null` means offline, or Twitch did
   not answer; it is cached for 60 s, so asking again sooner returns the same answer.
