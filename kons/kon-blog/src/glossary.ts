@@ -1,5 +1,5 @@
 /**
- * Kon Blog — the games' glossaries the AI follows (2.6.0)
+ * Kon Blog — the games' glossaries the AI follows (2.7.0)
  * ============================================================================
  *
  * kon-games 2.6.0 keeps a glossary per game (`games.glossary`): names that are never translated,

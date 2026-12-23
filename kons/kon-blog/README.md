@@ -6,7 +6,7 @@ fields (BLUF, FAQ) for answer engines. For any site that publishes articles; mos
 
 | Maturity | Category | Version | Mounted at | Requires |
 | --- | --- | --- | --- | --- |
-| stable (tier `essential`) | core | 2.6.0 | `/api/blog` | kon-media (part of the core), core `auth` |
+| stable (tier `essential`) | core | 2.7.0 | `/api/blog` | kon-media (part of the core), core `auth` |
 
 ## Install
 
@@ -34,7 +34,7 @@ Optional companions, detected at run time:
 | `blog_posts_to_games` | Post to game links (`game_id`, kon-games' `games`) and their order (`position`). |
 | `blog_categories` | Categories: `name`, unique `slug`, `description`, optional `parent_id` (a tree), `display_order`. |
 | `blog_posts_to_categories` | Post to category links. |
-| `blog_post_revisions` | A post's history (`kind = revision`: its editorial fields after a save, and who saved) and each writer's unsaved work (`kind = autosave`, one row per post and writer), and the post's next text waiting for a release (`kind = pending`, one row per post, 2.6.0). |
+| `blog_post_revisions` | A post's history (`kind = revision`: its editorial fields after a save, and who saved) and each writer's unsaved work (`kind = autosave`, one row per post and writer), and the post's next text waiting for a release (`kind = pending`, one row per post, 2.7.0). |
 | `blog_preview_links` | One link per post that shows it unpublished: the SHA-256 of its token, who made it, whether it shows that person's autosave (`with_unsaved`), when it expires. |
 | `blog_post_locks` | Who is editing a post (`held_by`) and until when (`expires_at`): one row per post. |
 | `blog_post_notes` | The team's notes on a post (`author_id`, `body`), and who resolved them and when. |
@@ -93,7 +93,7 @@ a translation was made from, and when it last matched it), `review_state` (`none
   newsletter's auto-send) and is announced on the live feed; the release's revert puts each post's
   status and date back. A post scheduled by hand and then put in a release publishes with the
   release (`src/releases.ts`).
-- **Pending version (2.6.0).** `PUT /:id/pending` keeps a post's next text (the editorial fields,
+- **Pending version (2.7.0).** `PUT /:id/pending` keeps a post's next text (the editorial fields,
   as an autosave) without changing the post, so a published guide can be rewritten for a patch
   while readers keep the current one. There is one per post, replaced on each call; `stale` says
   the post was saved since. A release applies it with the `blog:post` action `apply-pending`: the
@@ -196,13 +196,13 @@ a translation was made from, and when it last matched it), `review_state` (`none
   they are, and a translation that changes a link is refused. Each result gets an editorial note
   and a row in `blog_ai_translations` with its agent, provider, model and trace. Nothing is
   published. Migration `0017`.
-- **Writing help with AI (2.6.0).** `POST /ai/assist` runs one task on a piece of text with the
+- **Writing help with AI (2.7.0).** `POST /ai/assist` runs one task on a piece of text with the
   same agent and daily limit: `shorten`, `lengthen` (develops what the text says, adds no facts),
   `proofread` (spelling, grammar and punctuation only), or up to 3 `seo-title` (≤60 characters),
   `excerpt` (≤300) or `meta-description` (≤160) suggestions. It writes nothing: the editor keeps
   what they want. An answer that adds a link the text did not have, or a proofreading that drops
   one, is refused (`502`).
-- **The game's glossary (2.6.0).** With kon-games 2.6.0, a game can keep a glossary (names that
+- **The game's glossary (2.7.0).** With kon-games 2.6.0, a game can keep a glossary (names that
   are never translated, official names per language). AI translation and writing help give the
   model the terms of the post's games (or of `gameIds`, for writing help on a post not saved yet)
   that appear in the text, as data, and tell it to write them as listed. kon-blog reads the column

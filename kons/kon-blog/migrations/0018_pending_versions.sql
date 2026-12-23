@@ -1,4 +1,4 @@
--- kon-blog 2.6.0: a version of a published post that waits for a content release
+-- kon-blog 2.7.0: a version of a published post that waits for a content release
 -- ============================================================================
 --
 -- A patch day publishes several things at once: the patch notes, and the guides that change with

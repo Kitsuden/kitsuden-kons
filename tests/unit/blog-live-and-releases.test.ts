@@ -155,7 +155,7 @@ beforeAll(async () => {
     ),
   );
   await applyKonBlogMigration(client, "0016_preview_unsaved.sql");
-  // 2.6.0: the pending version of a post (the file that ships).
+  // 2.7.0: the pending version of a post (the file that ships).
   await applyKonBlogMigration(client, "0018_pending_versions.sql");
   db = drizzle(client);
 
@@ -474,7 +474,7 @@ describe("blog:post in a content release", () => {
   });
 });
 
-describe("a pending version, applied by a release (2.6.0)", () => {
+describe("a pending version, applied by a release (2.7.0)", () => {
   const kind = () => kinds.get("post");
   const postRow = async (id: string) =>
     (
@@ -546,6 +546,20 @@ describe("a pending version, applied by a release (2.6.0)", () => {
       preview: true,
       pendingVersion: true,
     });
+  });
+
+  it("with ?version=pending a link made with unsaved shows the pending version, never the autosave", async () => {
+    const live = await post("preview-both", "published");
+    await savePending(live.id, { title: "The text for the patch" });
+    const put = await request("editor", "PUT", `/api/blog/${live.id}/autosave`, { title: "Typing on the live post" });
+    expect(put.status, JSON.stringify(put.body)).toBe(200);
+    const link = await request("editor", "POST", `/api/blog/${live.id}/preview-link`, { unsaved: true });
+    expect(link.status, JSON.stringify(link.body)).toBe(201);
+    const now = await request("anonymous", "GET", link.body.path);
+    expect(now.body).toMatchObject({ title: "Typing on the live post", unsaved: true });
+    const next = await request("anonymous", "GET", `${link.body.path}?version=pending`);
+    expect(next.body).toMatchObject({ title: "The text for the patch", pendingVersion: true });
+    expect(next.body.unsaved).toBeUndefined();
   });
 
   it("a release refuses apply-pending for a post with no pending version", async () => {

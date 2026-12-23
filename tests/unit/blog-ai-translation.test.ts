@@ -586,7 +586,7 @@ describe("bulk", () => {
 });
 
 // ═══════════════════════════════════════════════════════════════════════════
-// 2.6.0: the game's glossary, and help while writing
+// 2.7.0: the game's glossary, and help while writing
 // ═══════════════════════════════════════════════════════════════════════════
 
 const GLOSSARY = [

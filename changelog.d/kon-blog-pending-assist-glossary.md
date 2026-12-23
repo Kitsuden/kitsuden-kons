@@ -1,4 +1,4 @@
-- **kon-blog 2.6.0: a guide's new text waits for the patch, the AI helps write, and it follows the game's glossary.**
+- **kon-blog 2.7.0: a guide's new text waits for the patch, the AI helps write, and it follows the game's glossary.**
   - **Pending version.** `PUT/GET/DELETE /api/blog/:id/pending` keeps a published post's next text
     without showing it: readers see the published text until a content release applies it with the
     new `blog:post` action `apply-pending` (in the release's transaction, like `publish`). The

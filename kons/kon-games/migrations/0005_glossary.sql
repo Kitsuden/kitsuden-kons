@@ -9,7 +9,7 @@
 --   · translations.<loc>  the official name in that language ("Echo" → es "Eco").
 --   · note                a hint for the writer ("always capitalised").
 --
--- kon-blog 2.6.0 gives a post's games' glossaries to its AI when it translates the post or helps
+-- kon-blog 2.7.0 gives a post's games' glossaries to its AI when it translates the post or helps
 -- write it. At most 300 entries; NULL = no glossary.
 
 ALTER TABLE games ADD COLUMN IF NOT EXISTS glossary jsonb;
