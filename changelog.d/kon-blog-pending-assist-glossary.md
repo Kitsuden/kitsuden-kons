@@ -10,3 +10,7 @@
   - **Glossary.** AI translation and writing help get the terms of the post's games' glossaries
     (kon-games 2.6.0) that appear in the text: names that are never translated, and official names
     per language.
+  - **Slugs from a title keep their letters.** A post created without a slug took it from the title
+    with accented letters turned into hyphens («Guía» was `gu-a`); it now drops the accent (`guia`),
+    as `generateSlug` already did for content targets. Applies to `POST /api/blog`, the workflow's
+    create and translation prefixes. Existing slugs are not changed.

@@ -40,6 +40,7 @@ import { dateSchema, type KonContext } from "@kitsuden/shared";
 import { and, asc, count, desc, eq, sql } from "drizzle-orm";
 
 import { isTeam } from "./blog.policy";
+import { generateSlug } from "./content-utils";
 import { recordRevision, type EditorialDeps } from "./editorial";
 import { oldBlockKeysError, sanitizeBlocks } from "./sanitize";
 import { blogContributors, blogPostLocks, blogPostNotes, blogPosts } from "./schema";
@@ -547,12 +548,8 @@ export function workflowLiteralOperations(ctx: KonContext, deps: EditorialDeps):
         const me = await writer(c);
         if (!me) return c.json(notAWriter, 403);
         const body = input.body;
-        const slug =
-          body.slug ||
-          body.title
-            .toLowerCase()
-            .replace(/[^a-z0-9]+/g, "-")
-            .replace(/^-|-$/g, "");
+        // Accents are dropped, not turned into hyphens: «Guía» is `guia`, never `gu-a`.
+        const slug = body.slug || generateSlug(body.title);
         const slugError = deps.invalidSlug(slug);
         if (slugError) return c.json({ error: "Validation failed", field: "slug", message: slugError }, 400);
         const oldKeys = oldBlockKeysError(body.blocks);
