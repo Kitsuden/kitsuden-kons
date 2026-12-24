@@ -43,7 +43,7 @@
     <Button disabled={swiss?.complete ?? false} onclick={() => booth.swissNextRound()}>Pair next round</Button>
   {/snippet}
   {#if booth.notice.swiss}
-    {@const notice = booth.notice.swiss}
+    {const notice = $derived(booth.notice.swiss)}
     <Alert
       variant={notice.variant}
       title={notice.title}

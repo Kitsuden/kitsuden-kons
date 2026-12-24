@@ -711,3 +711,6 @@ export interface BlogPostAPIPayload {
     }>;
   };
 }
+
+// The tables of AI translation (migration 0017): src/ai-translate.schema.ts.
+export * from "./ai-translate.schema";

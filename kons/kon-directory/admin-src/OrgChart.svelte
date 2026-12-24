@@ -206,9 +206,9 @@
 </View>
 
 {#snippet orgNode(node: Employee, level: number)}
-  {@const name = nameOf(node)}
-  {@const reports = node.children ?? []}
-  {@const open = expanded.has(node.id)}
+  {const name = $derived(nameOf(node))}
+  {const reports = $derived(node.children ?? [])}
+  {const open = $derived(expanded.has(node.id))}
   <li class="node">
     <div class="row" data-hud-row data-id={node.id} style:padding-inline-start="{level * 16 + 8}px">
       {#if reports.length > 0}

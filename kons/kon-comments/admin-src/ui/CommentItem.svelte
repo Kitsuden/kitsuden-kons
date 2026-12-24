@@ -24,7 +24,7 @@
   const name = $derived(author(row.authorName));
 </script>
 
-<li class="item" class:marked data-hud-row data-id={row.id}>
+<li class={["item", { marked }]} data-hud-row data-id={row.id}>
   <Checkbox
     checked={marked}
     ariaLabel={`Select the comment by ${name}`}

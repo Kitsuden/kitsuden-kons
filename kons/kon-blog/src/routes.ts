@@ -48,9 +48,12 @@ import {
   workflowLiteralOperations,
   workflowPostOperations,
 } from "./workflow";
+import { announcePost } from "./live";
+import { registerBlogPostKind } from "./releases";
 import { publishedEventFor } from "./published-event";
 import { createAccess, readerOf, type RequestAccess } from "./access";
 import { blogFeedOperations } from "./feeds";
+import { aiLiteralOperations, aiPostOperations } from "./ai-translate.routes";
 import { siteCondition, withWarnings } from "./sites";
 import {
   Category,
@@ -2076,6 +2079,7 @@ export function blogOperations(ctx: KonContext): AnyOperation[] {
           if (post.status === "published") {
             events.emit("blog:post:published", await publishedEventFor(ctx, post));
           }
+          announcePost(ctx, null, post);
 
           // Invalidate cache
           await cache.invalidate("blog:list:*");
@@ -2120,6 +2124,8 @@ export function blogOperations(ctx: KonContext): AnyOperation[] {
   };
   ops.push(...editorialLiteralOperations(ctx, editorialDeps));
   ops.push(...workflowLiteralOperations(ctx, editorialDeps));
+  // AI translation (src/ai-translate.routes.ts): settings and bulk jobs, `/ai/...`.
+  ops.push(...aiLiteralOperations(ctx, editorialDeps));
 
   // ═════════════════════════════════════════════════════════════════════════
   // CATEGORIES
@@ -2768,6 +2774,8 @@ export function blogOperations(ctx: KonContext): AnyOperation[] {
           if (updated.status === "published" && body.status === "published") {
             events.emit("blog:post:published", await publishedEventFor(ctx, updated));
           }
+          // The public feed: changed, moved, or gone from the site (src/live.ts).
+          announcePost(ctx, beforeSave, updated);
 
           ctx.logger.info("Blog post updated", { postId });
 
@@ -2807,7 +2815,7 @@ export function blogOperations(ctx: KonContext): AnyOperation[] {
           const [deleted] = await db.instance
             .delete(blogPosts)
             .where(eq(blogPosts.id, postId))
-            .returning({ id: blogPosts.id });
+            .returning({ id: blogPosts.id, slug: blogPosts.slug, locale: blogPosts.locale, status: blogPosts.status });
 
           if (!deleted) {
             return c.json({ error: "Post not found" }, 404);
@@ -2822,6 +2830,7 @@ export function blogOperations(ctx: KonContext): AnyOperation[] {
 
           // Emit event
           events.emit("blog:post:deleted", { postId });
+          announcePost(ctx, deleted, null);
 
           ctx.logger.info("Blog post deleted", { postId });
 
@@ -2872,6 +2881,7 @@ export function blogOperations(ctx: KonContext): AnyOperation[] {
           await cache.invalidate("blog:list:*");
 
           events.emit("blog:post:published", await publishedEventFor(ctx, updated));
+          announcePost(ctx, null, updated);
 
           ctx.logger.info("Blog post published", { postId });
 
@@ -3018,6 +3028,10 @@ export function blogOperations(ctx: KonContext): AnyOperation[] {
   // Revisions, autosave, preview links and translations of a post: `/:id/...` (src/editorial.ts).
   ops.push(...editorialPostOperations(ctx, editorialDeps));
   ops.push(...workflowPostOperations(ctx, editorialDeps));
+  ops.push(...aiPostOperations(ctx, editorialDeps));
+
+  // A content release can publish or retire posts with the rest of a patch day (src/releases.ts).
+  registerBlogPostKind(ctx);
 
   // ═══════════════════════════════════════════════════════════════════════════
   // HELPERS

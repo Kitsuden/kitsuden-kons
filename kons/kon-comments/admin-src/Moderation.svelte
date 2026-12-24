@@ -124,7 +124,7 @@
     {/snippet}
     <Tabs items={tabs} bind:value={q.status} ariaLabel="Moderation state" onchange={(id) => q.show(id as Status)}>
       {#snippet children(active)}
-        {@const none = EMPTY[active as Status] ?? EMPTY.pending}
+        {const none = $derived(EMPTY[active as Status] ?? EMPTY.pending)}
         <div class="queue">
           <Loadable
             load={q.state}

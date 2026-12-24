@@ -54,8 +54,8 @@
   <div class="filters">
     <div class="states" role="group" aria-label={T.conversations}>
       {#each FILTERS as f (f)}
-        {@const key = FILTER_COUNT[f]}
-        {@const n = key ? inbox.counts[key] ?? 0 : 0}
+        {const key = $derived(FILTER_COUNT[f])}
+        {const n = $derived(key ? inbox.counts[key] ?? 0 : 0)}
         <button type="button" class="state" aria-pressed={inbox.filter === f} onclick={() => pick(f)}>
           {T.filters[f]}
           {#if key && n > 0}<span class="count">{n > 99 ? "99+" : n}</span>{/if}
@@ -107,14 +107,12 @@
     {:else}
       <ul>
         {#each inbox.list as c (c.id)}
-          {@const w = windowOf(c, inbox.now)}
-          {@const s = sla(c, inbox.now)}
+          {const w = $derived(windowOf(c, inbox.now))}
+          {const s = $derived(sla(c, inbox.now))}
           <li>
             <button
               type="button"
-              class="item"
-              class:open={inbox.openId === c.id}
-              class:unread={c.unreadCount > 0}
+              class={["item", { open: inbox.openId === c.id, unread: c.unreadCount > 0 }]}
               aria-current={inbox.openId === c.id ? "true" : undefined}
               data-conversation={c.id}
               onclick={() => onOpen(c.id)}

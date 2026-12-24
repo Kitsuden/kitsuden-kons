@@ -203,7 +203,7 @@
 
 <Dialog bind:open={managingOpen} title={`Members of ${managing?.name ?? ""}`} closeLabel={CLOSE}>
   {#if managing}
-    {@const squad = managing}
+    {const squad = $derived(managing)}
     <div class="manage">
       <Field label="Scrum master">
         <Select

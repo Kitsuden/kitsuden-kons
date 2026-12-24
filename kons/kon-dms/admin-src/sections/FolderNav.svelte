@@ -34,8 +34,8 @@
 
 {#snippet branch(list: Folder[], depth: number)}
   {#each list as f (f.id)}
-    {@const children = f.children ?? []}
-    {@const open = expanded.includes(f.id)}
+    {const children = $derived(f.children ?? [])}
+    {const open = $derived(expanded.includes(f.id))}
     <div class="row" style:padding-left={`${depth * 0.75}rem`}>
       {#if children.length}
         <Button

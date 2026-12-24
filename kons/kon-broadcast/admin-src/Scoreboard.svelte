@@ -105,7 +105,7 @@
 </script>
 
 {#snippet side(key: "a" | "b", s: Side | undefined)}
-  {@const name = s?.name || `Side ${key.toUpperCase()}`}
+  {const name = $derived(s?.name || `Side ${key.toUpperCase()}`)}
   <section class="side" aria-labelledby={`side-${key}`}>
     <div class="who">
       <span class="sponsor">{s?.sponsor ?? ""}</span>
@@ -183,7 +183,7 @@
         <div class="screens" role="group" aria-label="Screens on air">
           {#key rev}
           {#each screens as s (s.key)}
-            {@const on = Boolean(match.screens?.[s.key])}
+            {const on = $derived(Boolean(match.screens?.[s.key]))}
             <Toggle pressed={on} ariaLabel={`${s.label} on air`} disabled={busy} onchange={() => toggle(s)}>
               {s.label}: {on ? "on air" : "off air"}
             </Toggle>

@@ -32,7 +32,7 @@
       <ul>
         {#each inbox.notices as n (n.id)}
           <li>
-            <button type="button" class="notice" class:unread={!n.readAt} onclick={() => pick(n.id, n.conversationId)}>
+            <button type="button" class={["notice", { unread: !n.readAt }]} onclick={() => pick(n.id, n.conversationId)}>
               <span class="title">{n.title}</span>
               {#if n.body}<span class="body">{n.body}</span>{/if}
               <time title={full(n.createdAt)}>{shortTime(n.createdAt, inbox.now)}</time>

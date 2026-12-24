@@ -6,7 +6,7 @@ let the team and agents edit the text of those pages without fighting the data l
 
 | Maturity | Category | Version | Mounted at | Requires |
 | --- | --- | --- | --- | --- |
-| beta | gaming | 2.4.0 | `/api/games` | — (core: `auth`; images from the core media library, `/api/media`) |
+| beta | gaming | 2.5.0 | `/api/games` | — (core: `auth`; images from the core media library, `/api/media`) |
 
 ## Install
 
@@ -35,6 +35,11 @@ Optional environment variable: `KITSUDEN_RESERVED_SEGMENTS` (see [Configuration]
 `games.current_patch` (2.4.0, up to 40 characters, free text such as `2.1` or `Season 4`) is the
 version the game is at now. kon-blog stores the version a post was written for, and a site compares
 the two to say a guide may be out of date. It is returned on every read and set with `PATCH`.
+
+In a content release (2.5.0, a core with `/api/releases`), the kind `games:patch` moves it: an item
+`{ "kind": "games:patch", "ref": "<game slug or id>", "action": "set-patch", "payload": { "version": "5.3" } }`
+sets `currentPatch` when the release publishes, with the posts that go with it, and the release's
+revert puts the previous one back (`games.releases.ts`).
 
 `specs.coverUrl` and `specs.heroUrl` (http(s) only) are used as external art while a game has no
 cover in the media library.

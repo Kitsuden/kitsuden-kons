@@ -202,8 +202,8 @@
   {:else}
     <SortableList ariaLabel="Steps, in the order they run" items={rows} key={(r) => r.key} label={(r) => labelOf(r.step)} onReorder={reorder}>
       {#snippet row(r, i)}
-        {@const entry = entryOf(r.step)}
-        {@const bad = problemsOf(i)}
+        {const entry = $derived(entryOf(r.step))}
+        {const bad = $derived(problemsOf(i))}
         <div class="block" data-category={entry?.category ?? "Other"}>
           <div class="block-head">
             <span class="dot" aria-hidden="true"></span>
