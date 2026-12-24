@@ -123,9 +123,18 @@ for (const kon of kons) {
 // ── schemas/kon-schema.json: the core's, copied ──
 const coreSchema = join(root, ".kitsuden", "packages", "schemas", "kon-schema.json");
 const ownSchema = join(root, "schemas", "kon-schema.json");
-if (existsSync(coreSchema)) {
-  const source = readFileSync(coreSchema, "utf8").replace(/\r\n/g, "\n");
-  const current = existsSync(ownSchema) ? readFileSync(ownSchema, "utf8").replace(/\r\n/g, "\n") : null;
+/** The file's text with LF line ends, or null when it is not there. Read once: no check-then-read. */
+function readText(path) {
+  try {
+    return readFileSync(path, "utf8").replace(/\r\n/g, "\n");
+  } catch (err) {
+    if (err && err.code === "ENOENT") return null;
+    throw err;
+  }
+}
+const source = readText(coreSchema);
+if (source !== null) {
+  const current = readText(ownSchema);
   if (current !== source) {
     if (check) {
       problems.push("schemas/kon-schema.json is not the core's packages/schemas/kon-schema.json");
