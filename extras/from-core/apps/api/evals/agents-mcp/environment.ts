@@ -36,22 +36,24 @@ import {
   setStateTransport,
 } from "@kitsuden/engine";
 
-import { registerBroadcastPolicy } from "../../../../packages/kons/kon-broadcast/broadcast.policy";
-import { createKonBroadcast } from "../../../../packages/kons/kon-broadcast/index";
-import { registerEsportsPolicy } from "../../../../packages/kons/kon-esports/esports.policy";
-import { createKonEsports } from "../../../../packages/kons/kon-esports/index";
-import { createKonTierlist } from "../../../../packages/kons/kon-tierlist/index";
-import { registerTierlistPolicy } from "../../../../packages/kons/kon-tierlist/tierlist.policy";
+import { registerBroadcastPolicy } from "../../../../../../kons/kon-broadcast/broadcast.policy";
+import { createKonBroadcast } from "../../../../../../kons/kon-broadcast/index";
+import { registerEsportsPolicy } from "../../../../../../kons/kon-esports/esports.policy";
+import { createKonEsports } from "../../../../../../kons/kon-esports/index";
+import { createKonTierlist } from "../../../../../../kons/kon-tierlist/index";
+import { registerTierlistPolicy } from "../../../../../../kons/kon-tierlist/tierlist.policy";
 import {
   DOMAIN_TOOL_DEFINITIONS,
   runDomainTool,
   type ApiCall,
-} from "../../../../packages/mcp-server/src/domain-tools";
-import { generateAgentGuide } from "../../src/lib/agent-guide";
-import { registerKonRouter, konRoutes } from "../../src/lib/kon-routes";
-import { createTestKonContext } from "../../src/lib/test-kon-context";
+} from "../../../../../../.kitsuden/packages/mcp-server/src/domain-tools";
+import { generateAgentGuide } from "../../../../../../.kitsuden/apps/api/src/lib/agent-guide";
+import { registerKonRouter, konRoutes } from "../../../../../../.kitsuden/apps/api/src/lib/kon-routes";
+import { createTestKonContext } from "../../../../../../.kitsuden/apps/api/src/lib/test-kon-context";
 
-const ROOT = fileURLToPath(new URL("../../../../", import.meta.url));
+// This harness lives in the kons repository: its kons are in kons/, the core it runs against is
+// the one linked at .kitsuden (pnpm kon:link).
+const ROOT = fileURLToPath(new URL("../../../../../../", import.meta.url));
 const KONS = ["kon-esports", "kon-tierlist", "kon-broadcast"];
 
 /** The ones that need the core database, which this environment does not have. */
@@ -69,7 +71,7 @@ let migrations: string[] | null = null;
 
 function migrationsSql(): string[] {
   migrations ??= KONS.flatMap((kon) => {
-    const dir = join(ROOT, "packages/kons", kon, "migrations");
+    const dir = join(ROOT, "kons", kon, "migrations");
     return readdirSync(dir)
       .filter((f) => f.endsWith(".sql"))
       .sort()

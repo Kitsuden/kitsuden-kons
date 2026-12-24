@@ -5,9 +5,9 @@
  *
  * From the repository root:
  *
- *   bun apps/api/evals/agents-mcp/run.ts --agent oraculo    # no cost: the ceiling, ~100 %
- *   bun apps/api/evals/agents-mcp/run.ts --agent nulo       # no cost: the floor, ~0 %
- *   bun apps/api/evals/agents-mcp/run.ts --agent claude --reps 3   # calls the API: costs money
+ *   bun extras/from-core/apps/api/evals/agents-mcp/run.ts --agent oraculo    # no cost: the ceiling, ~100 %
+ *   bun extras/from-core/apps/api/evals/agents-mcp/run.ts --agent nulo       # no cost: the floor, ~0 %
+ *   bun extras/from-core/apps/api/evals/agents-mcp/run.ts --agent claude --reps 3   # calls the API: costs money
  *
  * With bun and not vitest: the unit suite's setup replaces `global.fetch`
  * with a mock, and the Anthropic SDK uses it to call the API.
@@ -27,7 +27,7 @@
  * can run unattended. Approving the harness (`--approve-harness`) is up to
  * whoever has reviewed it.
  *
- * `oraculo` and `nullable` write to `<flow>/_auditoria/<agent>/`, outside the variant
+ * `oraculo` and `nulo` write to `<flow>/_auditoria/<agent>/`, outside the variant
  * directories, so the report does not mix them with Claude.
  */
 
@@ -47,7 +47,7 @@ import type { Environment } from "./environment";
 process.env.NODE_ENV ??= "test";
 process.env.DATABASE_URL ??= "postgresql://eval:eval@localhost:5432/eval";
 
-type Agent = "claude" | "oraculo" | "nullable";
+type Agent = "claude" | "oraculo" | "nulo";
 
 const EFFORTS: readonly Effort[] = ["low", "medium", "high", "xhigh", "max"];
 const SEPARATOR = String.fromCharCode(0);
@@ -88,7 +88,7 @@ type ErrorWithData = Error & {
 
 function usage(): void {
   console.error(
-    "usage: bun apps/api/evals/agents-mcp/run.ts [--agent claude|oraculo|nulo] [--variant baseline|vN] [--model ID] [--effort low|medium|high|xhigh|max] [--reps N] [--concurrency N] [--timeout-s N (0 = no ceiling)] [--cases id,id] [--flow DIR] [--approve-harness]"
+    "usage: bun extras/from-core/apps/api/evals/agents-mcp/run.ts [--agent claude|oraculo|nulo] [--variant baseline|vN] [--model ID] [--effort low|medium|high|xhigh|max] [--reps N] [--concurrency N] [--timeout-s N (0 = no ceiling)] [--cases id,id] [--flow DIR] [--approve-harness]"
   );
 }
 
@@ -143,7 +143,7 @@ function parsear(argv: string[]): Options {
   }
 
   const problems = [
-    !["claude", "oraculo", "nullable"].includes(o.agent) && "--agent must be claude, oraculo or nulo",
+    !["claude", "oraculo", "nulo"].includes(o.agent) && "--agent must be claude, oraculo or nulo",
     // The report only reads `baseline` or `v<N>` directories: with any other name the
     // run is spent somewhere nobody looks.
     !/^(baseline|v[1-9][0-9]*)$/.test(o.variant) && "--variant must be 'baseline' or 'v<N>'",

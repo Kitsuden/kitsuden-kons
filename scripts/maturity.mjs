@@ -8,6 +8,7 @@
  */
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { CATEGORIES } from "./categories.mjs";
 
 const root = resolve(import.meta.dirname, "..");
 const readmePath = join(root, "README.md");
@@ -51,13 +52,6 @@ const short = (s) => {
  * One table per category, in this order: the repo is a collection of community tools, and a
  * reader looking for a CRM should not have to scroll past the card-game simulators.
  */
-const CATEGORIES = [
-  ["core", "Core — what most sites install"],
-  ["business", "Business"],
-  ["content", "Content and community"],
-  ["gaming", "Gaming"],
-  ["documents", "Documents and OCR"],
-];
 const header = [
   "| Kon | Maturity | Version | SDK | Mounted at | What it does |",
   "| --- | --- | --- | --- | --- | --- |",

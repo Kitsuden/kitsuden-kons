@@ -26,7 +26,7 @@ import { describe, expect, it } from "vitest";
 const ROOT = join(__dirname, "..", "..");
 const KONS = join(ROOT, "kons");
 const SCHEMA = join(ROOT, ".kitsuden", "packages", "schemas", "kon-schema.json");
-/** This repository's copy, which documents keys a kon may use before the core it is tested against knows them. */
+/** This repository's copy, which the kon.json files point at: `pnpm kon:sync` copies it from the core. */
 const OWN_SCHEMA = join(ROOT, "schemas", "kon-schema.json");
 
 function listKons(): string[] {
@@ -146,27 +146,6 @@ function isType(v: unknown, t: string): boolean {
   return typeof v === t;
 }
 
-/**
- * The core's schema, plus the properties this repository's copy defines and the core's does not
- * (at any depth, by `properties`). Kons ship ahead of the core: a new key (`schema.merge`,
- * `events.namespaces`…) is documented here first, and a core that does not know it ignores it at
- * runtime (it reads kon.json with a plain JSON.parse). Once the core has the key, this adds nothing.
- * Every key the core defines is still validated by the core's definition.
- */
-function withOwnAdditions(core: Json, own: Json | undefined): Json {
-  if (!own || typeof own !== "object") return core;
-  const out: Json = { ...core };
-  const coreProps = core.properties as Record<string, Json> | undefined;
-  const ownProps = own.properties as Record<string, Json> | undefined;
-  if (coreProps && ownProps) {
-    const merged: Record<string, Json> = {};
-    for (const [key, def] of Object.entries(coreProps)) merged[key] = withOwnAdditions(def, ownProps[key]);
-    for (const [key, def] of Object.entries(ownProps)) if (!(key in merged)) merged[key] = def;
-    out.properties = merged;
-  }
-  return out;
-}
-
 // ── Tests ──────────────────────────────────────────────────────────────────
 
 describe("kon-schema.json", () => {
@@ -174,6 +153,13 @@ describe("kon-schema.json", () => {
     // The kon.json files reference it as "../../schemas/kon-schema.json" from
     // packages/kons/<kon>/, which resolves right here.
     expect(existsSync(SCHEMA)).toBe(true);
+  });
+
+  it("this repository's copy is the core's, never a second version of it", () => {
+    // One schema: the core's. A rule only this repository keeps (the README categories) lives in
+    // its scripts and guards (scripts/maturity.mjs), not in a diverging copy.
+    const own = readFileSync(OWN_SCHEMA, "utf8").replace(/\r\n/g, "\n");
+    expect(own, "run `pnpm kon:sync`").toBe(readFileSync(SCHEMA, "utf8").replace(/\r\n/g, "\n"));
   });
 
   it("the validator checks the keys an additionalProperties schema covers", () => {
@@ -194,7 +180,7 @@ describe("kon-schema.json", () => {
 });
 
 describe("all kon.json files satisfy the schema", () => {
-  const schema = withOwnAdditions(read(SCHEMA) as Json, existsSync(OWN_SCHEMA) ? (read(OWN_SCHEMA) as Json) : undefined);
+  const schema = read(SCHEMA) as Json;
 
   it.each(listKons())("%s", (kon) => {
     const failures = validate(read(join(KONS, kon, "kon.json")), schema);

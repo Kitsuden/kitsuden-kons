@@ -6,7 +6,8 @@
  *   node scripts/kon-sync.mjs [kon-id ...]   write (default: every kon)
  *   node scripts/kon-sync.mjs --check        exit 1 if anything is out of step (CI, guards)
  *
- * Two things a kon has to say twice, because two tools read different files:
+ * Two things a kon has to say twice, because two tools read different files, and one file the
+ * repository keeps as a copy:
  *
  *   · package.json `files` — what `kitsuden kon add` and a registry publish copy. It is every
  *     top-level entry of the kon's folder except what is never shipped: node_modules, dist,
@@ -16,11 +17,16 @@
  *   · kon.json `version` — npm needs it in package.json, the API reads the manifest. package.json
  *     is the one you edit; this copies it.
  *
+ *   · schemas/kon-schema.json — the kon.json files point at it (`$schema`) so editors and the raw
+ *     URL `kitsuden make kon` writes find it, but its one source is the core's
+ *     packages/schemas/kon-schema.json, linked at .kitsuden (scripts/link-core.mjs). It is copied,
+ *     never edited here; a rule only this repository keeps goes in its guards.
+ *
  * index.ts does not repeat them: a kon reads version and tables from kon.json
  * (`import manifest from "./kon.json" with { type: "json" }`).
  */
-import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
 
 const root = resolve(import.meta.dirname, "..");
 const konsDir = join(root, "kons");
@@ -112,6 +118,24 @@ for (const kon of kons) {
       }
     }
   }
+}
+
+// ── schemas/kon-schema.json: the core's, copied ──
+const coreSchema = join(root, ".kitsuden", "packages", "schemas", "kon-schema.json");
+const ownSchema = join(root, "schemas", "kon-schema.json");
+if (existsSync(coreSchema)) {
+  const source = readFileSync(coreSchema, "utf8").replace(/\r\n/g, "\n");
+  const current = existsSync(ownSchema) ? readFileSync(ownSchema, "utf8").replace(/\r\n/g, "\n") : null;
+  if (current !== source) {
+    if (check) {
+      problems.push("schemas/kon-schema.json is not the core's packages/schemas/kon-schema.json");
+    } else {
+      mkdirSync(dirname(ownSchema), { recursive: true });
+      writeFileSync(ownSchema, source);
+    }
+  }
+} else {
+  console.warn("kon:sync — no core linked at .kitsuden: schemas/kon-schema.json left as it is");
 }
 
 if (check) {
