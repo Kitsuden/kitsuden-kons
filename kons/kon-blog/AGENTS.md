@@ -36,6 +36,13 @@ It is a `stable`, tier `essential` kon: most sites run it, so behaviour changes 
   `restore-revision` writes one back (text and SEO fields only, never the status). To keep work
   without changing what readers see, use `save-autosave` (editorial fields only; yours alone) and
   then `update-post` when it is ready.
+- **Text for a patch day.** To rewrite a published post for a release, `save-pending-version`
+  (one per post, replaced on each call) and add the release item
+  `{ "kind": "blog:post", "ref": "<post id>", "action": "apply-pending" }`: the text goes out with
+  the release, not before. Do not `update-post` a live guide ahead of its patch.
+- **Writing help.** `assist-with-ai` shortens, lengthens or proofreads a text, or proposes titles,
+  excerpts and meta descriptions; it writes nothing. Pass `postId` so the game's glossary goes
+  along, and save only what a person chose.
 - **Translations.** `create-translation` with `{ locale }` makes the draft and ties the group: do
   not build a translation with `create-post` and a hand-written `translationGroupId`. A `409`
   carries `existingId`: edit that post. An agent without a signer sends `authorId`.
@@ -92,16 +99,19 @@ It is a `stable`, tier `essential` kon: most sites run it, so behaviour changes 
 | `src/geo-utils.ts` | BLUF validation, FAQ and Article schemas, `sanitizeHTML`, TOC extraction, `buildAPIPayload`. |
 | `src/workflow.ts` | The scheduler (`publishDue`, `blogSchedules`), `schedule-post`, edit locks (`lockHeldByOther`, `LOCK_SECONDS`), notes, review, contributors and `/mine`, `mark-translation-current`; `agentMaySetStatus`. |
 | `src/sites.ts` | Which collection owns a post (`siteCondition`, `ownerCollectionSql`, `collectionsInstalled`) and save warnings (`blockWarnings`, `withWarnings`). |
-| `src/editorial.ts` | Revisions (`recordRevision`, `REVISION_FIELDS`, `MAX_REVISIONS`), autosave, preview links (`tokenHash`), authors and translations: their operations, added to the list by `routes.ts`. |
+| `src/editorial.ts` | Revisions (`recordRevision`, `REVISION_FIELDS`, `MAX_REVISIONS`), autosave, the pending version (`pendingFields`), preview links (`tokenHash`), authors and translations: their operations, added to the list by `routes.ts`. |
+| `src/releases.ts` | The `blog:post` release kind: `publish`, `unpublish`, `apply-pending`. |
+| `src/ai-assist.ts` | Writing help (`assistText`): the tasks, their instructions and the links check. |
+| `src/glossary.ts` | The games' glossaries read from kon-games' column (`glossaryEntries`) and the terms given to the model (`glossaryTerms`, `glossaryRule`). |
 | `src/ai-translate.ts` | AI translation's door to the model: `aiRun` (`ctx.agents.run`, no tools), `parseJsonAnswer`, the daily limit (`useQuota`), the segments of a post (`segmentsOf`: which fields and block types are translated), chunks and the links check. |
-| `src/ai-translate.routes.ts` | Its operations (`/ai/settings`, `/:id/ai-translations`, `/ai/translation-jobs`), the `blog_ai` policy, the plan (draft or autosave), the writes, and the queue handler `processAiTranslationItem` (registered in `onStartup`). |
+| `src/ai-translate.routes.ts` | Its operations (`/ai/settings`, `/ai/assist`, `/:id/ai-translations`, `/ai/translation-jobs`), the `blog_ai` policy, the plan (draft or autosave), the writes, and the queue handler `processAiTranslationItem` (registered in `onStartup`). |
 | `src/ai-translate.schema.ts` | Its tables (migration 0017), re-exported by `schema.local.ts`. |
 | `src/content-target.ts` | `blogContentTarget`: creates a post from another source (used by `promote-from-source`). |
 | `src/content-utils.ts` | Slug, template, excerpt and reading-time helpers for content targets. |
 | `src/schema.local.ts` | Drizzle tables, enum, relations and types. |
 | `src/schema.ts` | Re-exports `schema.local.ts`. |
 | `blog.simple.test.ts`, `blog.sandbox.test.ts` | Bun tests (run with `pnpm test:bun`). |
-| `migrations/0000_initial.sql` … `0017_ai_translation.sql` | Schema chain; `history.json` lists renamed files and previous checksums. |
+| `migrations/0000_initial.sql` … `0018_pending_versions.sql` | Schema chain; `history.json` lists renamed files and previous checksums. |
 | `*_GUIDE.md`, `DATAEXPLORER_CONFIG.md` | Guides linked from the README. |
 | `tsconfig.json` | Extends `../../tsconfig.kons.json`. |
 
@@ -175,7 +185,7 @@ It is a `stable`, tier `essential` kon: most sites run it, so behaviour changes 
 
 ## Changing it
 
-- **New migration:** next number in `migrations/` (`0015_...`); never edit an applied one. Renames
+- **New migration:** next number in `migrations/` (`0019_...`); never edit an applied one. Renames
   and comment-only edits of applied files go in `migrations/history.json`.
 - **New file at the root:** run `pnpm kon:sync` (the guides are in `package.json` `files`).
 - **Behaviour change:** bump `version` in `package.json` and run `pnpm kon:sync`, which copies it to `kon.json`. This kon is `stable`: keep the REST shapes and

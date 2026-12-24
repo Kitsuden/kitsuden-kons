@@ -67,6 +67,16 @@ export const tagCategoryEnum = pgEnum("games_tag_category", [
 // Games Table
 // ═══════════════════════════════════════════════
 
+/** One term of a game's glossary (0005_glossary.sql). */
+export interface GlossaryEntry {
+  term: string;
+  /** Never translate it. */
+  keep?: boolean;
+  /** The official name per language: { es: "Eco" }. */
+  translations?: Record<string, string>;
+  note?: string;
+}
+
 export const games = pgTable(
   "games",
   {
@@ -110,6 +120,8 @@ export const games = pgTable(
     isFeaturedOnHome: boolean("is_featured_on_home").default(false).notNull(),
     /** The version the game is at now (migration 0004), for kon-blog's `gamePatch` notice. */
     currentPatch: varchar("current_patch", { length: 40 }),
+    /** Terms of the game for writers and translators (0005_glossary.sql): kon-blog's AI reads it. */
+    glossary: jsonb("glossary").$type<GlossaryEntry[]>(),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
   },

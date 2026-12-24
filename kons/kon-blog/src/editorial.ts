@@ -91,6 +91,21 @@ export function snapshotOf(post: Record<string, unknown>): Record<string, unknow
   return out;
 }
 
+/**
+ * The fields of a stored version (a pending version, a revision) that may be written over a post:
+ * only the ones a revision keeps, cleaned as any write is. A missing or empty title stays as it is.
+ */
+export function pendingFields(snapshot: Record<string, unknown> | null | undefined): Record<string, unknown> {
+  const fields: Record<string, unknown> = {};
+  if (!snapshot) return fields;
+  for (const field of REVISION_FIELDS) if (field in snapshot) fields[field] = snapshot[field];
+  if (typeof fields.title !== "string" || !fields.title) delete fields.title;
+  if ("content" in fields) fields.content = sanitizeBody(fields.content);
+  if ("blocks" in fields) fields.blocks = sanitizeBlocks((fields.blocks as unknown[] | null) ?? []);
+  if (!fields.layout) delete fields.layout;
+  return fields;
+}
+
 /** JSON with sorted keys: jsonb comes back with its keys reordered, and that is not a change. */
 function stable(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(stable).join(",")}]`;
@@ -275,6 +290,29 @@ const Autosave = z.object({
     .nullable(),
 });
 
+const Pending = z.object({
+  pending: z
+    .object({
+      id: z.guid(),
+      snapshot: z.record(z.string(), z.unknown()).describe("The fields of the next version"),
+      savedBy: z.string().nullable(),
+      writer: Writer,
+      savedAt: servedDate(),
+      postUpdatedAt: servedDate().nullable(),
+      stale: z.boolean().describe("true = the post was saved after this version started from it"),
+    })
+    .nullable(),
+});
+
+const PreviewQuery = z
+  .object({
+    version: z
+      .enum(["saved", "pending"])
+      .optional()
+      .describe("pending = the post with its pending version (save-pending-version) applied, as a release would publish it; default saved"),
+  })
+  .strict();
+
 const previewLinkSchema = z
   .object({
     expiresInHours: z.number().int().min(1).max(PREVIEW_MAX_HOURS).optional().describe(`Default ${PREVIEW_DEFAULT_HOURS}`),
@@ -304,6 +342,10 @@ const PreviewEntry = FullEntry.extend({
     .optional()
     .describe("Present when the link was made with unsaved: true and its maker has an autosave: the editorial fields are that autosave's"),
   unsavedAt: servedDate().optional().describe("When that autosave was written; present with unsaved"),
+  pendingVersion: z
+    .literal(true)
+    .optional()
+    .describe("Present with ?version=pending when the post has a pending version: the editorial fields are that version's"),
 });
 const PreviewLinkState = z.object({ active: z.boolean(), expiresAt: servedDate().nullable() });
 
@@ -486,9 +528,9 @@ export function editorialLiteralOperations(ctx: KonContext, deps: EditorialDeps)
       route: "/preview/:token",
       summary: "Read a post through its preview link",
       description:
-        "The post a preview link points at, in the shape of get-by-slug, whatever its status, with preview: true. A link made with unsaved: true shows the editorial fields (title, text, blocks, SEO fields, template, images) of its maker's autosave over the saved post, with unsaved: true and unsavedAt; with no autosave it is the saved post. Status, address and access are always the saved post's. The token is the credential: wrong, expired or revoked is a 404. Answers are never cached and carry X-Robots-Tag: noindex.",
+        "The post a preview link points at, in the shape of get-by-slug, whatever its status, with preview: true. A link made with unsaved: true shows the editorial fields (title, text, blocks, SEO fields, template, images) of its maker's autosave over the saved post, with unsaved: true and unsavedAt; with no autosave it is the saved post. With ?version=pending it shows the post's pending version (save-pending-version) as a release would publish it, with pendingVersion: true, and never an autosave; with no pending version it is the saved post. Status, address and access are always the saved post's. The token is the credential: wrong, expired or revoked is a 404. Answers are never cached and carry X-Robots-Tag: noindex.",
       access: "public",
-      input: { params: ParamToken },
+      input: { params: ParamToken, query: PreviewQuery },
       output: { schema: PreviewEntry },
       errors: ["KITSUDEN_E_NOT_FOUND"],
       mcp: { exclude: "a public read for people holding a link; an agent reads a draft with get-post" },
@@ -505,15 +547,31 @@ export function editorialLiteralOperations(ctx: KonContext, deps: EditorialDeps)
           .where(and(eq(blogPreviewLinks.tokenHash, await tokenHash(token)), gt(blogPreviewLinks.expiresAt, new Date())))
           .limit(1);
         if (!link) return c.json(notFound, 404);
-        const [post] = await db.select().from(blogPosts).where(eq(blogPosts.id, link.postId)).limit(1);
+        let [post] = await db.select().from(blogPosts).where(eq(blogPosts.id, link.postId)).limit(1);
         if (!post) return c.json(notFound, 404);
+
+        // The version a release would publish: the same token, the same post, its next text.
+        let pending = false;
+        if (input.query.version === "pending") {
+          const [row] = await db
+            .select({ snapshot: blogPostRevisions.snapshot })
+            .from(blogPostRevisions)
+            .where(and(eq(blogPostRevisions.postId, post.id), eq(blogPostRevisions.kind, "pending")))
+            .limit(1);
+          if (row) {
+            post = { ...post, ...pendingFields(row.snapshot) } as Post;
+            pending = true;
+          }
+        }
 
         c.header("Cache-Control", "private, no-store");
         c.header("X-Robots-Tag", "noindex, nofollow");
-        const unsaved = link.withUnsaved && link.createdBy ? await autosaveOf(post.id, link.createdBy) : null;
+        // The autosave is of the post as it is now, not of its next version: never laid over it.
+        const unsaved = !pending && link.withUnsaved && link.createdBy ? await autosaveOf(post.id, link.createdBy) : null;
         const shown = unsaved ? withAutosave(post, unsaved.snapshot) : post;
         // `forTeam: false`: the holder of a link is a reader, not staff (no raw source rows).
         const entry = await deps.fullEntry(shown, false);
+        if (pending) return c.json({ ...entry, preview: true, pendingVersion: true });
         return c.json(
           unsaved ? { ...entry, preview: true, unsaved: true, unsavedAt: unsaved.createdAt } : { ...entry, preview: true }
         );
@@ -788,6 +846,121 @@ export function editorialPostOperations(ctx: KonContext, deps: EditorialDeps): A
               eq(blogPostRevisions.savedBy, who)
             )
           )
+          .returning({ id: blogPostRevisions.id });
+        return c.json({ deleted: gone.length > 0 });
+      },
+    })
+  );
+
+  // ── Pending version: the next text of a post, for a content release ────────
+
+  const pendingOf = (postId: string) =>
+    and(eq(blogPostRevisions.postId, postId), eq(blogPostRevisions.kind, "pending"));
+
+  ops.push(
+    defineOperation({
+      id: "save-pending-version",
+      method: "PUT",
+      route: "/:id/pending",
+      summary: "Save the next version of a post, to go out with a release",
+      description:
+        "Stores the post's next text WITHOUT changing the post: readers keep seeing what is published until a content release applies it (release item `blog:post`, action `apply-pending`). One pending version per post: saving again replaces it, whoever saved the previous one. Send only editorial fields (title, content, excerpt, blocks, SEO fields, template, images), as save-autosave. Meant for a published post whose new text belongs to a patch day; a draft is simply saved.",
+      access: "session",
+      permission: { policy: { resource: "blog_post", action: "update" } },
+      input: { params: ParamId, body: autosaveSchema },
+      output: { schema: z.object({ id: z.guid(), savedAt: servedDate() }) },
+      errors: ["KITSUDEN_E_NOT_FOUND", "KITSUDEN_E_CONFLICT"],
+      handle: async (input, { c }) => {
+        const post = await postById(input.params.id);
+        if (!post) return c.json(notFound, 404);
+        const who = deps.userOf(c)?.id;
+        if (!who) return c.json({ error: "Unauthorized", message: "Session required" }, 401);
+        const locked = await deps.lockedFor(post.id, who);
+        if (locked) return c.json(locked, 409);
+
+        const { baseUpdatedAt, ...fields } = input.body;
+        const oldKeys = oldBlockKeysError(fields.blocks);
+        if (oldKeys) return c.json(oldKeys, 422);
+        const snapshot: Record<string, unknown> = { ...fields };
+        if ("content" in snapshot) snapshot.content = sanitizeBody(snapshot.content);
+        if ("blocks" in snapshot) snapshot.blocks = sanitizeBlocks((snapshot.blocks as unknown[]) ?? []);
+        if (Object.keys(snapshot).length === 0) {
+          return c.json({ error: "Validation failed", message: "Send at least one field of the next version" }, 400);
+        }
+
+        const row = await withSavepoint(async () => {
+          await db.delete(blogPostRevisions).where(pendingOf(post.id));
+          const [created] = await db
+            .insert(blogPostRevisions)
+            .values({
+              postId: post.id,
+              kind: "pending",
+              savedBy: who,
+              snapshot,
+              postUpdatedAt: baseUpdatedAt ? new Date(baseUpdatedAt) : post.updatedAt,
+            })
+            .returning({ id: blogPostRevisions.id, createdAt: blogPostRevisions.createdAt });
+          return created;
+        });
+        ctx.logger.info("Blog post: next version saved for a release", { postId: post.id });
+        return c.json({ id: row.id, savedAt: row.createdAt });
+      },
+    })
+  );
+
+  ops.push(
+    defineOperation({
+      id: "get-pending-version",
+      method: "GET",
+      route: "/:id/pending",
+      summary: "Read the version of a post waiting for a release",
+      description:
+        "The post's pending version (save-pending-version), or null: its fields, who saved it and when. `stale` is true when the post was saved after the pending version started from it: what was saved since would be overwritten when the release applies it.",
+      access: "session",
+      permission: { policy: { resource: "blog_post", action: "viewUnpublished" } },
+      input: { params: ParamId },
+      output: { schema: Pending },
+      errors: ["KITSUDEN_E_NOT_FOUND"],
+      handle: async (input, { c }) => {
+        const post = await postById(input.params.id);
+        if (!post) return c.json(notFound, 404);
+        const [row] = await db.select().from(blogPostRevisions).where(pendingOf(post.id)).limit(1);
+        if (!row) return c.json({ pending: null });
+        const [summary] = await summaries([row]);
+        const base = row.postUpdatedAt ? new Date(row.postUpdatedAt).getTime() : 0;
+        const current = post.updatedAt ? new Date(post.updatedAt).getTime() : 0;
+        return c.json({
+          pending: {
+            id: row.id,
+            snapshot: row.snapshot,
+            savedBy: row.savedBy,
+            writer: summary.writer,
+            savedAt: row.createdAt,
+            postUpdatedAt: row.postUpdatedAt,
+            stale: Math.floor(current) > Math.floor(base),
+          },
+        });
+      },
+    })
+  );
+
+  ops.push(
+    defineOperation({
+      id: "discard-pending-version",
+      method: "DELETE",
+      route: "/:id/pending",
+      summary: "Drop the version of a post waiting for a release",
+      description:
+        "Deletes the post's pending version. The post is not touched. A release that still lists the post with `apply-pending` will fail on it until it is removed from the release or a new pending version is saved.",
+      access: "session",
+      permission: { policy: { resource: "blog_post", action: "update" } },
+      input: { params: ParamId },
+      output: { schema: z.object({ deleted: z.boolean() }) },
+      handle: async (input, { c }) => {
+        if (!isUuid(input.params.id)) return c.json({ deleted: false });
+        const gone = await db
+          .delete(blogPostRevisions)
+          .where(pendingOf(input.params.id))
           .returning({ id: blogPostRevisions.id });
         return c.json({ deleted: gone.length > 0 });
       },

@@ -166,6 +166,24 @@ beforeEach(async () => {
   await client.exec("DELETE FROM blog_posts; DELETE FROM blog_categories; DELETE FROM blog_contributors;");
 });
 
+describe("slug from the title", () => {
+  // KTG Web CMS creates posts with a title only: «Guía» gave `gu-a` (the accent became a hyphen).
+  it("drops accents instead of turning them into hyphens", async () => {
+    const made = await request("editor", "POST", "/api/blog", { title: "Guía de Wuthering Waves 2.4", content: "x" });
+    expect(made.status, JSON.stringify(made.body)).toBe(201);
+    expect(made.body.slug).toBe("guia-de-wuthering-waves-2-4");
+
+    const ñ = await request("editor", "POST", "/api/blog", { title: "Año nuevo: ¡campaña!", content: "x" });
+    expect(ñ.status, JSON.stringify(ñ.body)).toBe(201);
+    expect(ñ.body.slug).toBe("ano-nuevo-campana");
+  });
+
+  it("a title with no Latin letters still gets no empty slug", async () => {
+    const made = await request("editor", "POST", "/api/blog", { title: "鳴潮", content: "x" });
+    expect(made.status).toBe(400);
+  });
+});
+
 describe("revisions", () => {
   it("creating a post writes its first revision, and a save that changes the text writes another", async () => {
     const made = await request("editor", "POST", "/api/blog", { title: "Guide", slug: "guide", content: "one" });

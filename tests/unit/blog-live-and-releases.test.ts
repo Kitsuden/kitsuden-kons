@@ -155,6 +155,8 @@ beforeAll(async () => {
     ),
   );
   await applyKonBlogMigration(client, "0016_preview_unsaved.sql");
+  // 2.7.0: the pending version of a post (the file that ships).
+  await applyKonBlogMigration(client, "0018_pending_versions.sql");
   db = drizzle(client);
 
   const ctx: any = createTestKonContext({
@@ -349,10 +351,10 @@ describe("blog:post in a content release", () => {
       )
     ).rows[0];
 
-  it("is offered with publish and unpublish, and names the post", async () => {
+  it("is offered with publish, unpublish and apply-pending, and names the post", async () => {
     expect(kind()).toMatchObject({
       kind: "post",
-      actions: ["publish", "unpublish"],
+      actions: ["publish", "unpublish", "apply-pending"],
     });
     const draft = await post("patch-notes");
     expect(
@@ -469,5 +471,186 @@ describe("blog:post in a content release", () => {
     expect(new Date(after.published_at).getTime()).toBe(
       new Date(before.published_at).getTime(),
     );
+  });
+});
+
+describe("a pending version, applied by a release (2.7.0)", () => {
+  const kind = () => kinds.get("post");
+  const postRow = async (id: string) =>
+    (
+      await client.query<any>(
+        "SELECT title, status, excerpt FROM blog_posts WHERE id = $1",
+        [id],
+      )
+    ).rows[0];
+  const versions = async (id: string) =>
+    (
+      await client.query<any>(
+        "SELECT kind, snapshot->>'title' AS title FROM blog_post_revisions WHERE post_id = $1 ORDER BY created_at",
+        [id],
+      )
+    ).rows;
+  const savePending = (id: string, body: Record<string, unknown>) =>
+    request("editor", "PUT", `/api/blog/${id}/pending`, body);
+
+  it("is kept apart from the post: readers keep the published text", async () => {
+    const live = await post("tier-list-guide", "published");
+    const saved = await savePending(live.id, {
+      title: "Tier list for 5.3",
+      excerpt: "Updated for the patch",
+    });
+    expect(saved.status, JSON.stringify(saved.body)).toBe(200);
+    expect(await postRow(live.id)).toMatchObject({
+      title: "Post tier-list-guide",
+      status: "published",
+    });
+
+    const read = await request("editor", "GET", `/api/blog/${live.id}/pending`);
+    expect(read.body.pending).toMatchObject({
+      snapshot: { title: "Tier list for 5.3", excerpt: "Updated for the patch" },
+      savedBy: EDITOR,
+      stale: false,
+    });
+    expect(
+      (await request("anonymous", "GET", `/api/blog/${live.id}/pending`)).status,
+    ).toBeGreaterThanOrEqual(400);
+
+    // Saving again replaces it: one pending version per post.
+    await savePending(live.id, { title: "Tier list for 5.3 (final)" });
+    expect(
+      (await versions(live.id)).filter((v: any) => v.kind === "pending"),
+    ).toEqual([{ kind: "pending", title: "Tier list for 5.3 (final)" }]);
+  });
+
+  it("the preview link shows it with ?version=pending, and the saved text without", async () => {
+    const live = await post("preview-pending", "published");
+    await savePending(live.id, { title: "The new text" });
+    const link = await request(
+      "editor",
+      "POST",
+      `/api/blog/${live.id}/preview-link`,
+      {},
+    );
+    expect(link.status, JSON.stringify(link.body)).toBe(201);
+    const saved = await request("anonymous", "GET", link.body.path);
+    expect(saved.body.title).toBe("Post preview-pending");
+    expect(saved.body.pendingVersion).toBeUndefined();
+    const next = await request(
+      "anonymous",
+      "GET",
+      `${link.body.path}?version=pending`,
+    );
+    expect(next.status).toBe(200);
+    expect(next.body).toMatchObject({
+      title: "The new text",
+      preview: true,
+      pendingVersion: true,
+    });
+  });
+
+  it("with ?version=pending a link made with unsaved shows the pending version, never the autosave", async () => {
+    const live = await post("preview-both", "published");
+    await savePending(live.id, { title: "The text for the patch" });
+    const put = await request("editor", "PUT", `/api/blog/${live.id}/autosave`, { title: "Typing on the live post" });
+    expect(put.status, JSON.stringify(put.body)).toBe(200);
+    const link = await request("editor", "POST", `/api/blog/${live.id}/preview-link`, { unsaved: true });
+    expect(link.status, JSON.stringify(link.body)).toBe(201);
+    const now = await request("anonymous", "GET", link.body.path);
+    expect(now.body).toMatchObject({ title: "Typing on the live post", unsaved: true });
+    const next = await request("anonymous", "GET", `${link.body.path}?version=pending`);
+    expect(next.body).toMatchObject({ title: "The text for the patch", pendingVersion: true });
+    expect(next.body.unsaved).toBeUndefined();
+  });
+
+  it("a release refuses apply-pending for a post with no pending version", async () => {
+    const live = await post("nothing-pending", "published");
+    await expect(
+      kind().describe({ ref: live.id, action: "apply-pending", payload: {} }),
+    ).rejects.toMatchObject({ statusCode: 409 });
+    await savePending(live.id, { title: "Now there is one" });
+    expect(
+      await kind().describe({
+        ref: live.id,
+        action: "apply-pending",
+        payload: {},
+      }),
+    ).toEqual({ title: "Post nothing-pending" });
+  });
+
+  it("applies it in the release's transaction, keeps the status, and a revert brings both back", async () => {
+    const live = await post("guide-5-3", "published");
+    await savePending(live.id, {
+      title: "Guide for 5.3",
+      excerpt: "New builds",
+    });
+    const item = {
+      id: "i",
+      releaseId: "r",
+      ref: live.id,
+      action: "apply-pending",
+      payload: {},
+    };
+    const snapshot = await db.transaction((tx: any) =>
+      kind().apply(item, { tx }),
+    );
+    expect(await postRow(live.id)).toMatchObject({
+      title: "Guide for 5.3",
+      excerpt: "New builds",
+      status: "published",
+    });
+    // It joined the history and no longer waits.
+    const after = await versions(live.id);
+    expect(after.some((v: any) => v.kind === "pending")).toBe(false);
+    expect(after.at(-1)).toEqual({ kind: "revision", title: "Guide for 5.3" });
+
+    broadcasts.length = 0;
+    emitted.length = 0;
+    await kind().afterPublish(item);
+    // The site re-reads the post; nobody is mailed again.
+    expect(feed()).toEqual([
+      expect.objectContaining({ type: "post:changed", slug: "guide-5-3" }),
+    ]);
+    expect(emitted.map((e) => e.name)).not.toContain("blog:post:published");
+
+    await db.transaction((tx: any) => kind().revert(item, snapshot, { tx }));
+    expect(await postRow(live.id)).toMatchObject({
+      title: "Post guide-5-3",
+      status: "published",
+    });
+    const waiting = (
+      await request("editor", "GET", `/api/blog/${live.id}/pending`)
+    ).body.pending;
+    expect(waiting.snapshot).toMatchObject({
+      title: "Guide for 5.3",
+      excerpt: "New builds",
+    });
+  });
+
+  it("a pending version dropped after it was added makes the whole release fail", async () => {
+    const a = await post("goes-out", "draft");
+    const b = await post("dropped", "published");
+    await savePending(b.id, { title: "Will be dropped" });
+    expect(
+      (await request("editor", "DELETE", `/api/blog/${b.id}/pending`)).body,
+    ).toEqual({ deleted: true });
+    await expect(
+      db.transaction(async (tx: any) => {
+        await kind().apply(
+          { id: "1", releaseId: "r", ref: a.id, action: "publish", payload: {} },
+          { tx },
+        );
+        await kind().apply(
+          {
+            id: "2",
+            releaseId: "r",
+            ref: b.id,
+            action: "apply-pending",
+            payload: {},
+          },
+          { tx },
+        );
+      }),
+    ).rejects.toThrow(/no pending version/);
+    expect((await postRow(a.id)).status).toBe("draft");
   });
 });

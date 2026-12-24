@@ -34,6 +34,7 @@ import { eq, and, asc, desc, ilike, inArray, ne, or, sql, type SQL } from "drizz
 import { z } from "@kitsuden/kon-sdk/zod";
 
 import { isTeam, registerBlogPolicy } from "./blog.policy";
+import { generateSlug } from "./content-utils";
 import { blogContentTarget } from "./content-target";
 import {
   editorialLiteralOperations,
@@ -1943,12 +1944,8 @@ export function blogOperations(ctx: KonContext): AnyOperation[] {
           }
 
           // Generate slug if not provided
-          const slug =
-            body.slug ||
-            body.title
-              .toLowerCase()
-              .replace(/[^a-z0-9]+/g, "-")
-              .replace(/^-|-$/g, "");
+          // Accents are dropped, not turned into hyphens: «Guía» is `guia`, never `gu-a`.
+          const slug = body.slug || generateSlug(body.title);
 
           // A title with only non-Latin characters gave an EMPTY slug, and it was
           // saved: an entry without an address.
@@ -3155,10 +3152,7 @@ export function blogOperations(ctx: KonContext): AnyOperation[] {
   }
 
   function aSlug(textValue: string): string {
-    return textValue
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/^-|-$/g, "");
+    return generateSlug(textValue);
   }
 
   async function fetchKonRecord(

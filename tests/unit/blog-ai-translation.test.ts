@@ -23,6 +23,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { createTestKonContext } from "../../.kitsuden/apps/api/src/lib/test-kon-context";
 import { linksOf, segmentsOf } from "../../kons/kon-blog/src/ai-translate";
+import { glossaryRule, glossaryTerms } from "../../kons/kon-blog/src/glossary";
 import { AI_TRANSLATION_QUEUE, registerBlogAiPolicy, registerBlogAiQueue } from "../../kons/kon-blog/src/ai-translate.routes";
 import { registerBlogPolicy } from "../../kons/kon-blog/src/blog.policy";
 import { createBlogRouter } from "../../kons/kon-blog/src/routes";
@@ -55,6 +56,7 @@ const runs: any[] = [];
 const agents = {
   run: async (options: any) => {
     runs.push(options);
+    if (String(options.message).startsWith("You help an editor")) return assistAnswer(options);
     const to = /into the language "([^"]+)"/.exec(options.message)?.[1] ?? "??";
     const items = JSON.parse(options.context) as Array<{ id: string; kind: string; text: string }>;
     if (mode === "throw" || (failOn && items.some((i) => i.text.includes(failOn!)))) throw new Error("provider down");
@@ -69,6 +71,16 @@ const agents = {
     return answer("Here it is:\n```json\n" + JSON.stringify({ translations }) + "\n```");
   },
 };
+/** Writing help (ai-assist.ts): rewrites prefix the text, suggestions are long on purpose. */
+function assistAnswer(options: any) {
+  const { text } = JSON.parse(options.context) as { title: string; text: string };
+  if (mode === "throw") throw new Error("provider down");
+  if (/"suggestions"/.test(options.message)) {
+    return answer(JSON.stringify({ suggestions: [`«${"Título muy largo ".repeat(6)}»`, "Segunda idea", "Segunda idea"] }));
+  }
+  const result = mode === "bad-link" ? `${text} [más](https://evil.test/x)` : `REESCRITO ${text}`;
+  return answer(JSON.stringify({ result }));
+}
 function answer(response: string) {
   return { response, sessionId: "s", traceId: `trace-${runs.length}`, provider: "test", model: "model-1", tokensIn: 1, tokensOut: 1, toolCalls: [] };
 }
@@ -177,6 +189,8 @@ beforeAll(async () => {
     CREATE TABLE blog_posts_to_categories (post_id uuid NOT NULL REFERENCES blog_posts(id) ON DELETE CASCADE, category_id uuid NOT NULL REFERENCES blog_categories(id) ON DELETE CASCADE, PRIMARY KEY (post_id, category_id));
     CREATE TABLE comments (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), subject_type text, subject_id text, status text);
     CREATE TABLE auth_users (id text PRIMARY KEY, email text, name text);
+    -- kon-games' table, with only what kon-blog reads of it (its 0005_glossary.sql column).
+    CREATE TABLE games (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), glossary jsonb);
   `);
   await applyKonBlogMigration(client, "0013_editorial_workflow.sql");
   await applyKonBlogMigration(client, "0014_sites_and_plans.sql");
@@ -229,7 +243,7 @@ beforeEach(async () => {
   runs.length = 0;
   added.length = 0;
   await client.exec(
-    "DELETE FROM blog_ai_translations; DELETE FROM blog_ai_jobs; DELETE FROM blog_ai_usage; DELETE FROM blog_ai_settings; DELETE FROM blog_posts;"
+    "DELETE FROM blog_ai_translations; DELETE FROM blog_ai_jobs; DELETE FROM blog_ai_usage; DELETE FROM blog_ai_settings; DELETE FROM blog_posts; DELETE FROM games;"
   );
 });
 
@@ -568,5 +582,117 @@ describe("bulk", () => {
     const a = await original("a");
     expect((await request("user", "POST", "/api/blog/ai/translation-jobs", { postIds: [a.id], locales: ["en"] })).status).toBe(403);
     expect((await request("anonymous", "POST", "/api/blog/ai/translation-jobs", { postIds: [a.id], locales: ["en"] })).status).toBe(401);
+  });
+});
+
+// ═══════════════════════════════════════════════════════════════════════════
+// 2.7.0: the game's glossary, and help while writing
+// ═══════════════════════════════════════════════════════════════════════════
+
+const GLOSSARY = [
+  { term: "Echo", translations: { es: "Eco", pt: "Eco" } },
+  { term: "Rover", keep: true, note: "the player character" },
+  { term: "Tacet Field", translations: { es: "Campo Tácito" } },
+];
+
+/** A game with that glossary, linked to `postId` when given. */
+async function gameWithGlossary(postId?: string): Promise<string> {
+  const game = await one<{ id: string }>("INSERT INTO games (glossary) VALUES ($1) RETURNING id", [JSON.stringify(GLOSSARY)]);
+  if (postId) await client.query("INSERT INTO blog_posts_to_games (post_id, game_id) VALUES ($1, $2)", [postId, game.id]);
+  return game.id;
+}
+
+describe("the game's glossary", () => {
+  it("only the terms the text names go along, each with the name to write in that language", () => {
+    const terms = glossaryTerms(GLOSSARY, "Equipa el Eco de Rover antes de entrar.", "es", "en");
+    expect(terms).toEqual([
+      { source: "Eco", use: "Echo" },
+      { source: "Rover", use: "Rover", note: "the player character" },
+    ]);
+    expect(glossaryRule([])).toBe("");
+    expect(glossaryRule(terms)).toContain('"use":"Echo"');
+  });
+
+  it("AI translation gives the model the glossary of the post's games", async () => {
+    await configure();
+    const post = await original("glosario", { title: "Guía del Eco de Rover" });
+    await gameWithGlossary(post.id);
+    const r = await request("editor", "POST", `/api/blog/${post.id}/ai-translations`, { locale: "en" });
+    expect(r.status, JSON.stringify(r.body)).toBe(201);
+    const message = String(runs[0].message);
+    expect(message).toContain("glossary");
+    expect(message).toContain('{"source":"Eco","use":"Echo"}');
+    expect(message).not.toContain("Tacet Field");
+  });
+
+  it("without kon-games' column there is no glossary, and translation still works", async () => {
+    await configure();
+    await client.exec("ALTER TABLE games RENAME COLUMN glossary TO glossary_off");
+    try {
+      const post = await original("sin-glosario", { title: "Guía del Eco" });
+      const r = await request("editor", "POST", `/api/blog/${post.id}/ai-translations`, { locale: "en" });
+      expect(r.status, JSON.stringify(r.body)).toBe(201);
+      expect(String(runs[0].message)).not.toContain("glossary");
+    } finally {
+      await client.exec("ALTER TABLE games RENAME COLUMN glossary_off TO glossary");
+    }
+  });
+});
+
+describe("help while writing", () => {
+  const assist = (body: Record<string, unknown>, who: keyof typeof USERS = "editor") =>
+    request(who, "POST", "/api/blog/ai/assist", body);
+
+  it("rewrites a text and writes nothing; it counts one call", async () => {
+    await configure();
+    const r = await assist({ task: "shorten", text: "Lee la [guía](https://example.test/guia).", locale: "es" });
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    expect(r.body).toMatchObject({
+      task: "shorten",
+      result: "REESCRITO Lee la [guía](https://example.test/guia).",
+      suggestions: [],
+      generated: { agentId: "agent-translator", model: "model-1" },
+    });
+    expect((await one<{ uses: number }>("SELECT uses FROM blog_ai_usage")).uses).toBe(1);
+    expect((await one<{ n: number }>("SELECT count(*)::int AS n FROM blog_posts")).n).toBe(0);
+  });
+
+  it("suggestions are clipped to their length and repeated ones dropped", async () => {
+    await configure();
+    const r = await assist({ task: "seo-title", text: "Todo sobre el parche", locale: "es", title: "Parche 5.3" });
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    expect(r.body.result).toBeNull();
+    expect(r.body.suggestions).toHaveLength(2);
+    expect(r.body.suggestions[0].length).toBeLessThanOrEqual(60);
+    expect(r.body.suggestions[0]).not.toMatch(/^«/);
+  });
+
+  it("an answer that adds a link is refused", async () => {
+    await configure();
+    mode = "bad-link";
+    const r = await assist({ task: "lengthen", text: "Un texto sin enlaces.", locale: "es" });
+    expect(r.status).toBe(502);
+  });
+
+  it("the post's games' glossary goes along, and so do gameIds for a post not saved yet", async () => {
+    await configure();
+    const post = await original("ayuda-glosario");
+    await gameWithGlossary(post.id);
+    const withPost = await assist({ task: "proofread", text: "El Eco de Rover.", locale: "en", postId: post.id });
+    expect(withPost.body.glossaryTerms).toBe(2);
+    expect(String(runs.at(-1).message)).toContain('{"source":"Eco","use":"Echo"}');
+
+    const game = await gameWithGlossary();
+    const withGames = await assist({ task: "proofread", text: "El Campo Tácito.", locale: "es", gameIds: [game] });
+    expect(withGames.body.glossaryTerms).toBe(1);
+    expect(String(runs.at(-1).message)).toContain('"use":"Campo Tácito"');
+  });
+
+  it("needs a chosen agent, and is the team's", async () => {
+    expect((await assist({ task: "proofread", text: "Hola", locale: "es" })).status).toBe(409);
+    await configure();
+    expect((await assist({ task: "proofread", text: "Hola", locale: "es" }, "user")).status).toBe(403);
+    expect((await assist({ task: "proofread", text: "Hola", locale: "es" }, "anonymous")).status).toBe(401);
+    expect((await assist({ task: "translate", text: "Hola", locale: "es" })).status).toBe(422);
   });
 });

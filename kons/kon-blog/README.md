@@ -6,7 +6,7 @@ fields (BLUF, FAQ) for answer engines. For any site that publishes articles; mos
 
 | Maturity | Category | Version | Mounted at | Requires |
 | --- | --- | --- | --- | --- |
-| stable (tier `essential`) | core | 2.6.0 | `/api/blog` | kon-media (part of the core), core `auth` |
+| stable (tier `essential`) | core | 2.7.0 | `/api/blog` | kon-media (part of the core), core `auth` |
 
 ## Install
 
@@ -34,7 +34,7 @@ Optional companions, detected at run time:
 | `blog_posts_to_games` | Post to game links (`game_id`, kon-games' `games`) and their order (`position`). |
 | `blog_categories` | Categories: `name`, unique `slug`, `description`, optional `parent_id` (a tree), `display_order`. |
 | `blog_posts_to_categories` | Post to category links. |
-| `blog_post_revisions` | A post's history (`kind = revision`: its editorial fields after a save, and who saved) and each writer's unsaved work (`kind = autosave`, one row per post and writer). |
+| `blog_post_revisions` | A post's history (`kind = revision`: its editorial fields after a save, and who saved) and each writer's unsaved work (`kind = autosave`, one row per post and writer), and the post's next text waiting for a release (`kind = pending`, one row per post, 2.7.0). |
 | `blog_preview_links` | One link per post that shows it unpublished: the SHA-256 of its token, who made it, whether it shows that person's autosave (`with_unsaved`), when it expires. |
 | `blog_post_locks` | Who is editing a post (`held_by`) and until when (`expires_at`): one row per post. |
 | `blog_post_notes` | The team's notes on a post (`author_id`, `body`), and who resolved them and when. |
@@ -93,6 +93,15 @@ a translation was made from, and when it last matched it), `review_state` (`none
   newsletter's auto-send) and is announced on the live feed; the release's revert puts each post's
   status and date back. A post scheduled by hand and then put in a release publishes with the
   release (`src/releases.ts`).
+- **Pending version (2.7.0).** `PUT /:id/pending` keeps a post's next text (the editorial fields,
+  as an autosave) without changing the post, so a published guide can be rewritten for a patch
+  while readers keep the current one. There is one per post, replaced on each call; `stale` says
+  the post was saved since. A release applies it with the `blog:post` action `apply-pending`: the
+  text is written in the release's transaction, joins the history as a revision and the pending
+  row goes; the post keeps its status and date, and is announced on the live feed but not mailed
+  again. The release's revert puts the old text back and the pending version with it. The post's
+  preview link shows the pending text with `?version=pending` (`pendingVersion: true` in the
+  answer). A release whose post's pending version was discarded fails as a whole (migration `0018`).
 - **Cache.** List answers are cached for 60 seconds and invalidated by every write.
 - **History.** Creating a post, and every save that changes its title, text, excerpt, blocks, SEO
   fields, template or images, writes a revision (the newest 50 are kept). A post older than the
@@ -187,6 +196,17 @@ a translation was made from, and when it last matched it), `review_state` (`none
   they are, and a translation that changes a link is refused. Each result gets an editorial note
   and a row in `blog_ai_translations` with its agent, provider, model and trace. Nothing is
   published. Migration `0017`.
+- **Writing help with AI (2.7.0).** `POST /ai/assist` runs one task on a piece of text with the
+  same agent and daily limit: `shorten`, `lengthen` (develops what the text says, adds no facts),
+  `proofread` (spelling, grammar and punctuation only), or up to 3 `seo-title` (≤60 characters),
+  `excerpt` (≤300) or `meta-description` (≤160) suggestions. It writes nothing: the editor keeps
+  what they want. An answer that adds a link the text did not have, or a proofreading that drops
+  one, is refused (`502`).
+- **The game's glossary (2.7.0).** With kon-games 2.6.0, a game can keep a glossary (names that
+  are never translated, official names per language). AI translation and writing help give the
+  model the terms of the post's games (or of `gameIds`, for writing help on a post not saved yet)
+  that appear in the text, as data, and tell it to write them as listed. kon-blog reads the column
+  with SQL; without it there is no glossary and nothing else changes (`src/glossary.ts`).
 - **Coming from WordPress.** The separate kon `kon-wordpress` imports a WordPress export into these
   tables (`POST /api/wordpress/import`); its posts carry `source.type = "wordpress"`. Install it for
   the move only.
@@ -278,6 +298,9 @@ Writes and editor tools (staff: see [Who can do what](#who-can-do-what)):
 | `PUT /api/blog/:id/autosave` | staff | Keeps the caller's unsaved work (editorial fields only; anything else is a `422`). Optional `baseUpdatedAt`. `{ id, savedAt }`. |
 | `GET /api/blog/:id/autosave` | staff | `{ autosave }`: the caller's own autosave with `snapshot`, `savedAt` and `stale`, or `null`. |
 | `DELETE /api/blog/:id/autosave` | staff | Discards the caller's own autosave. `{ deleted }`. |
+| `PUT /api/blog/:id/pending` | staff | Keeps the post's next text for a release (editorial fields only; anything else is a `422`), replacing the one there was. `409` while someone else holds the lock. `{ id, savedAt }`. |
+| `GET /api/blog/:id/pending` | staff | `{ pending }`: `snapshot`, `savedBy`, `writer`, `savedAt`, `postUpdatedAt` and `stale`, or `null`. |
+| `DELETE /api/blog/:id/pending` | staff | Discards the pending version. `{ deleted }`. |
 | `POST /api/blog/:id/preview-link` | staff | Makes the post's preview link (`201`): `{ token, path, expiresAt, unsaved }`. Body `expiresInHours` (1 to 720, default 72) and `unsaved` (default `false`: `true` shows the caller's autosave too). Replaces the previous link. |
 | `GET /api/blog/:id/preview-link` | staff | `{ active, expiresAt }`. The token cannot be read again. |
 | `DELETE /api/blog/:id/preview-link` | staff | Revokes the link. `{ revoked }`. |
@@ -293,6 +316,7 @@ Writes and editor tools (staff: see [Who can do what](#who-can-do-what)):
 | `POST /api/blog/:id/review/changes` | staff | Sends it back to its writer (`changes_requested`); optional `note` is kept on the post. |
 | `GET /api/blog/ai/settings` | staff | `{ settings, engine, ready, queue, callsLeftToday }`: the agent that translates (`translatorAgentId`) and `dailyLimit`. |
 | `PUT /api/blog/ai/settings` | admin | Body `translatorAgentId` (null turns AI translation off) and `dailyLimit` (0 to 100000, default 200). A person who is a site administrator only. |
+| `POST /api/blog/ai/assist` | staff | Body `task` (`shorten`, `lengthen`, `proofread`, `seo-title`, `excerpt`, `meta-description`), `text` (≤20,000 characters), `locale`, optional `title`, `postId` or `gameIds` (whose glossaries go along). `{ task, result, suggestions, glossaryTerms, generated }`: `result` for rewrites, up to 3 `suggestions` otherwise. Writes nothing. `409` no agent; `429` past today's calls; `502` an unusable answer or one that adds a link. |
 | `POST /api/blog/ai/translation-jobs` | staff | Body `postIds` (≤50) or `filter` (`status`, `locale`, `collection`, `withoutCollection`: the originals that match, ≤50), `locales` (≤10), `includeCurrent`, `authorId`. `202` with `{ job, items, notFound }`: every post × language planned as `queued` or `skipped` with the reason. `400` past 100 translations, `429` past today's calls, `409` without a job queue or an agent. |
 | `GET /api/blog/ai/translation-jobs` | staff | `{ docs, limit, offset, hasMore }` of the jobs, newest first, with `counts` and `finished`. |
 | `GET /api/blog/ai/translation-jobs/:jobId` | staff | `{ job, items }`: the progress, and each item's `status`, `targetPostId`, `autosaveId`, `error` and `generated`. |
@@ -392,6 +416,9 @@ and key the site's AI spends on is an administrator's call) is an MCP tool named
 | `save-autosave` | `blog__save-autosave` | `kon:blog:save-autosave` | yes | no |
 | `get-autosave` | `blog__get-autosave` | `kon:blog:get-autosave` | no | no |
 | `discard-autosave` | `blog__discard-autosave` | `kon:blog:discard-autosave` | yes | no |
+| `save-pending-version` | `blog__save-pending-version` | `kon:blog:save-pending-version` | yes | no |
+| `get-pending-version` | `blog__get-pending-version` | `kon:blog:get-pending-version` | no | no |
+| `discard-pending-version` | `blog__discard-pending-version` | `kon:blog:discard-pending-version` | yes | no |
 | `create-preview-link` | `blog__create-preview-link` | `kon:blog:create-preview-link` | yes | yes |
 | `preview-link-state` | `blog__preview-link-state` | `kon:blog:preview-link-state` | no | no |
 | `revoke-preview-link` | `blog__revoke-preview-link` | `kon:blog:revoke-preview-link` | yes | no |
@@ -419,6 +446,7 @@ and key the site's AI spends on is an administrator's call) is an MCP tool named
 | `request-changes` | `blog__request-changes` | `kon:blog:request-changes` | yes | no |
 | `mark-translation-current` | `blog__mark-translation-current` | `kon:blog:mark-translation-current` | yes | no |
 | `get-ai-settings` | `blog__get-ai-settings` | `kon:blog:get-ai-settings` | no | no |
+| `assist-with-ai` | `blog__assist-with-ai` | `kon:blog:assist-with-ai` | yes | no |
 | `translate-post-with-ai` | `blog__translate-post-with-ai` | `kon:blog:translate-post-with-ai` | yes | no |
 | `list-post-ai-translations` | `blog__list-post-ai-translations` | `kon:blog:list-post-ai-translations` | no | no |
 | `start-ai-translation-job` | `blog__start-ai-translation-job` | `kon:blog:start-ai-translation-job` | yes | yes |
