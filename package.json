@@ -23,6 +23,8 @@
     "test:bun": "node scripts/bun-tests.mjs",
     "maturity": "node scripts/maturity.mjs",
     "maturity:check": "node scripts/maturity.mjs --check",
+    "catalog": "node scripts/catalog.mjs",
+    "catalog:check": "node scripts/catalog.mjs --check",
     "site": "node scripts/site.mjs",
     "site:check": "node scripts/site.mjs --check",
     "changelog": "node scripts/changelog.mjs",

@@ -12,6 +12,12 @@ Read `AGENTS.md` at the root first, and one real kon's `AGENTS.md` close to the 
 (for example `kons/kon-tierlist/AGENTS.md`). The core's `docs/kons/README.md` (in `.kitsuden/`)
 documents the operation SDK.
 
+0. **Look for a kon that already does it.** Search `catalog.json` (every kon: description,
+   keywords, features, tables) for the words of the request, and read `catalog/<id>.json` (its
+   operations, one line each) for the kons that look close. `kitsuden kon search <words>` does
+   both. If a kon already covers the request, tell the user and propose installing it; if it
+   covers part, propose extending it. Scaffold a new kon only when none fits, or when the user
+   says to build it anyway.
 1. **Scaffold.** From the repository root: `kitsuden make kon <name>`. If `kitsuden` is not on the
    path: `node .kitsuden/packages/cli/dist/index.js make kon <name>` (build it first with
    `(cd .kitsuden && pnpm --filter @kitsuden/cli build)` if `dist/` is missing). It writes
@@ -35,7 +41,7 @@ documents the operation SDK.
 8. **Tests.** Extend `tests/unit/kon-<name>.test.ts`: allowed and denied callers, row isolation.
 9. **Sync and check.**
    ```bash
-   pnpm kon:sync && pnpm maturity
+   pnpm kon:sync && pnpm maturity && pnpm catalog
    pnpm build
    pnpm vitest run tests/unit/kon-<name>.test.ts
    pnpm test:guards
