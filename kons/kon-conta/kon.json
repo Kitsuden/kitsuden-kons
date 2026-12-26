@@ -510,11 +510,34 @@
     ],
     "hosts": [],
     "sensitive": [
+      "bill-recurring-fee",
+      "client-funds-deposit",
+      "client-funds-disburse",
+      "client-funds-refund",
+      "close-period",
+      "deactivate-account",
+      "deactivate-template",
       "delete-counterparty",
       "delete-disbursement",
       "delete-journal",
       "delete-project",
-      "delete-work-entry"
+      "delete-work-entry",
+      "grant-permission",
+      "issue-invoice",
+      "post-journal",
+      "reconcile-bank-line",
+      "reconcile-suggested-lines",
+      "record-expense",
+      "record-payment",
+      "reopen-period",
+      "reverse-journal",
+      "reverse-payment",
+      "revoke-permission",
+      "run-recurring-fees",
+      "seed-chart-of-accounts",
+      "settle-success-fee",
+      "update-settings",
+      "void-invoice"
     ]
   }
 }

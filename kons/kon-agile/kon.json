@@ -648,7 +648,13 @@
       "delete-state",
       "delete-time",
       "delete-view",
-      "remove-project-member"
+      "disconnect-github-repo",
+      "remove-attachment",
+      "remove-module-issue",
+      "remove-project-member",
+      "remove-squad-member",
+      "unlink-issues",
+      "unsubscribe-issue"
     ]
   }
 }
