@@ -1,5 +1,5 @@
 /**
- * The agent under test: Claude with the domain tools
+ * The agent under test: Claude with the kons' MCP tools
  * ============================================================================
  *
  * Manual loop and not the SDK's tool runner: each result has to go back to
@@ -33,7 +33,6 @@ import type {
   BetaUsage,
 } from "@anthropic-ai/sdk/resources/beta/messages/messages";
 
-import { runDomainTool } from "../../../../../../.kitsuden/packages/mcp-server/src/domain-tools";
 import { AGENT_TOOLS, type Environment } from "./environment";
 
 export type Effort = "low" | "medium" | "high" | "xhigh" | "max";
@@ -219,11 +218,7 @@ export async function runWithClaude(
         if (block.type !== "tool_use") continue;
         tool_calls++;
         const r = ALLOWED_ONES.has(block.name)
-          ? await runDomainTool(
-              block.name,
-              (block.input ?? {}) as Record<string, unknown>,
-              environment.api
-            )
+          ? await environment.runTool(block.name, (block.input ?? {}) as Record<string, unknown>)
           : null;
         const text = r ? r.content[0].text : `Tool «${block.name}» is not available.`;
         const isError = !r || r.isError === true;

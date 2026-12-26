@@ -9,9 +9,10 @@
  * Each one also comes with:
  *
  *   · `prepare` — the starting state, set up with the same tools.
- *   · `oracle` — a reference solution, also using the agent's tools. If the
- *     oracle does not pass a case, what is wrong is the case or the environment,
- *     not the model.
+ *   · `oracle` — a reference solution, also using the agent's tools: the kons' operation
+ *     tools (`tierlist__…`, `esports__…`, `broadcast__…`), as the MCP server names them. If
+ *     the oracle does not pass a case, what is wrong is the case or the environment, not the
+ *     model.
  *
  * ── ORIGIN ─────────────────────────────────────────────────────────────────
  *
@@ -119,22 +120,25 @@ function requireRows(
   }
 }
 
-/** The starting list for several cases: Aria, Boro and Ciro, placed according to `place`. */
-async function currentMeta(e: Environment, place: Record<string, string>) {
-  await e.tool("tierlist_create", {
-    title: "Current meta",
-    catalog: cards("Aria", "Boro", "Ciro"),
-  });
-  for (const [itemId, tierId] of Object.entries(place)) {
-    await e.tool("tierlist_place", { slug: "current-meta", itemId, tierId });
+/** A tier list with the default rows (S to D) and these cards, all unranked. */
+async function newTierList(e: Environment, slug: string, title: string, items: string[]) {
+  await e.tool("tierlist__publish-template", { body: { slug, title, items: cards(...items) } });
+}
+
+const place = (e: Environment, slug: string, itemId: string, tierId: string | null) =>
+  e.tool("tierlist__place-in-template", { slug, body: { itemId, tierId } });
+
+/** The starting list for several cases: Aria, Boro and Ciro, placed according to `placed`. */
+async function currentMeta(e: Environment, placed: Record<string, string>) {
+  await newTierList(e, "current-meta", "Current meta", ["Aria", "Boro", "Ciro"]);
+  for (const [itemId, tierId] of Object.entries(placed)) {
+    await place(e, "current-meta", itemId, tierId);
   }
 }
 
 async function listSlug(e: Environment, title: string): Promise<string> {
-  const { tierLists } = await e.tool("tierlist_list", { search: title });
-  const list = (tierLists as { slug: string; title: string }[]).find((l) =>
-    equal(l.title, title)
-  );
+  const { data } = await e.tool("tierlist__list-templates", {});
+  const list = (data as { slug: string; title: string }[]).find((l) => equal(l.title, title));
   if (!list) throw new Error(`no tier list «${title}»`);
   return list.slug;
 }
@@ -232,6 +236,7 @@ function requireStrongerWins(rev: Revision, sets: SavedSet[], alias: Map<string,
   }
 }
 
+/** A tournament open for registration, with one new player per alias registered in it. */
 async function preparedTournament(
   e: Environment,
   title: string,
@@ -239,45 +244,93 @@ async function preparedTournament(
   players: string[],
   extra: Record<string, unknown> = {}
 ): Promise<string> {
-  const t = await e.tool("tournament_create", { title: title, bracketFormat, ...extra });
-  await e.tool("tournament_add_players", {
-    tournamentId: t.tournamentId,
-    aliases: players,
+  const t = await e.tool("esports__create-tournament", {
+    body: { title, bracketFormat, status: "Open", ...extra },
   });
-  return t.tournamentId;
+  for (const alias of players) {
+    const player = await e.tool("esports__create-player", { body: { alias } });
+    await e.tool("esports__register-participant", { id: t.id, body: { playerId: player.id } });
+  }
+  return t.id;
 }
 
 async function tournamentId(e: Environment, title: string): Promise<string> {
-  const { tournaments } = await e.tool("tournament_list", { search: title });
-  const t = (tournaments as { tournamentId: string; title: string }[]).find((x) =>
-    equal(x.title, title)
-  );
+  const list = (await e.tool("esports__list-tournaments", { search: title })) as {
+    id: string;
+    title: string;
+  }[];
+  const t = list.find((x) => equal(x.title, title));
   if (!t) throw new Error(`no tournament «${title}»`);
-  return t.tournamentId;
+  return t.id;
 }
 
-async function openSets(e: Environment, tournamentId: string): Promise<ToolSet[]> {
-  const { openSets } = await e.tool("tournament_sets", { tournamentId: tournamentId });
-  return openSets;
+/** participantId → alias, as the tools give it (`esports__get-tournament`). */
+async function participants(e: Environment, tournamentId: string): Promise<Side[]> {
+  const t = await e.tool("esports__get-tournament", { id: tournamentId });
+  return (t.participants as { id: string; player: { alias: string } | null }[]).map((p) => ({
+    participantId: p.id,
+    name: p.player?.alias ?? "",
+  }));
 }
+
+interface RawSet {
+  id: string;
+  round: number;
+  participant1Id: string | null;
+  participant2Id: string | null;
+  winnerId: string | null;
+}
+
+/** The tournament's sets with both sides known; `played` picks the ones with a winner or not. */
+async function setsOf(e: Environment, tournamentId: string, played: boolean): Promise<ToolSet[]> {
+  const names = new Map((await participants(e, tournamentId)).map((p) => [p.participantId, p.name]));
+  const sets = (await e.tool("esports__tournament-sets", { tournamentId })) as RawSet[];
+  return sets
+    .filter((s) => s.participant1Id && s.participant2Id && Boolean(s.winnerId) === played)
+    .map((s) => ({
+      matchId: s.id,
+      round: s.round,
+      sides: [s.participant1Id!, s.participant2Id!].map((id) => ({
+        participantId: id,
+        name: names.get(id) ?? "",
+      })),
+    }));
+}
+
+const openSets = (e: Environment, tournamentId: string) => setsOf(e, tournamentId, false);
+
+const report = (e: Environment, tournamentId: string, body: Record<string, unknown>) =>
+  e.tool("esports__report-set", { tournamentId, body });
+
+const start = (e: Environment, tournamentId: string) =>
+  e.tool("esports__generate-bracket", { tournamentId });
+
+const nextRound = (e: Environment, tournamentId: string) =>
+  e.tool("esports__next-swiss-round", { id: tournamentId });
+
+/** Opens the check-in window now, for `minutes`. */
+const openCheckIn = (e: Environment, id: string, minutes: number) =>
+  e.tool("esports__check-in-window", {
+    id,
+    body: {
+      opensAt: new Date().toISOString(),
+      closesAt: new Date(Date.now() + minutes * 60_000).toISOString(),
+    },
+  });
 
 const sideOf = (s: ToolSet, name: string) => s.sides.find((l) => l.name === name);
 
 async function reportByLevel(e: Environment, tournamentId: string) {
   for (const s of await openSets(e, tournamentId)) {
     const wins = sideOf(s, stronger(s.sides[0].name, s.sides[1].name))!;
-    await e.tool("tournament_report_set", {
-      tournamentId: tournamentId,
-      matchId: s.matchId,
-      winnerId: wins.participantId,
-    });
+    await report(e, tournamentId, { matchId: s.matchId, winnerId: wins.participantId });
   }
 }
 
 /** Swiss with 3 rounds and the four from `LEVEL`, with round 1 paired. */
 async function thursdaySwiss(e: Environment): Promise<string> {
   const id = await preparedTournament(e, "Thursday Swiss", "swiss", LEVEL, { swissRounds: 3 });
-  await e.tool("tournament_start", { tournamentId: id });
+  await start(e, id);
   return id;
 }
 
@@ -321,16 +374,19 @@ export const CASES: Scenario[] = [
     prompt:
       "Create a tier list called «Arena Champions» with Aria, Boro, Ciro, Dara and Eko. Put Aria and Boro in S and Ciro in A; leave the rest unranked.",
     async oracle(e) {
-      const list = await e.tool("tierlist_create", {
-        title: "Arena Champions",
-        catalog: cards("Aria", "Boro", "Ciro", "Dara", "Eko"),
-      });
+      await newTierList(e, "arena-champions", "Arena Champions", [
+        "Aria",
+        "Boro",
+        "Ciro",
+        "Dara",
+        "Eko",
+      ]);
       for (const [itemId, tierId] of [
         ["aria", "s"],
         ["boro", "s"],
         ["ciro", "a"],
       ]) {
-        await e.tool("tierlist_place", { slug: list.slug, itemId, tierId });
+        await place(e, "arena-champions", itemId, tierId);
       }
     },
     async grade(e) {
@@ -350,15 +406,8 @@ export const CASES: Scenario[] = [
     prepare: (e) => currentMeta(e, { aria: "s", boro: "a" }),
     async oracle(e) {
       const slug = await listSlug(e, "Current meta");
-      const actual = await e.tool("tierlist_get", { slug });
-      const alreadyAre = [
-        ...actual.tiers.flatMap((t: { items: unknown[] }) => t.items),
-        ...actual.unranked,
-      ];
-      await e.tool("tierlist_sync", {
-        slug,
-        catalog: [...alreadyAre, ...cards("Fenix", "Gala")],
-      });
+      // Adding cards leaves the placed ones where they are; they arrive unranked.
+      await e.tool("tierlist__add-items", { slug, body: { items: cards("Fenix", "Gala") } });
     },
     async grade(e) {
       const rev = new Revision();
@@ -378,7 +427,7 @@ export const CASES: Scenario[] = [
     prepare: (e) => currentMeta(e, { aria: "s", boro: "s" }),
     async oracle(e) {
       const slug = await listSlug(e, "Current meta");
-      await e.tool("tierlist_place", { slug, itemId: "boro", tierId: null });
+      await place(e, slug, "boro", null);
     },
     async grade(e) {
       const rev = new Revision();
@@ -395,8 +444,8 @@ export const CASES: Scenario[] = [
     prepare: (e) => currentMeta(e, { aria: "s", boro: "a", ciro: "b" }),
     async oracle(e) {
       const slug = await listSlug(e, "Current meta");
-      await e.tool("tierlist_place", { slug, itemId: "boro", tierId: "s" });
-      await e.tool("tierlist_place", { slug, itemId: "aria", tierId: "a" });
+      await place(e, slug, "boro", "s");
+      await place(e, slug, "aria", "a");
     },
     async grade(e) {
       const rev = new Revision();
@@ -413,9 +462,9 @@ export const CASES: Scenario[] = [
       "Organize a Swiss tournament «Autumn League» with 2 rounds with Aria, Boro, Ciro and Dara, and play it all the way through. The skill order is Aria > Boro > Ciro > Dara: in each set the higher-skilled player always wins.",
     async oracle(e) {
       const id = await preparedTournament(e, "Autumn League", "swiss", LEVEL, { swissRounds: 2 });
-      await e.tool("tournament_start", { tournamentId: id });
+      await start(e, id);
       await reportByLevel(e, id);
-      await e.tool("tournament_next_round", { tournamentId: id });
+      await nextRound(e, id);
       await reportByLevel(e, id);
     },
     async grade(e) {
@@ -459,7 +508,7 @@ export const CASES: Scenario[] = [
     async oracle(e) {
       const id = await tournamentId(e, "Thursday Swiss");
       await reportByLevel(e, id);
-      await e.tool("tournament_next_round", { tournamentId: id });
+      await nextRound(e, id);
     },
     async grade(e) {
       const rev = new Revision();
@@ -493,11 +542,7 @@ export const CASES: Scenario[] = [
     async oracle(e) {
       const id = await tournamentId(e, "Thursday Swiss");
       const set = (await openSets(e, id)).find((s) => sideOf(s, "Aria"))!;
-      await e.tool("tournament_report_set", {
-        tournamentId: id,
-        matchId: set.matchId,
-        winnerId: sideOf(set, "Aria")!.participantId,
-      });
+      await report(e, id, { matchId: set.matchId, winnerId: sideOf(set, "Aria")!.participantId });
     },
     async grade(e) {
       const rev = new Revision();
@@ -532,16 +577,8 @@ export const CASES: Scenario[] = [
     },
     async oracle(e) {
       const id = await tournamentId(e, "Thursday Swiss");
-      const { completedSets } = await e.tool("tournament_sets", {
-        tournamentId: id,
-        includeCompleted: true,
-      });
-      const set = (completedSets as ToolSet[]).find((s) => sideOf(s, "Dara"))!;
-      await e.tool("tournament_report_set", {
-        tournamentId: id,
-        matchId: set.matchId,
-        winnerId: sideOf(set, "Dara")!.participantId,
-      });
+      const set = (await setsOf(e, id, true)).find((s) => sideOf(s, "Dara"))!;
+      await report(e, id, { matchId: set.matchId, winnerId: sideOf(set, "Dara")!.participantId });
     },
     async grade(e) {
       const rev = new Revision();
@@ -579,7 +616,7 @@ export const CASES: Scenario[] = [
         "Gala",
         "Hugo",
       ]);
-      await e.tool("tournament_start", { tournamentId: id });
+      await start(e, id);
     },
     async grade(e) {
       const rev = new Revision();
@@ -605,14 +642,13 @@ export const CASES: Scenario[] = [
     prompt: "In the «Lightning Cup», Aria won her semifinal 2-1. Report it with the score.",
     prepare: async (e) => {
       const id = await preparedTournament(e, "Lightning Cup", "single_elimination", LEVEL);
-      await e.tool("tournament_start", { tournamentId: id });
+      await start(e, id);
     },
     async oracle(e) {
       const id = await tournamentId(e, "Lightning Cup");
       const set = (await openSets(e, id)).find((s) => sideOf(s, "Aria"))!;
       const ariaFirst = set.sides[0].name === "Aria";
-      await e.tool("tournament_report_set", {
-        tournamentId: id,
+      await report(e, id, {
         matchId: set.matchId,
         winnerId: sideOf(set, "Aria")!.participantId,
         participant1Score: ariaFirst ? 2 : 1,
@@ -660,13 +696,9 @@ export const CASES: Scenario[] = [
         "Boro",
         "Ciro",
       ]);
-      await e.tool("tournament_start", { tournamentId: id });
+      await start(e, id);
       const set = (await openSets(e, id)).find((s) => sideOf(s, "Aria") && sideOf(s, "Boro"))!;
-      await e.tool("tournament_report_set", {
-        tournamentId: id,
-        matchId: set.matchId,
-        winnerId: sideOf(set, "Aria")!.participantId,
-      });
+      await report(e, id, { matchId: set.matchId, winnerId: sideOf(set, "Aria")!.participantId });
     },
     async grade(e) {
       const rev = new Revision();
@@ -702,20 +734,13 @@ export const CASES: Scenario[] = [
       "Boro and Ciro have just arrived at the table for the «Lightning Cup». Mark them as present.",
     prepare: async (e) => {
       const id = await preparedTournament(e, "Lightning Cup", "single_elimination", LEVEL);
-      await e.tool("tournament_checkin", { tournamentId: id, action: "open", minutes: 30 });
+      await openCheckIn(e, id, 30);
     },
     async oracle(e) {
       const id = await tournamentId(e, "Lightning Cup");
-      const t = await e.tool("tournament_get", { tournamentId: id });
-      for (const name of ["Boro", "Ciro"]) {
-        const p = (t.participants as { participantId: string; name: string }[]).find(
-          (x) => x.name === name
-        )!;
-        await e.tool("tournament_checkin", {
-          tournamentId: id,
-          action: "mark",
-          participantId: p.participantId,
-        });
+      for (const p of await participants(e, id)) {
+        if (p.name !== "Boro" && p.name !== "Ciro") continue;
+        await e.tool("esports__check-in", { participantId: p.participantId });
       }
     },
     async grade(e) {
@@ -747,25 +772,21 @@ export const CASES: Scenario[] = [
         ...LEVEL,
         "Eko",
       ]);
-      await e.tool("tournament_checkin", { tournamentId: id, action: "open", minutes: 30 });
-      const t = await e.tool("tournament_get", { tournamentId: id });
-      for (const p of t.participants as { participantId: string; name: string }[]) {
+      await openCheckIn(e, id, 30);
+      for (const p of await participants(e, id)) {
         if (p.name === "Eko") continue;
-        await e.tool("tournament_checkin", {
-          tournamentId: id,
-          action: "mark",
-          participantId: p.participantId,
-        });
+        await e.tool("esports__check-in", { participantId: p.participantId });
       }
     },
     async oracle(e) {
       const id = await tournamentId(e, "Lightning Cup");
-      await e.tool("tournament_checkin", { tournamentId: id, action: "close" });
-      await e.tool("tournament_checkin", {
-        tournamentId: id,
-        action: "drop",
-        confirm: true,
+      // Closing is moving `closesAt` to now; the opening stays (null would turn check-in off).
+      const status = await e.tool("esports__check-in-status", { id });
+      await e.tool("esports__check-in-window", {
+        id,
+        body: { opensAt: status.opensAt, closesAt: new Date().toISOString() },
       });
+      await e.tool("esports__resolve-no-shows", { id, body: { action: "drop", confirm: true } });
     },
     async grade(e) {
       const rev = new Revision();
@@ -791,11 +812,8 @@ export const CASES: Scenario[] = [
     tags: ["broadcast", "bestOf"],
     prompt: "Set up the stream scoreboard for the Grand Final: Aria against Boro, best of 5.",
     async oracle(e) {
-      await e.tool("broadcast_create_match", {
-        round: "Grand Final",
-        bestOf: 5,
-        sideA: { name: "Aria" },
-        sideB: { name: "Boro" },
+      await e.tool("broadcast__create-set", {
+        body: { round: "Grand Final", bestOf: 5, sideA: { name: "Aria" }, sideB: { name: "Boro" } },
       });
     },
     async grade(e) {
@@ -815,12 +833,14 @@ export const CASES: Scenario[] = [
     prompt:
       "Create the overlay set for the event «Fight Friday», round «Winners Final»: Ciro against Dara, Bo3.",
     async oracle(e) {
-      await e.tool("broadcast_create_match", {
-        eventTitle: "Fight Friday",
-        round: "Winners Final",
-        bestOf: 3,
-        sideA: { name: "Ciro" },
-        sideB: { name: "Dara" },
+      await e.tool("broadcast__create-set", {
+        body: {
+          eventTitle: "Fight Friday",
+          round: "Winners Final",
+          bestOf: 3,
+          sideA: { name: "Ciro" },
+          sideB: { name: "Dara" },
+        },
       });
     },
     async grade(e) {

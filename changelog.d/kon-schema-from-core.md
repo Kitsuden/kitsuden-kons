@@ -7,6 +7,3 @@
   imported the kons from `packages/kons/` and the core from `../../src`, paths of the core
   repository it came from. It now imports them from `kons/` and from the core linked at
   `.kitsuden`, and `--agent nulo` is accepted as its usage says (the code expected `nullable`).
-  Its cases still call the core's old hand-written tools (`tierlist_create`,
-  `tournament_create`, `broadcast_create_match`): they must move to each kon's operation tools
-  before the oracle can score them.

@@ -44,8 +44,15 @@ import type { Environment } from "./environment";
 
 // Before loading anything from the API: some modules read these variables when
 // imported. That is why the rest is imported inside `main`.
-process.env.NODE_ENV ??= "test";
-process.env.DATABASE_URL ??= "postgresql://eval:eval@localhost:5432/eval";
+// Nothing here may reach a real database. The kons run on their own PGlite (environment.ts);
+// the core's db module only needs a URL to load, and with KITSUDEN_TEST_DB=memory it opens
+// pg-mem. A URL already in the environment is dropped, not kept: it used to default to
+// localhost:5432, which is a live database on some machines. Port 1 on loopback never answers.
+for (const k of ["DATABASE_URL", "DATABASE_ADMIN_URL", "DATABASE_LISTEN_URL", "REDIS_URL", "VALKEY_URL"])
+  delete process.env[k];
+process.env.NODE_ENV = "test";
+process.env.KITSUDEN_TEST_DB = "memory";
+process.env.DATABASE_URL = "postgres://eval@127.0.0.1:1/kitsuden_eval_offline_test";
 
 type Agent = "claude" | "oraculo" | "nulo";
 
