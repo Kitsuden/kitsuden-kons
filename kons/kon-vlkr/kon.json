@@ -125,5 +125,27 @@
     "entry": null,
     "strategy": "sql"
   },
-  "category": "documents"
+  "category": "documents",
+  "permissions": {
+    "scopes": [
+      "kon:vlkr:check-connection",
+      "kon:vlkr:delete-destination",
+      "kon:vlkr:get-connection",
+      "kon:vlkr:get-document",
+      "kon:vlkr:get-health",
+      "kon:vlkr:get-summary",
+      "kon:vlkr:list-destinations",
+      "kon:vlkr:list-documents",
+      "kon:vlkr:receive-vlkr-webhook",
+      "kon:vlkr:save-connection",
+      "kon:vlkr:save-destination",
+      "kon:vlkr:submit-document",
+      "kon:vlkr:sync-document",
+      "kon:vlkr:update-document"
+    ],
+    "hosts": [],
+    "sensitive": [
+      "delete-destination"
+    ]
+  }
 }

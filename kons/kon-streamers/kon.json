@@ -56,5 +56,26 @@
       }
     ]
   },
-  "category": "gaming"
+  "category": "gaming",
+  "permissions": {
+    "scopes": [
+      "kon:streamers:create-streamer",
+      "kon:streamers:delete-streamer",
+      "kon:streamers:get-site-live",
+      "kon:streamers:get-streamer",
+      "kon:streamers:get-streamer-by-slug",
+      "kon:streamers:list-live",
+      "kon:streamers:list-streamers",
+      "kon:streamers:sync-live",
+      "kon:streamers:update-streamer"
+    ],
+    "hosts": [
+      "id.twitch.tv",
+      "api.twitch.tv"
+    ],
+    "sensitive": [
+      "delete-streamer",
+      "sync-live"
+    ]
+  }
 }

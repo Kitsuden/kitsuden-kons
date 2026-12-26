@@ -153,5 +153,35 @@
   "schema": {
     "entry": null,
     "strategy": "sql"
+  },
+  "author": "Victor Antinori Broce (https://github.com/vigogami)",
+  "permissions": {
+    "scopes": [
+      "kon:odoo:check-connection",
+      "kon:odoo:checkout-cart",
+      "kon:odoo:create-cart",
+      "kon:odoo:create-order",
+      "kon:odoo:get-cart",
+      "kon:odoo:get-order",
+      "kon:odoo:get-product",
+      "kon:odoo:get-settings",
+      "kon:odoo:get-status",
+      "kon:odoo:get-wallet",
+      "kon:odoo:list-categories",
+      "kon:odoo:list-conflicts",
+      "kon:odoo:list-orders",
+      "kon:odoo:list-product-summaries",
+      "kon:odoo:list-products",
+      "kon:odoo:provision-product",
+      "kon:odoo:receive-notice",
+      "kon:odoo:resolve-conflict",
+      "kon:odoo:set-cart-line",
+      "kon:odoo:start-sync",
+      "kon:odoo:update-settings"
+    ],
+    "hosts": [],
+    "sensitive": [
+      "update-settings"
+    ]
   }
 }

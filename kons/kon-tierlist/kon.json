@@ -51,5 +51,27 @@
   "mount": {
     "path": "/api/tierlist"
   },
-  "category": "gaming"
+  "category": "gaming",
+  "author": "Victor Antinori Broce (https://github.com/vigogami)",
+  "permissions": {
+    "scopes": [
+      "kon:tierlist:add-items",
+      "kon:tierlist:compare-versions",
+      "kon:tierlist:fork-template",
+      "kon:tierlist:get-template",
+      "kon:tierlist:list-templates",
+      "kon:tierlist:open-code",
+      "kon:tierlist:place-in-my-list",
+      "kon:tierlist:place-in-template",
+      "kon:tierlist:publish-template",
+      "kon:tierlist:remove-item",
+      "kon:tierlist:sync-catalog"
+    ],
+    "hosts": [],
+    "sensitive": [
+      "publish-template",
+      "remove-item",
+      "sync-catalog"
+    ]
+  }
 }

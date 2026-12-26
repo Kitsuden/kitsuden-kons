@@ -160,5 +160,44 @@
         "icon": "Sparkles"
       }
     ]
+  },
+  "author": "Victor Antinori Broce (https://github.com/vigogami)",
+  "permissions": {
+    "scopes": [
+      "kon:ecommerce:add-license-keys",
+      "kon:ecommerce:attach-product-file",
+      "kon:ecommerce:change-order-status",
+      "kon:ecommerce:create-order",
+      "kon:ecommerce:create-product",
+      "kon:ecommerce:create-promotion",
+      "kon:ecommerce:create-variant",
+      "kon:ecommerce:delete-product",
+      "kon:ecommerce:deliver-order",
+      "kon:ecommerce:detach-product-file",
+      "kon:ecommerce:download-my-file",
+      "kon:ecommerce:get-my-order",
+      "kon:ecommerce:get-order",
+      "kon:ecommerce:get-product",
+      "kon:ecommerce:list-my-orders",
+      "kon:ecommerce:list-orders",
+      "kon:ecommerce:list-panel-products",
+      "kon:ecommerce:list-product-files",
+      "kon:ecommerce:list-products",
+      "kon:ecommerce:list-promotions",
+      "kon:ecommerce:pay-my-order",
+      "kon:ecommerce:request-my-orders-link",
+      "kon:ecommerce:update-product",
+      "kon:ecommerce:update-promotion",
+      "kon:ecommerce:update-variant"
+    ],
+    "hosts": [],
+    "sensitive": [
+      "add-license-keys",
+      "change-order-status",
+      "create-promotion",
+      "delete-product",
+      "detach-product-file",
+      "update-promotion"
+    ]
   }
 }

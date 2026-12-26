@@ -70,5 +70,19 @@
   "mount": {
     "path": "/api/maps"
   },
-  "category": "gaming"
+  "category": "gaming",
+  "author": "Victor Antinori Broce (https://github.com/vigogami)",
+  "permissions": {
+    "scopes": [
+      "kon:maps:get-map",
+      "kon:maps:import-markers",
+      "kon:maps:list-maps",
+      "kon:maps:save-map"
+    ],
+    "hosts": [],
+    "sensitive": [
+      "import-markers",
+      "save-map"
+    ]
+  }
 }

@@ -75,5 +75,42 @@
         "src": "admin/newsletter.js"
       }
     ]
+  },
+  "author": "Victor Antinori Broce (https://github.com/vigogami)",
+  "permissions": {
+    "scopes": [
+      "kon:newsletter:confirm-subscription",
+      "kon:newsletter:create-campaign",
+      "kon:newsletter:get-campaign-stats",
+      "kon:newsletter:get-portal-page",
+      "kon:newsletter:get-portal-script",
+      "kon:newsletter:list-campaigns",
+      "kon:newsletter:list-members",
+      "kon:newsletter:list-newsletters",
+      "kon:newsletter:list-segments",
+      "kon:newsletter:list-suppressions",
+      "kon:newsletter:open-pixel",
+      "kon:newsletter:prepare-campaign",
+      "kon:newsletter:preview-campaign",
+      "kon:newsletter:preview-segment",
+      "kon:newsletter:receive-webhook",
+      "kon:newsletter:redirect-click",
+      "kon:newsletter:remove-suppression",
+      "kon:newsletter:send-campaign",
+      "kon:newsletter:subscribe",
+      "kon:newsletter:suppress-address",
+      "kon:newsletter:unsubscribe",
+      "kon:newsletter:unsubscribe-one-click"
+    ],
+    "hosts": [
+      "api.mailgun.net",
+      "api.eu.mailgun.net",
+      "api.resend.com",
+      "*.amazonaws.com"
+    ],
+    "sensitive": [
+      "remove-suppression",
+      "send-campaign"
+    ]
   }
 }

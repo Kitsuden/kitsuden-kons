@@ -93,5 +93,42 @@
   "mount": {
     "path": "/api/lore"
   },
-  "category": "content"
+  "category": "content",
+  "author": "Victor Antinori Broce (https://github.com/vigogami)",
+  "permissions": {
+    "scopes": [
+      "kon:lore:create-entity",
+      "kon:lore:create-event",
+      "kon:lore:create-relation",
+      "kon:lore:create-world",
+      "kon:lore:delete-entity",
+      "kon:lore:delete-event",
+      "kon:lore:delete-relation",
+      "kon:lore:delete-relation-type",
+      "kon:lore:delete-world",
+      "kon:lore:entity-graph",
+      "kon:lore:get-entity",
+      "kon:lore:get-event",
+      "kon:lore:get-world",
+      "kon:lore:list-entities",
+      "kon:lore:list-entity-types",
+      "kon:lore:list-relation-types",
+      "kon:lore:list-timeline",
+      "kon:lore:list-worlds",
+      "kon:lore:save-relation-type",
+      "kon:lore:set-calendar",
+      "kon:lore:update-entity",
+      "kon:lore:update-event",
+      "kon:lore:update-world"
+    ],
+    "hosts": [],
+    "sensitive": [
+      "delete-entity",
+      "delete-event",
+      "delete-relation",
+      "delete-relation-type",
+      "delete-world",
+      "set-calendar"
+    ]
+  }
 }

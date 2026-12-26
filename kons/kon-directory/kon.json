@@ -154,5 +154,32 @@
     "entry": null,
     "strategy": "sql"
   },
-  "category": "business"
+  "category": "business",
+  "permissions": {
+    "scopes": [
+      "kon:directory:add-employee-document",
+      "kon:directory:create-department",
+      "kon:directory:create-employee",
+      "kon:directory:create-organization",
+      "kon:directory:create-position",
+      "kon:directory:get-department",
+      "kon:directory:get-directory-stats",
+      "kon:directory:get-employee",
+      "kon:directory:get-org-chart",
+      "kon:directory:get-organization",
+      "kon:directory:get-reporting-chain",
+      "kon:directory:list-departments",
+      "kon:directory:list-employee-documents",
+      "kon:directory:list-employees",
+      "kon:directory:list-organizations",
+      "kon:directory:list-positions",
+      "kon:directory:offboard-employee",
+      "kon:directory:search-directory",
+      "kon:directory:update-employee"
+    ],
+    "hosts": [],
+    "sensitive": [
+      "offboard-employee"
+    ]
+  }
 }

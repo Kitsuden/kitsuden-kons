@@ -169,5 +169,52 @@
   "mount": {
     "path": "/api/broadcast"
   },
-  "category": "gaming"
+  "category": "gaming",
+  "kitsuden": ">=0.9.0",
+  "author": "Victor Antinori Broce (https://github.com/vigogami)",
+  "permissions": {
+    "scopes": [
+      "kon:broadcast:apply-startgg-set",
+      "kon:broadcast:caption",
+      "kon:broadcast:classifications",
+      "kon:broadcast:close-game",
+      "kon:broadcast:create-game",
+      "kon:broadcast:create-set",
+      "kon:broadcast:create-set-from-bracket",
+      "kon:broadcast:delete-set",
+      "kon:broadcast:draft-step",
+      "kon:broadcast:game-fearless",
+      "kon:broadcast:game-overlay",
+      "kon:broadcast:get-game",
+      "kon:broadcast:get-set",
+      "kon:broadcast:ingest-adapters",
+      "kon:broadcast:ingest-token",
+      "kon:broadcast:link-player",
+      "kon:broadcast:list-characters",
+      "kon:broadcast:list-games",
+      "kon:broadcast:list-sets",
+      "kon:broadcast:load-characters",
+      "kon:broadcast:push-frame",
+      "kon:broadcast:report-to-bracket",
+      "kon:broadcast:reset-set",
+      "kon:broadcast:scoreboard",
+      "kon:broadcast:screens",
+      "kon:broadcast:sections",
+      "kon:broadcast:set-overlay",
+      "kon:broadcast:start-ingest",
+      "kon:broadcast:startgg-sets",
+      "kon:broadcast:stop-ingest",
+      "kon:broadcast:swap-sides",
+      "kon:broadcast:undo-draft",
+      "kon:broadcast:update-set"
+    ],
+    "hosts": [
+      "api.start.gg",
+      "127.0.0.1:2999"
+    ],
+    "sensitive": [
+      "delete-set",
+      "load-characters"
+    ]
+  }
 }
