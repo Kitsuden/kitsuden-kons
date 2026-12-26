@@ -31,5 +31,32 @@
   "schema": {
     "entry": null,
     "strategy": "sql"
+  },
+  "kitsuden": ">=0.9.0",
+  "author": "Victor Antinori Broce (https://github.com/vigogami)",
+  "permissions": {
+    "scopes": [
+      "kon:ingest:create-chunk",
+      "kon:ingest:create-document",
+      "kon:ingest:delete-chunk",
+      "kon:ingest:delete-document",
+      "kon:ingest:describe-chunk",
+      "kon:ingest:describe-chunk-model",
+      "kon:ingest:describe-document",
+      "kon:ingest:describe-document-model",
+      "kon:ingest:get-chunk",
+      "kon:ingest:get-document",
+      "kon:ingest:ingest-document",
+      "kon:ingest:list-chunks",
+      "kon:ingest:list-documents",
+      "kon:ingest:search-chunks",
+      "kon:ingest:update-chunk",
+      "kon:ingest:update-document"
+    ],
+    "hosts": [],
+    "sensitive": [
+      "delete-chunk",
+      "delete-document"
+    ]
   }
 }

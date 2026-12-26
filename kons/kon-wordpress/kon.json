@@ -40,5 +40,14 @@
     "kitsuden": ">=0.9.0"
   },
   "author": "Victor Antinori Broce (https://github.com/vigogami)",
-  "license": "MIT"
+  "license": "MIT",
+  "permissions": {
+    "scopes": [
+      "kon:wordpress:import-site"
+    ],
+    "hosts": [],
+    "sensitive": [
+      "import-site"
+    ]
+  }
 }

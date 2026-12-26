@@ -78,5 +78,42 @@
     "entry": "./chat.schema.ts",
     "strategy": "sql"
   },
-  "category": "content"
+  "category": "content",
+  "author": "Victor Antinori Broce (https://github.com/vigogami)",
+  "permissions": {
+    "scopes": [
+      "kon:assistant:add-chatbot-knowledge",
+      "kon:assistant:attach-to-chat",
+      "kon:assistant:attach-to-public-chat",
+      "kon:assistant:create-chatbot",
+      "kon:assistant:delete-chatbot",
+      "kon:assistant:delete-chatbot-knowledge",
+      "kon:assistant:fork-chat-conversation",
+      "kon:assistant:fork-public-chat-conversation",
+      "kon:assistant:get-chat-conversation",
+      "kon:assistant:get-chat-widget",
+      "kon:assistant:get-chatbot-usage",
+      "kon:assistant:get-public-chatbot",
+      "kon:assistant:list-chatbot-conversations",
+      "kon:assistant:list-chatbot-feedback",
+      "kon:assistant:list-chatbot-knowledge",
+      "kon:assistant:list-chatbots",
+      "kon:assistant:rate-chat-answer",
+      "kon:assistant:rate-public-chat-answer",
+      "kon:assistant:reindex-chatbot-knowledge",
+      "kon:assistant:send-chat-message",
+      "kon:assistant:send-public-chat-message",
+      "kon:assistant:stream-chat-message",
+      "kon:assistant:stream-public-chat-message",
+      "kon:assistant:update-chatbot"
+    ],
+    "hosts": [],
+    "sensitive": [
+      "add-chatbot-knowledge",
+      "create-chatbot",
+      "delete-chatbot",
+      "delete-chatbot-knowledge",
+      "update-chatbot"
+    ]
+  }
 }

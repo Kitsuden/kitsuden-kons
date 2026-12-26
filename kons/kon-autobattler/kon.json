@@ -78,5 +78,30 @@
       }
     ]
   },
-  "category": "gaming"
+  "category": "gaming",
+  "author": "Victor Antinori Broce (https://github.com/vigogami)",
+  "permissions": {
+    "scopes": [
+      "kon:autobattler:analyze-comp",
+      "kon:autobattler:craftable-items",
+      "kon:autobattler:create-comp",
+      "kon:autobattler:delete-comp",
+      "kon:autobattler:get-comp",
+      "kon:autobattler:get-set",
+      "kon:autobattler:import-set",
+      "kon:autobattler:item-components",
+      "kon:autobattler:list-set-comps",
+      "kon:autobattler:list-sets",
+      "kon:autobattler:rank-comp",
+      "kon:autobattler:search-entities",
+      "kon:autobattler:suggest-units",
+      "kon:autobattler:trait-plan"
+    ],
+    "hosts": [],
+    "sensitive": [
+      "delete-comp",
+      "import-set",
+      "rank-comp"
+    ]
+  }
 }

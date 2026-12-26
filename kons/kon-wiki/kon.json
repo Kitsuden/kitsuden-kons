@@ -76,5 +76,31 @@
   "mount": {
     "path": "/api/wiki"
   },
-  "category": "content"
+  "category": "content",
+  "author": "Victor Antinori Broce (https://github.com/vigogami)",
+  "permissions": {
+    "scopes": [
+      "kon:wiki:compare-revisions",
+      "kon:wiki:create-wiki",
+      "kon:wiki:delete-relation-type",
+      "kon:wiki:get-page",
+      "kon:wiki:get-wiki",
+      "kon:wiki:list-pages",
+      "kon:wiki:list-relation-types",
+      "kon:wiki:list-relations",
+      "kon:wiki:list-wikis",
+      "kon:wiki:page-history",
+      "kon:wiki:requested-pages",
+      "kon:wiki:revert-page",
+      "kon:wiki:save-page",
+      "kon:wiki:save-page-relations",
+      "kon:wiki:save-relation-type",
+      "kon:wiki:suggest-wiki"
+    ],
+    "hosts": [],
+    "sensitive": [
+      "delete-relation-type",
+      "revert-page"
+    ]
+  }
 }

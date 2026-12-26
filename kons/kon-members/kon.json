@@ -102,5 +102,24 @@
   "mount": {
     "path": "/api/members"
   },
-  "category": "core"
+  "category": "core",
+  "kitsuden": ">=0.9.0",
+  "author": "Victor Antinori Broce (https://github.com/vigogami)",
+  "permissions": {
+    "scopes": [
+      "kon:members:check-access",
+      "kon:members:create-plan",
+      "kon:members:get-member",
+      "kon:members:get-reader",
+      "kon:members:gift-access",
+      "kon:members:list-members",
+      "kon:members:list-plans",
+      "kon:members:revoke-access",
+      "kon:members:update-reader"
+    ],
+    "hosts": [],
+    "sensitive": [
+      "revoke-access"
+    ]
+  }
 }

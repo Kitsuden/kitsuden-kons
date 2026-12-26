@@ -58,5 +58,32 @@
   },
   "compatibility": {
     "kitsuden": ">=0.9.0"
+  },
+  "author": "Victor Antinori Broce (https://github.com/vigogami)",
+  "permissions": {
+    "scopes": [
+      "kon:payments:cancel-subscription",
+      "kon:payments:create-checkout",
+      "kon:payments:get-my-subscription",
+      "kon:payments:list-providers",
+      "kon:payments:open-order-checkout",
+      "kon:payments:open-portal",
+      "kon:payments:receive-return",
+      "kon:payments:receive-webhook"
+    ],
+    "hosts": [
+      "api.stripe.com",
+      "api.paddle.com",
+      "sandbox-api.paddle.com",
+      "api-m.paypal.com",
+      "api-m.sandbox.paypal.com",
+      "api.lemonsqueezy.com",
+      "app.tilopay.com",
+      "apipagosbg.bgeneral.cloud",
+      "api-comecom-uat.yappycloud.com"
+    ],
+    "sensitive": [
+      "cancel-subscription"
+    ]
   }
 }

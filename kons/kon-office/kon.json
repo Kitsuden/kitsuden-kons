@@ -66,5 +66,17 @@
   "schema": {
     "entry": null,
     "strategy": "sql"
+  },
+  "author": "Victor Antinori Broce (https://github.com/vigogami)",
+  "permissions": {
+    "scopes": [
+      "kon:office:list-desks",
+      "kon:office:place-desk",
+      "kon:office:reset-desk"
+    ],
+    "hosts": [],
+    "sensitive": [
+      "reset-desk"
+    ]
   }
 }

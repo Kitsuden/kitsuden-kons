@@ -49,5 +49,18 @@
     "entry": null,
     "strategy": "sql"
   },
-  "category": "gaming"
+  "category": "gaming",
+  "author": "Victor Antinori Broce (https://github.com/vigogami)",
+  "permissions": {
+    "scopes": [
+      "kon:collection:clear-my-collection",
+      "kon:collection:get-my-collection",
+      "kon:collection:mark-entry",
+      "kon:collection:mark-many"
+    ],
+    "hosts": [],
+    "sensitive": [
+      "clear-my-collection"
+    ]
+  }
 }

@@ -398,5 +398,13 @@
   "mount": {
     "path": "/api/conta"
   },
-  "category": "business"
+  "category": "business",
+  "author": "Victor Antinori Broce (https://github.com/vigogami)",
+  "permissions": {
+    "scopes": [
+      "kon:conta:get-info"
+    ],
+    "hosts": [],
+    "sensitive": []
+  }
 }

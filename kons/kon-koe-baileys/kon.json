@@ -44,5 +44,22 @@
     "entry": null,
     "strategy": "sql"
   },
-  "category": "business"
+  "category": "business",
+  "author": "Victor Antinori Broce (https://github.com/vigogami)",
+  "permissions": {
+    "scopes": [
+      "kon:koe-baileys:baileys-events",
+      "kon:koe-baileys:baileys-logout",
+      "kon:koe-baileys:baileys-pairing-code",
+      "kon:koe-baileys:baileys-session",
+      "kon:koe-baileys:baileys-start-session",
+      "kon:koe-baileys:baileys-status"
+    ],
+    "hosts": [],
+    "sensitive": [
+      "baileys-logout",
+      "baileys-pairing-code",
+      "baileys-start-session"
+    ]
+  }
 }

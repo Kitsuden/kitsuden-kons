@@ -96,5 +96,33 @@
   "schema": {
     "entry": null,
     "strategy": "sql"
+  },
+  "author": "Victor Antinori Broce (https://github.com/vigogami)",
+  "permissions": {
+    "scopes": [
+      "kon:listings:check-feed",
+      "kon:listings:create",
+      "kon:listings:create-feed",
+      "kon:listings:create-inquiry",
+      "kon:listings:delete",
+      "kon:listings:delete-feed",
+      "kon:listings:delete-inquiry",
+      "kon:listings:feed",
+      "kon:listings:get",
+      "kon:listings:get-by-slug",
+      "kon:listings:list",
+      "kon:listings:list-feeds",
+      "kon:listings:list-inquiries",
+      "kon:listings:list-portals",
+      "kon:listings:list-verticals",
+      "kon:listings:update",
+      "kon:listings:update-feed"
+    ],
+    "hosts": [],
+    "sensitive": [
+      "delete",
+      "delete-feed",
+      "delete-inquiry"
+    ]
   }
 }

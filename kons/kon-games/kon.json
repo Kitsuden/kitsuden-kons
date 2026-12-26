@@ -193,5 +193,31 @@
       }
     ]
   },
-  "category": "gaming"
+  "category": "gaming",
+  "permissions": {
+    "scopes": [
+      "kon:games:create-collection",
+      "kon:games:create-game",
+      "kon:games:create-platform",
+      "kon:games:create-tag",
+      "kon:games:delete-collection",
+      "kon:games:delete-game",
+      "kon:games:get-collection",
+      "kon:games:get-game",
+      "kon:games:get-game-by-slug",
+      "kon:games:list-collections",
+      "kon:games:list-games",
+      "kon:games:list-platforms",
+      "kon:games:list-tags",
+      "kon:games:reorder-blocks",
+      "kon:games:update-collection",
+      "kon:games:update-editorial-layer",
+      "kon:games:update-game"
+    ],
+    "hosts": [],
+    "sensitive": [
+      "delete-collection",
+      "delete-game"
+    ]
+  }
 }

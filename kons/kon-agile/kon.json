@@ -507,5 +507,40 @@
   "schema": {
     "entry": "./agile.schema.ts",
     "strategy": "sql"
+  },
+  "permissions": {
+    "scopes": [
+      "kon:agile:add-project-member",
+      "kon:agile:approve-intake",
+      "kon:agile:approve-table-intake",
+      "kon:agile:comment-issue",
+      "kon:agile:convert-intake",
+      "kon:agile:convert-table-intake",
+      "kon:agile:create-cycle",
+      "kon:agile:create-issue",
+      "kon:agile:create-module",
+      "kon:agile:create-project",
+      "kon:agile:get-board",
+      "kon:agile:get-issue",
+      "kon:agile:get-project",
+      "kon:agile:list-cycles",
+      "kon:agile:list-intakes",
+      "kon:agile:list-issue-comments",
+      "kon:agile:list-issues",
+      "kon:agile:list-modules",
+      "kon:agile:list-project-members",
+      "kon:agile:list-projects",
+      "kon:agile:mark-intake-duplicate",
+      "kon:agile:propose-intake",
+      "kon:agile:reject-intake",
+      "kon:agile:reject-table-intake",
+      "kon:agile:remove-project-member",
+      "kon:agile:update-issue",
+      "kon:agile:update-project"
+    ],
+    "hosts": [],
+    "sensitive": [
+      "remove-project-member"
+    ]
   }
 }

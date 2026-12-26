@@ -55,5 +55,25 @@
   "mount": {
     "path": "/api/site"
   },
-  "category": "core"
+  "category": "core",
+  "author": "Victor Antinori Broce (https://github.com/vigogami)",
+  "permissions": {
+    "scopes": [
+      "kon:site:delete-domain",
+      "kon:site:delete-site",
+      "kon:site:get-site",
+      "kon:site:list-domains",
+      "kon:site:list-sites",
+      "kon:site:resolve-host",
+      "kon:site:save-domain",
+      "kon:site:save-site"
+    ],
+    "hosts": [],
+    "sensitive": [
+      "delete-domain",
+      "delete-site",
+      "save-domain",
+      "save-site"
+    ]
+  }
 }

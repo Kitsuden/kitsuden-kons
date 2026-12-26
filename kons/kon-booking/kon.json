@@ -127,5 +127,35 @@
     "strategy": "sql",
     "merge": false
   },
-  "category": "business"
+  "category": "business",
+  "permissions": {
+    "scopes": [
+      "kon:booking:annotate-reservation",
+      "kon:booking:cancel-reservation",
+      "kon:booking:check-availability",
+      "kon:booking:check-in",
+      "kon:booking:check-out",
+      "kon:booking:create-blackout",
+      "kon:booking:create-reservation",
+      "kon:booking:create-room",
+      "kon:booking:create-service",
+      "kon:booking:delete-blackout",
+      "kon:booking:delete-room",
+      "kon:booking:get-reservation",
+      "kon:booking:get-room",
+      "kon:booking:list-blackouts",
+      "kon:booking:list-my-reservations",
+      "kon:booking:list-reservations",
+      "kon:booking:list-room-slots",
+      "kon:booking:list-rooms",
+      "kon:booking:list-services",
+      "kon:booking:update-reservation",
+      "kon:booking:update-room"
+    ],
+    "hosts": [],
+    "sensitive": [
+      "delete-blackout",
+      "delete-room"
+    ]
+  }
 }
