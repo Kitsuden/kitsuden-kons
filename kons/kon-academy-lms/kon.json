@@ -437,6 +437,7 @@
   ],
   "permissions": {
     "scopes": [
+      "kon:academy-lms:accept-challenge",
       "kon:academy-lms:accept-topic-answer",
       "kon:academy-lms:add-group-members",
       "kon:academy-lms:add-group-supervisor",
@@ -454,6 +455,7 @@
       "kon:academy-lms:assign-learning-path",
       "kon:academy-lms:award-badge",
       "kon:academy-lms:build-my-course-path",
+      "kon:academy-lms:cancel-challenge",
       "kon:academy-lms:change-profile-role",
       "kon:academy-lms:complete-topic",
       "kon:academy-lms:courses-report",
@@ -473,6 +475,7 @@
       "kon:academy-lms:create-topic",
       "kon:academy-lms:deactivate-course",
       "kon:academy-lms:deactivate-learning-path",
+      "kon:academy-lms:decline-challenge",
       "kon:academy-lms:delete-assignment",
       "kon:academy-lms:delete-badge",
       "kon:academy-lms:delete-course-card",
