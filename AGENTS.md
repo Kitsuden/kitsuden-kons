@@ -47,6 +47,8 @@ checkout linked at `./.kitsuden` (`node scripts/link-core.mjs`, `KITSUDEN_DIR=<p
   `node scripts/pack-check.mjs --all`).
 - Set `maturity: "stable"` on a kon that is not `tier: "essential"` (guard: `kon-maturity`).
 - Edit the kon table in `README.md` by hand. `pnpm maturity` writes it.
+- Edit `catalog.json` or `catalog/` by hand. `pnpm catalog` writes them from each kon's
+  `kon.json` and operations; run it after adding a kon or changing a manifest or an operation.
 - Add an entry to `## Unreleased` in `CHANGELOG.md`. A pull request writes its entry in
   `changelog.d/<name>.md` (see `changelog.d/README.md`); a release moves the files in
   (`pnpm changelog --release`). CI fails a pull request that edits `## Unreleased`.
@@ -82,6 +84,7 @@ pnpm test:bun              # bun tests (kon-blog, kon-academy-lms, tests/bun)
 pnpm vitest run tests/unit/<file>   # one file
 pnpm kon:sync:check        # package.json files and kon.json in step
 pnpm maturity:check        # README table matches the manifests
+pnpm catalog:check         # catalog.json and catalog/ match the manifests and operations
 pnpm changelog:check       # changelog.d/ entries are well formed
 pnpm check:admin           # svelte-check on every kon's admin views (admin-src/)
 pnpm build:admin           # rebuilds the committed admin/*.js from admin-src/views.json
@@ -116,6 +119,11 @@ summary. If a worker fails to start under load, rerun that file alone.
   destructive action goes through `ConfirmDialog`, and colours come only from `--ta-*` tokens.
 
 ## Adding a kon
+
+First look for a kon that already does it: `catalog.json` lists every kon (description, keywords,
+features, tables) and `catalog/<id>.json` its operations; `kitsuden kon search <words>` searches
+both. Propose installing or extending an existing kon before building a new one, unless the user
+says to build it anyway.
 
 `kitsuden make kon <name>` inside this repo writes `kons/kon-<name>/` with its README, AGENTS.md,
 migration, policy, operations and a test in `tests/unit/`. Every kon must keep a `README.md` and

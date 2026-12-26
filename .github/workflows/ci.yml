@@ -9,6 +9,7 @@
 #
 #   · `pnpm build`            type-check of every kon (tsc)
 #   · `pnpm maturity:check`   README table == manifests
+#   · `pnpm catalog:check`    catalog.json and catalog/ (what agents search) == manifests and operations
 #   · `pnpm kon:sync:check`   package.json `files` and kon.json `version` in step
 #   · pack-check              what npm would publish of each kon works on its own
 #   · `pnpm site:check`       landing page catalogue == manifests
@@ -137,6 +138,11 @@ jobs:
 
       - name: README maturity table is up to date
         run: pnpm maturity:check
+
+      # What agents read before they build a kon (the Kitsuden skill, llms.txt and
+      # `kitsuden kon search` point at it): the index and each kon's operations.
+      - name: Kon catalog (catalog.json, catalog/) is up to date
+        run: pnpm catalog:check
 
       - name: package.json files and kon.json versions are in step
         run: pnpm kon:sync:check
