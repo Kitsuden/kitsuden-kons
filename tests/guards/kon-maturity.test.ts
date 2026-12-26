@@ -14,6 +14,8 @@ import { join } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
+import { CATEGORIES } from "../../scripts/categories.mjs";
+
 const ROOT = join(__dirname, "..", "..");
 const LEVELS = ["stable", "beta", "experimental"];
 /** In the (English) README, maturity is written like this. */
@@ -61,9 +63,9 @@ describe("kon maturity", () => {
   });
 
   it.each(all)("%s declares one of the repo's categories", (_route, manifest) => {
-    // The README groups the kons by category (scripts/maturity.mjs) and the schema lists them.
-    const schema = JSON.parse(readFileSync(join(ROOT, "schemas", "kon-schema.json"), "utf8"));
-    expect(schema.properties.category.enum).toContain(manifest.category);
+    // The README groups the kons by category (scripts/maturity.mjs); the list is this
+    // repository's (scripts/categories.mjs), not the core's schema, which takes any short name.
+    expect(CATEGORIES.map(([id]) => id)).toContain(manifest.category);
   });
 
   it("the README lists each kon with the same maturity as its manifest", () => {

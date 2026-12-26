@@ -33,7 +33,7 @@ import type {
   BetaUsage,
 } from "@anthropic-ai/sdk/resources/beta/messages/messages";
 
-import { runDomainTool } from "../../../../packages/mcp-server/src/domain-tools";
+import { runDomainTool } from "../../../../../../.kitsuden/packages/mcp-server/src/domain-tools";
 import { AGENT_TOOLS, type Environment } from "./environment";
 
 export type Effort = "low" | "medium" | "high" | "xhigh" | "max";

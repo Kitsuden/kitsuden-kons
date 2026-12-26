@@ -2,7 +2,7 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "https://kitsuden.dev/schemas/kon-schema.json",
   "title": "Manifest of a kon (kon.json)",
-  "description": "Four manifests pointed to this file with `$schema` and the file did not exist, so NOTHING validated the kon.json files. The result was shape drift with real consequences: kon-academy-lms and kon-crm declared their tables in `database.tables`, a field no reader consults, and the modules panel counted them as zero. This schema fixes the shape; tests/unit/kon-manifest.test.ts requires it.",
+  "description": "Four manifests pointed to this file with `$schema` and the file did not exist, so NOTHING validated the kon.json files. The result was shape drift with real consequences: kon-academy-lms and kon-crm declared their tables in `database.tables`, a field no reader consults, and the modules panel counted them as zero. This schema fixes the shape; tests/unit/kon-manifest.test.ts enforces it.",
   "type": "object",
   "required": [
     "id",
@@ -13,8 +13,7 @@
     "tier",
     "icon",
     "schema",
-    "maturity",
-    "category"
+    "maturity"
   ],
   "additionalProperties": true,
   "properties": {
@@ -47,20 +46,12 @@
       "const": "kon"
     },
     "tier": {
-      "enum": [
-        "essential",
-        "common",
-        "specialized"
-      ],
+      "enum": ["essential", "common", "specialized"],
       "description": "Activation tier of the kon."
     },
     "maturity": {
       "type": "string",
-      "enum": [
-        "stable",
-        "beta",
-        "experimental"
-      ],
+      "enum": ["stable", "beta", "experimental"],
       "description": "Maturity. stable = used end to end in real production; beta = works and is tested, with gaps or little real use; experimental = nobody has used it end to end."
     },
     "icon": {
@@ -69,14 +60,8 @@
     },
     "category": {
       "type": "string",
-      "enum": [
-        "core",
-        "business",
-        "content",
-        "gaming",
-        "documents"
-      ],
-      "description": "Where the kon is listed in the kons README: core (what most sites install), business, content (and community), gaming, documents (and OCR)."
+      "pattern": "^[a-z][a-z0-9-]{0,31}$",
+      "description": "Where the kon is listed (a section of a kons repository's README, a marketplace shelf). The core does not read it and names no categories: a kons repository may require it and restrict its values in its own guards."
     },
     "layer": {
       "type": "integer",
@@ -105,28 +90,17 @@
       "type": "boolean"
     },
     "schema": {
-      "type": [
-        "object",
-        "null"
-      ],
-      "required": [
-        "strategy"
-      ],
+      "type": ["object", "null"],
+      "required": ["strategy"],
       "additionalProperties": false,
       "properties": {
         "strategy": {
-          "enum": [
-            "drizzle",
-            "sql"
-          ],
-          "description": "\"drizzle\": the tables are managed by drizzle-kit and the kon goes into schema-kons.generated.ts. \"sql\": the kon auto-migrates with its own SQL and is EXCLUDED from the aggregate so it does not clash with Postgres global enums."
+          "enum": ["drizzle", "sql"],
+          "description": "\"drizzle\": tables are managed by drizzle-kit and the kon goes into schema-kons.generated.ts. \"sql\": the kon auto-migrates with its own SQL and is EXCLUDED from the aggregate so as not to clash with Postgres's global enums."
         },
         "entry": {
-          "type": [
-            "string",
-            "null"
-          ],
-          "description": "Path to the schema module, relative to the kon root. Required if strategy is \"drizzle\"."
+          "type": ["string", "null"],
+          "description": "Path to the schema module, relative to the kon's root. Required if strategy is \"drizzle\"."
         },
         "merge": {
           "type": "boolean",
@@ -143,9 +117,7 @@
             }
           },
           "then": {
-            "required": [
-              "entry"
-            ]
+            "required": ["entry"]
           }
         }
       ],
@@ -153,7 +125,7 @@
     },
     "tables": {
       "type": "array",
-      "description": "the ONLY place to declare tables. It is read in routes/modules.ts and routes/data-explorer.ts. A parallel `database.tables` is read by nobody.",
+      "description": "The ONLY place to declare tables. It is read in routes/modules.ts and routes/data-explorer.ts. Nobody reads a parallel `database.tables`.",
       "items": {
         "oneOf": [
           {
@@ -162,9 +134,7 @@
           },
           {
             "type": "object",
-            "required": [
-              "name"
-            ],
+            "required": ["name"],
             "properties": {
               "name": {
                 "type": "string",
@@ -204,18 +174,14 @@
     },
     "database": {
       "type": "object",
-      "description": "Loose metadata. Does NOT allow `tables`: that field here is invisible to the runtime.",
+      "description": "Loose metadata. It does NOT support `tables`: that field here is invisible to the runtime.",
       "not": {
-        "required": [
-          "tables"
-        ]
+        "required": ["tables"]
       }
     },
     "mount": {
       "type": "object",
-      "required": [
-        "path"
-      ],
+      "required": ["path"],
       "additionalProperties": false,
       "properties": {
         "path": {
@@ -262,9 +228,18 @@
                 "maxLength": 300,
                 "description": "A regular expression, starting with ^, that the path relative to the mount must also match."
               },
-              "role": { "enum": ["admin", "staff", "session"], "description": "admin by default; staff = admin or editor; session = any account." },
-              "agentScope": { "enum": ["content:edit"], "description": "An agent with this scope passes too." },
-              "withoutKonScope": { "type": "boolean", "description": "The scope of the whole kon (<kon>:*) does not open this rule." }
+              "role": {
+                "enum": ["admin", "staff", "session"],
+                "description": "admin by default; staff = admin or editor; session = any account."
+              },
+              "agentScope": {
+                "enum": ["content:edit"],
+                "description": "An agent with this scope passes too."
+              },
+              "withoutKonScope": {
+                "type": "boolean",
+                "description": "The scope of the whole kon (<kon>:*) does not open this rule."
+              }
             }
           }
         },
@@ -329,11 +304,8 @@
       "type": "object"
     },
     "features": {
-      "type": [
-        "array",
-        "object"
-      ],
-      "description": "Documentation, not read by the runtime. List of labels or structured object."
+      "type": ["array", "object"],
+      "description": "Documentation, not read by the runtime. List of tags or structured object."
     },
     "dependencies": {
       "type": "object"
@@ -345,29 +317,49 @@
       "type": "object"
     },
     "documentation": {
-      "type": [
-        "string",
-        "object"
-      ]
+      "type": ["string", "object"]
     },
     "toggle": {
       "type": "object"
     },
+    "konConfigSchema": {
+      "type": "object",
+      "description": "The kon's settings, as the panel's form draws them (Kons, the kon, Settings). Each key is what `konSetting(ctx, konId, key)` reads. Values come from the active grimoire's `konConfig`, then from what an administrator saved in the panel; they apply on the next start. A key is a sentence (a yes/no when the key reads like one: enableX, isX, hasX, showX, useX, allowX; text otherwise) or a typed field.",
+      "additionalProperties": {
+        "oneOf": [
+          { "type": "string", "description": "What the setting does (the short form)." },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "type": { "enum": ["boolean", "string", "number", "enum"] },
+              "label": {
+                "type": "string",
+                "description": "The field's label (default: the key in words)."
+              },
+              "description": { "type": "string" },
+              "default": { "description": "What the kon does when nobody set it." },
+              "enum": {
+                "type": "array",
+                "items": { "type": "string" },
+                "description": "The allowed values (type enum)."
+              },
+              "min": { "type": "number" },
+              "max": { "type": "number" }
+            }
+          }
+        ]
+      }
+    },
     "kitsuden": {
-      "type": [
-        "string",
-        "object"
-      ]
+      "type": ["string", "object"]
     },
     "manifest": {
       "const": 1,
       "description": "Kon manifest spec version (docs/kons/registry.md). Optional for source installs; publishing to a registry validates the kon against spec 1."
     },
     "repository": {
-      "type": [
-        "string",
-        "object"
-      ],
+      "type": ["string", "object"],
       "description": "Source repository: a URL, or {type, url, directory} like package.json."
     },
     "permissions": {
@@ -394,7 +386,7 @@
           "items": {
             "type": "string"
           },
-          "description": "Ids of the kon's sensitive operations (the ones with sensible: true)."
+          "description": "Ids of the kon's sensitive operations (the ones with sensitive: true)."
         }
       }
     },
@@ -462,24 +454,14 @@
           "type": "array",
           "items": {
             "type": "object",
-            "required": [
-              "id",
-              "type"
-            ],
+            "required": ["id", "type"],
             "properties": {
               "id": {
                 "type": "string",
                 "minLength": 1
               },
               "type": {
-                "enum": [
-                  "grid",
-                  "kanban",
-                  "calendar",
-                  "dashboard",
-                  "custom",
-                  "element"
-                ],
+                "enum": ["grid", "kanban", "calendar", "dashboard", "custom", "element"],
                 "description": "\"custom\" requires a component registered in the admin; \"element\" is a Web Component loaded at runtime."
               },
               "title": {
