@@ -1,0 +1,152 @@
+# Publishes the kons of main to the SIGNED kon registry: the `registry` branch of this repository.
+#
+#   push to main that touches kons/     publish every kon whose id@version the registry lacks
+#   every Monday                        sign the index again (it expires 30 days after a write)
+#   Actions → Kon registry → Run        the same by hand (publish, or only sign again)
+#
+# The registry is a folder (index.json, its signature, packages/): scripts/registry.mjs writes it
+# with the core's own `kitsuden kon publish`, and this workflow commits it to the `registry`
+# branch. Installations read it as the registry `official`
+# (https://raw.githubusercontent.com/Kitsuden/kitsuden-kons/registry/index.json): the panel's
+# Kons → Catalog and `kitsuden kon add <kon> --registry official`.
+#
+# A published version is immutable. A kon reaches the registry when its version changes on main;
+# publish.yml (npm) is separate and unchanged.
+#
+# Secrets, in the `release` environment (main only, a required reviewer):
+#   KON_PUBLISHER_KEY             the publisher's secret key file, as text (signs each package)
+#   KON_REGISTRY_KEY              the registry's secret key file, as text (signs the index)
+#   KON_SIGNING_PASSPHRASE        the passphrase of both
+# Make them once, outside any repository: `kitsuden kon keygen --out <path>`. The registry's
+# PUBLIC key goes into the core (packages/cli/src/registry/official.ts).
+#
+# Whoever can push to main can publish a kon that every installation trusting this registry
+# may install: protect main, and keep the reviewer on the `release` environment.
+
+name: Kon registry
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "kons/**"
+      - "scripts/registry.mjs"
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+    inputs:
+      resign_only:
+        description: "Only sign the index again; publish nothing"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  # One writer of the registry branch at a time; a run in progress is never cancelled half-written.
+  group: kon-registry
+  cancel-in-progress: false
+
+jobs:
+  registry:
+    name: Publish to the registry
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: release
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout kitsuden-kons
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Checkout Kitsuden (its CLI packs and signs)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: Kitsuden/kitsuden
+          ref: main
+          path: .kitsuden
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 9.15.4
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+
+      - name: Build the Kitsuden CLI
+        working-directory: .kitsuden
+        run: |
+          pnpm install --frozen-lockfile --ignore-scripts --filter "@kitsuden/cli..."
+          pnpm --filter @kitsuden/cli build
+
+      # The registry branch, in its own folder. The first run starts it empty.
+      - name: Checkout the registry branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          git init --quiet "$RUNNER_TEMP/registry"
+          cd "$RUNNER_TEMP/registry"
+          git remote add origin "https://github.com/$REPO.git"
+          if git -c "http.extraheader=AUTHORIZATION: bearer $GH_TOKEN" fetch --quiet --depth 1 origin registry; then
+            git checkout --quiet -b registry FETCH_HEAD
+          else
+            git checkout --quiet --orphan registry
+          fi
+
+      - name: Keys, from the environment's secrets
+        env:
+          KON_PUBLISHER_KEY: ${{ secrets.KON_PUBLISHER_KEY }}
+          KON_REGISTRY_KEY: ${{ secrets.KON_REGISTRY_KEY }}
+        run: |
+          if [ -z "$KON_PUBLISHER_KEY" ] || [ -z "$KON_REGISTRY_KEY" ]; then
+            echo "::error::KON_PUBLISHER_KEY and KON_REGISTRY_KEY are not set in the release environment"; exit 1
+          fi
+          umask 077
+          mkdir -p "$RUNNER_TEMP/keys"
+          printf '%s' "$KON_PUBLISHER_KEY" > "$RUNNER_TEMP/keys/publisher.key"
+          printf '%s' "$KON_REGISTRY_KEY" > "$RUNNER_TEMP/keys/registry.key"
+
+      - name: Publish what the registry does not have
+        if: ${{ github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && !inputs.resign_only) }}
+        env:
+          KITSUDEN_SIGNING_PASSPHRASE: ${{ secrets.KON_SIGNING_PASSPHRASE }}
+        run: |
+          KON_PUBLISHER_KEY_FILE="$RUNNER_TEMP/keys/publisher.key" \
+          KON_REGISTRY_KEY_FILE="$RUNNER_TEMP/keys/registry.key" \
+          node scripts/registry.mjs --out "$RUNNER_TEMP/registry"
+
+      - name: Sign the index again
+        if: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.resign_only) }}
+        env:
+          KITSUDEN_SIGNING_PASSPHRASE: ${{ secrets.KON_SIGNING_PASSPHRASE }}
+        run: |
+          if [ ! -f "$RUNNER_TEMP/registry/index.json" ]; then
+            echo "The registry has no index yet: nothing to sign."; exit 0
+          fi
+          KON_REGISTRY_KEY_FILE="$RUNNER_TEMP/keys/registry.key" \
+          node scripts/registry.mjs --out "$RUNNER_TEMP/registry" --resign
+
+      - name: Remove the keys
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/keys"
+
+      - name: Commit the registry branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.sha }}
+        run: |
+          cd "$RUNNER_TEMP/registry"
+          git add --all
+          if git diff --cached --quiet; then
+            echo "The registry is unchanged."; exit 0
+          fi
+          git -c user.name="github-actions[bot]" \
+              -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+              commit --quiet -m "registry: from ${SHA}"
+          git -c "http.extraheader=AUTHORIZATION: bearer $GH_TOKEN" push --quiet origin HEAD:registry

@@ -10,6 +10,7 @@
 #   · `pnpm build`            type-check of every kon (tsc)
 #   · `pnpm maturity:check`   README table == manifests
 #   · `pnpm kon:sync:check`   package.json `files` and kon.json `version` in step
+#   · `pnpm registry:check`   every kon can go to the signed registry
 #   · pack-check              what npm would publish of each kon works on its own
 #   · `pnpm site:check`       landing page catalogue == manifests
 #   · changelog entries       changelog.d/ well formed; a pull request adds none to CHANGELOG.md
@@ -140,6 +141,13 @@ jobs:
 
       - name: package.json files and kon.json versions are in step
         run: pnpm kon:sync:check
+
+      # A publish of each kon with a throwaway key, that writes nothing. Its permissions are compared
+      # with its operations by tests/guards/kon-permissions.test.ts.
+      - name: Every kon would publish to the registry
+        run: |
+          pnpm --dir .kitsuden --filter @kitsuden/cli build
+          pnpm registry:check
 
       # Each kon is published to npm on its own (publish.yml): only its files, every import
       # declared, the host packages as peers, never @kitsuden/engine or a sibling's folder.
