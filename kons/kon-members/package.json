@@ -32,7 +32,7 @@
   ],
   "license": "MIT",
   "devDependencies": {
-    "typescript": "^5.7.0"
+    "typescript": "^5.9.3"
   },
   "peerDependencies": {
     "@kitsuden/kon-sdk": "^0.9.5-beta",
