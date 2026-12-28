@@ -32,7 +32,9 @@
     "check:admin": "node scripts/check-admin.mjs",
     "kon:sync": "node scripts/kon-sync.mjs",
     "kon:sync:check": "node scripts/kon-sync.mjs --check",
-    "api:lint": "node scripts/api-contract.mjs"
+    "api:lint": "node scripts/api-contract.mjs",
+    "registry:fields": "node scripts/registry-fields.mjs",
+    "registry:check": "node scripts/registry.mjs --check"
   },
   "devDependencies": {
     "@anthropic-ai/sdk": "^0.111.0",
