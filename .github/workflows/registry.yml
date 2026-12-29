@@ -84,19 +84,34 @@ jobs:
           pnpm install --frozen-lockfile --ignore-scripts --filter "@kitsuden/cli..."
           pnpm --filter @kitsuden/cli build
 
-      # The registry branch, in its own folder. The first run starts it empty.
+      # The registry branch, in its own folder. The first run starts it empty. Git over HTTPS takes
+      # the token as basic auth for x-access-token (a bearer header is refused, and git then asks
+      # for a user name it cannot read). A fetch that fails for any reason other than "no such
+      # branch" stops the run: starting from an empty branch would publish everything again and
+      # the push would be refused.
       - name: Checkout the registry branch
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
         run: |
+          basic=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
+          echo "::add-mask::$basic"
           git init --quiet "$RUNNER_TEMP/registry"
           cd "$RUNNER_TEMP/registry"
           git remote add origin "https://github.com/$REPO.git"
-          if git -c "http.extraheader=AUTHORIZATION: bearer $GH_TOKEN" fetch --quiet --depth 1 origin registry; then
+          git config http.https://github.com/.extraheader "AUTHORIZATION: basic $basic"
+          set +e
+          git ls-remote --exit-code --heads origin registry > /dev/null
+          found=$?
+          set -e
+          if [ "$found" -eq 0 ]; then
+            git fetch --quiet --depth 1 origin registry
             git checkout --quiet -b registry FETCH_HEAD
-          else
+          elif [ "$found" -eq 2 ]; then
+            echo "No registry branch yet: starting it."
             git checkout --quiet --orphan registry
+          else
+            echo "::error::Could not read the registry branch (git exit $found)"; exit 1
           fi
 
       - name: Keys, from the environment's secrets
@@ -136,9 +151,9 @@ jobs:
         if: always()
         run: rm -rf "$RUNNER_TEMP/keys"
 
+      # The push uses the auth header the checkout step set in this folder's git config.
       - name: Commit the registry branch
         env:
-          GH_TOKEN: ${{ github.token }}
           SHA: ${{ github.sha }}
         run: |
           cd "$RUNNER_TEMP/registry"
@@ -149,4 +164,4 @@ jobs:
           git -c user.name="github-actions[bot]" \
               -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
               commit --quiet -m "registry: from ${SHA}"
-          git -c "http.extraheader=AUTHORIZATION: bearer $GH_TOKEN" push --quiet origin HEAD:registry
+          git push --quiet origin HEAD:registry
