@@ -12,9 +12,21 @@
  * format, not the engine.
  */
 
+/** Where this site's API is. `?api=` changes the path, never the site: a link cannot bring data from another. */
+function apiPath(value) {
+  try {
+    const url = new URL(value || "/api", location.href);
+    const path = url.pathname.replace(/\/$/, "");
+    if (url.origin === location.origin && !path.startsWith("//")) return path;
+  } catch {
+    // Not an address: the usual one
+  }
+  return "/api";
+}
+
 const params = new URLSearchParams(location.search);
 const TOURNAMENT = params.get("tournament");
-const API = params.get("api") || "/api";
+const API = apiPath(params.get("api"));
 const POLL_MS = Number(params.get("poll") || 20_000);
 const ADVANCE = Number(params.get("advance") || 0);
 

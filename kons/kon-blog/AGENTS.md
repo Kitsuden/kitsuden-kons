@@ -97,6 +97,7 @@ It is a `stable`, tier `essential` kon: most sites run it, so behaviour changes 
 | `src/sanitize.ts` | HTML and markdown sanitizing, block sanitizing, English block keys, `postToServe`. |
 | `src/seo-utils.ts` | SEO metadata, Open Graph, Twitter Cards, JSON-LD, SEO validation and score, WhatsApp image checks, media transform URLs. |
 | `src/geo-utils.ts` | BLUF validation, FAQ and Article schemas, `sanitizeHTML`, TOC extraction, `buildAPIPayload`. |
+| `src/html-text.ts` | Tags out of HTML, safe plain text and headings, in one pass. |
 | `src/workflow.ts` | The scheduler (`publishDue`, `blogSchedules`), `schedule-post`, edit locks (`lockHeldByOther`, `LOCK_SECONDS`), notes, review, contributors and `/mine`, `mark-translation-current`; `agentMaySetStatus`. |
 | `src/sites.ts` | Which collection owns a post (`siteCondition`, `ownerCollectionSql`, `collectionsInstalled`) and save warnings (`blockWarnings`, `withWarnings`). |
 | `src/editorial.ts` | Revisions (`recordRevision`, `REVISION_FIELDS`, `MAX_REVISIONS`), autosave, the pending version (`pendingFields`), preview links (`tokenHash`), authors and translations: their operations, added to the list by `routes.ts`. |

@@ -27,10 +27,19 @@ export interface ParsedDeck {
   errors: string[];
 }
 
-/** `3 BP01-001`, `3x BP01-001`, `BP01-001` o `1 Dark Magician`. */
-const LINE = /^\s*(?:(\d+)\s*[xX]?\s+)?(.+?)\s*$/;
-/** `# Souls`, `## Extra Deck`, `[Side]`. */
-const HEADER = /^\s*(?:#{1,3}|\[)\s*([^\]]+?)\s*\]?\s*$/;
+// Both read a line that is already trimmed, and neither has two repetitions that can share the
+// same spaces: with them, one line with 500 spaces stopped the server for more than 20 seconds.
+
+/** The quantity of `3 BP01-001` or `3x BP01-001`; `BP01-001` and `3xBP01` have none. */
+const QUANTITY = /^(\d+)(?:\s*[xX])?\s+/;
+
+/** The label of `# Souls`, `## Extra Deck` or `[Side]`; null if a `]` is left inside. */
+function headerLabel(line: string): string | null {
+  const open = /^(?:#{1,3}|\[)/.exec(line);
+  if (!open) return null;
+  const label = line.slice(open[0].length, line.endsWith("]") ? -1 : undefined).trim();
+  return label && !label.includes("]") ? label : null;
+}
 
 function matchSection(label: string, sections: DeckSection[]): DeckSection | null {
   const norm = label.trim().toLowerCase();
@@ -59,24 +68,25 @@ export function parseDeckList(text: string, sections: DeckSection[]): ParsedDeck
     if (!line) return;
     // A YDK header comment ("#created by …") is not a section.
     if (line.startsWith("#") || line.startsWith("[")) {
-      const header = HEADER.exec(line);
-      const section = header ? matchSection(header[1], sections) : null;
+      const label = headerLabel(line);
+      const section = label ? matchSection(label, sections) : null;
       if (section) current = section;
       return;
     }
     if (line.startsWith("//")) return;
 
-    const parsed = LINE.exec(line);
-    if (!parsed || !parsed[2]) {
+    const quantity = QUANTITY.exec(line);
+    const card = quantity ? line.slice(quantity[0].length) : line;
+    if (/[\r\u2028\u2029]/.test(card)) {
       errors.push(`Line ${i + 1}: not understood "${line}"`);
       return;
     }
-    const count = parsed[1] ? Number.parseInt(parsed[1], 10) : 1;
+    const count = quantity ? Number.parseInt(quantity[1], 10) : 1;
     if (!Number.isFinite(count) || count < 1 || count > 99) {
-      errors.push(`Line ${i + 1}: invalid quantity (${parsed[1]})`);
+      errors.push(`Line ${i + 1}: invalid quantity (${quantity?.[1]})`);
       return;
     }
-    for (let n = 0; n < count; n++) cards[current.id].push(parsed[2]);
+    for (let n = 0; n < count; n++) cards[current.id].push(card);
   });
 
   return { cards, errors };

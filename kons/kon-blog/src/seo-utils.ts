@@ -41,6 +41,7 @@
  * seoData.hreflang        // Language alternatives
  */
 
+import { withoutTags } from "./html-text";
 import type { BlogPost, BlogPostWithRelations } from "./schema";
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -537,10 +538,7 @@ export function ogLocale(language: string | null | undefined): string | undefine
 
 export function stripHtml(html: string): string {
   if (!html) return "";
-  return html
-    .replace(/<[^>]+>/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
+  return withoutTags(html, " ").replace(/\s+/g, " ").trim();
 }
 
 /**

@@ -80,6 +80,7 @@ scrum master) and proposes everything else as an intake a person decides. Human 
 | `agile.github.ts` | Connected repositories, sealed webhook secret, signed webhook, pull requests on issues (1.4) |
 | `agile.events.ts` | The `agile:*` events declared for rules, the `agile.issue-event` mail, ready-made rules (1.4) |
 | `agile.workflow.ts` | `prepareIssue`/`afterIssue` (state validations, auto-assign, notifications, subscribers, queue rows, `agile:*` events) and `tick` |
+| `agile.text.ts` | The plain text of an issue's or a comment's HTML, in one pass. |
 | `agile.access.ts` | Membership role, `projectFor` (404/403), agent reach, same-project checks |
 | `agile.policy.ts` | Policies `agile_project` (view, propose, write, manage) and `agile` (`actAsUser`); gate `agile:create-project` |
 | `agile.query.ts` | Issue filters and grouping shared by lists, views, calendar and timeline |

@@ -19,6 +19,7 @@
  */
 
 import type { FAQItem } from "./schema.local";
+import { htmlHeadings, plainTextOf, withoutTags } from "./html-text";
 import { getOGImageUrl } from "./seo-utils";
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -375,8 +376,7 @@ export function validateBLUF(bluf: string | null | undefined): ValidationResult 
  */
 export function suggestBLUF(content: string, maxWords: number = 50): string {
   // Extract first meaningful paragraph
-  const paragraphs = content
-    .replace(/<[^>]+>/g, " ") // Clean HTML
+  const paragraphs = withoutTags(content, " ")
     .split(/\n\s*\n/)
     .map((p) => p.trim())
     .filter((p) => p.length > 50); // Ignore very short paragraphs
@@ -578,7 +578,7 @@ export function sanitizeHTML(
 
 /**
  * Simple sanitization version for Node.js (no DOM)
- * Removes all HTML tags
+ * Removes all HTML tags, unfinished ones included, and what scripts and styles contain
  *
  * @param html - HTML to clean
  * @returns Plain text
@@ -586,12 +586,7 @@ export function sanitizeHTML(
 export function stripHtmlTags(html: string): string {
   if (!html) return "";
 
-  return html
-    .replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, "")
-    .replace(/<style\b[^<]*(?:(?!<\/style>)<[^<]*)*<\/style>/gi, "")
-    .replace(/<[^>]+>/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
+  return plainTextOf(html).replace(/\s+/g, " ").trim();
 }
 
 /**
@@ -655,12 +650,9 @@ function extractLexicalHeadings(node: any, toc: TOCItem[]): void {
 }
 
 function extractHTMLHeadings(html: string, toc: TOCItem[]): void {
-  const headingRegex = /<h([2-4])[^>]*>(.*?)<\/h\1>/gi;
-  let match;
-
-  while ((match = headingRegex.exec(html)) !== null) {
-    const level = parseInt(match[1]);
-    const text = stripHtmlTags(match[2]);
+  for (const { level, inner } of htmlHeadings(html)) {
+    if (level < 2 || level > 4) continue;
+    const text = stripHtmlTags(inner);
     if (text) {
       toc.push({
         level,

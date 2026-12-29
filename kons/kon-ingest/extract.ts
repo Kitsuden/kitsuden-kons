@@ -82,12 +82,53 @@ async function ocrText(url: string, type: string, bytes: Buffer, apiKey?: string
 
 const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " };
 
+// The page is someone else's, up to seven million characters. These two walk it once: a regular
+// expression over the whole page took ten seconds for 100,000 `<`, and the square of that for more.
+
+/** The page without its `<script>…</script>`, `<style>…` and `<noscript>…`. One with no end stays. */
+function withoutCode(html: string): string {
+  const ends = new Map<string, number>();
+  /** Where the next `</name>` is; the search never goes back. */
+  const endOf = (name: string, from: number): number => {
+    const known = ends.get(name);
+    if (known !== undefined && (known < 0 || known >= from)) return known;
+    const close = new RegExp(`</${name}>`, "gi");
+    close.lastIndex = from;
+    const at = close.exec(html)?.index ?? -1;
+    ends.set(name, at);
+    return at;
+  };
+  let out = "";
+  let at = 0;
+  for (const open of html.matchAll(/<(script|style|noscript)/gi)) {
+    if (open.index < at) continue;
+    const name = open[1]!.toLowerCase();
+    const end = endOf(name, open.index + open[0].length);
+    if (end < 0) continue;
+    out += html.slice(at, open.index) + " ";
+    at = end + name.length + "</>".length;
+  }
+  return out + html.slice(at);
+}
+
+/** The page with a space for each tag. A `<` that never closes stays as text. */
+function withoutTags(html: string): string {
+  let out = "";
+  let at = 0;
+  for (;;) {
+    const lt = html.indexOf("<", at);
+    const gt = lt < 0 ? -1 : html.indexOf(">", lt + 1);
+    if (gt < 0) return out + html.slice(at);
+    out += html.slice(at, lt) + " ";
+    at = gt + 1;
+  }
+}
+
 export function textFromHtml(html: string): string {
-  return html
-    .replace(/<(script|style|noscript)[\s\S]*?<\/\1>/gi, " ")
+  const lines = withoutCode(html)
     .replace(/<\/(p|div|h[1-6]|li|tr|br|section|article)>/gi, "\n\n")
-    .replace(/<br\s*\/?>/gi, "\n")
-    .replace(/<[^>]+>/g, " ")
+    .replace(/<br\s*\/?>/gi, "\n");
+  return withoutTags(lines)
     .replace(/&(#\d+|#x[0-9a-f]+|[a-z]+);/gi, (m, e: string) => {
       if (e.startsWith("#x")) return String.fromCodePoint(parseInt(e.slice(2), 16));
       if (e.startsWith("#")) return String.fromCodePoint(Number(e.slice(1)));

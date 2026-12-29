@@ -7,7 +7,7 @@ write only on the issues in their reach.
 
 | Maturity | Category | Version | Mounted at | Requires |
 | --- | --- | --- | --- | --- |
-| beta | business | 1.5.0 | `/api/agile` | kon-media; core `auth` |
+| beta | business | 1.5.1 | `/api/agile` | kon-media; core `auth` |
 
 ## Install
 

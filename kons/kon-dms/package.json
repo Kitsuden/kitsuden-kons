@@ -1,6 +1,6 @@
 {
   "name": "@kitsuden/kon-dms",
-  "version": "2.2.0",
+  "version": "2.2.1",
   "description": "Versioned document management with hierarchical categories and approval workflows",
   "type": "module",
   "main": "./index.ts",
@@ -10,6 +10,7 @@
     "admin",
     "dms.access.ts",
     "dms.db.ts",
+    "dms.html.ts",
     "dms.policy.ts",
     "dms.routes.ts",
     "dms.schema.ts",

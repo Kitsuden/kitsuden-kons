@@ -19,9 +19,21 @@
  * be an injection into the screen that goes on air.
  */
 
+/** Where this site's API is. `?api=` changes the path, never the site: a link cannot bring data from another. */
+function apiPath(value) {
+  try {
+    const url = new URL(value || "/api", location.href);
+    const path = url.pathname.replace(/\/$/, "");
+    if (url.origin === location.origin && !path.startsWith("//")) return path;
+  } catch {
+    // Not an address: the usual one
+  }
+  return "/api";
+}
+
 const params = new URLSearchParams(location.search);
 const MATCH_ID = params.get("match");
-const API = params.get("api") || "/api";
+const API = apiPath(params.get("api"));
 
 const $ = (sel) => document.querySelector(sel);
 const layer = (name) => document.querySelector(`[data-layer="${name}"]`);

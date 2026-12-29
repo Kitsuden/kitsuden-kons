@@ -31,7 +31,7 @@ const rows = readdirSync(join(root, "kons"), { withFileTypes: true })
   .map((e) => manifest(join(root, "kons", e.name)))
   .sort((a, b) => (ORDER[a.maturity] ?? 9) - (ORDER[b.maturity] ?? 9) || a.id.localeCompare(b.id));
 
-const oneLine = (s) => String(s).replace(/\s+/g, " ").replace(/\|/g, "\\|").trim();
+const oneLine = (s) => String(s).replace(/\s+/g, " ").replace(/[\\|]/g, "\\$&").trim();
 /**
  * At most 110 characters, cut at the end of a WORD: a description cut wherever the limit fell
  * ended in half a word ("queries" read "que…"). A word followed by punctuation loses the
