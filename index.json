@@ -1,0 +1,4529 @@
+{
+  "format": "kitsuden-kon-index",
+  "version": 1,
+  "registry": "local",
+  "serial": 37,
+  "generatedAt": "2026-12-29T17:08:01.107Z",
+  "expires": "2027-01-28T17:08:01.107Z",
+  "publishers": {
+    "20681DA55E2C5AEF": {
+      "name": "Victor Antinori Broce (https://github.com/vigogami)",
+      "publicKey": "RWTvWixepR1oIHZu2W/GeBbxdi/hLyeQE/w9fbrqqPQluccvbOHPrQbp"
+    }
+  },
+  "revokedKeys": [],
+  "kons": {
+    "kon-academy-lms": {
+      "owners": [
+        "20681DA55E2C5AEF"
+      ],
+      "versions": {
+        "1.4.0": {
+          "tarball": "packages/kon-academy-lms/kon-academy-lms-1.4.0.tgz",
+          "signature": "packages/kon-academy-lms/kon-academy-lms-1.4.0.tgz.minisig",
+          "sha256": "c180bbb26f7237734805f21426c67fb7b5d5c300974f1e71414d78e5605b097e",
+          "size": 222122,
+          "contentHash": "b0b55a6be91a02165a1835b6d842623973c774deedfd261fcac4c7e24eb6eac7",
+          "keyId": "20681DA55E2C5AEF",
+          "manifest": {
+            "manifest": 1,
+            "id": "kon-academy-lms",
+            "name": "Academy LMS",
+            "version": "1.4.0",
+            "description": "Complete Learning Management System with courses, modules, topics, quizzes that teach, spaced-review flashcards, open tasks graded against a rubric with appeals, published course versions, certificates that expire or are revoked with signed Open Badges credentials, student progress, assignment groups, Learning Paths, satisfaction surveys and Excel export.",
+            "sdk": 1,
+            "kitsuden": ">=0.7.0",
+            "license": "MIT",
+            "author": {
+              "name": "Victor Antinori Broce (https://github.com/vigogami)"
+            },
+            "repository": {
+              "type": "git",
+              "url": "https://github.com/Kitsuden/kitsuden-kons.git",
+              "directory": "kons/kon-academy-lms"
+            },
+            "dependencies": {
+              "kon-media": "*"
+            },
+            "tables": [
+              "academy_activity_log",
+              "academy_ai_settings",
+              "academy_badge_awards",
+              "academy_badges",
+              "academy_challenge_answers",
+              "academy_challenge_players",
+              "academy_challenge_reports",
+              "academy_challenges",
+              "academy_community_settings",
+              "academy_diagnostic_attempts",
+              "academy_forum_categories",
+              "academy_issuer_keys",
+              "academy_learner_levels",
+              "academy_learner_paths",
+              "academy_learner_profiles",
+              "academy_learner_wellbeing",
+              "academy_wellbeing_notices",
+              "additional_files",
+              "ai_consents",
+              "ai_learner_items",
+              "ai_usage",
+              "assignment_groups",
+              "assignments",
+              "certificates",
+              "course_cards",
+              "course_modules",
+              "course_progress",
+              "course_versions",
+              "courses",
+              "feedback",
+              "flashcard_reviews",
+              "grade_appeals",
+              "group_supervisors",
+              "group_users",
+              "learning_path_assignments",
+              "learning_path_courses",
+              "learning_path_progress",
+              "learning_paths",
+              "module_progress",
+              "open_tasks",
+              "question_options",
+              "questions",
+              "quiz_results",
+              "quizzes",
+              "ranking_entries",
+              "review_days",
+              "satisfaction_surveys",
+              "scene_results",
+              "task_submissions",
+              "topic_posts",
+              "topic_progress",
+              "topics",
+              "training_user_profiles",
+              "user_answers"
+            ],
+            "migrations": [
+              "0000_initial.sql",
+              "0001_media_references.sql",
+              "0002_unique_indexes.sql",
+              "0003_management_and_groups_rls.sql",
+              "0004_supervisor_by_groups.sql",
+              "0005_generic_catalog.sql",
+              "0006_english_names.sql",
+              "0007_english_rls.sql",
+              "0008_english_survey_columns.sql",
+              "0009_agent_scopes_rls.sql",
+              "0010_learning.sql",
+              "0011_ai.sql",
+              "0012_open_catalog.sql",
+              "0013_community.sql",
+              "0014_badges.sql",
+              "0015_levels.sql",
+              "0016_diagnostic.sql",
+              "0017_learner_profile.sql",
+              "0018_forum.sql",
+              "0019_challenges.sql",
+              "0020_paths_and_wellbeing.sql"
+            ],
+            "permissions": {
+              "scopes": [
+                "kon:academy-lms:accept-challenge",
+                "kon:academy-lms:accept-topic-answer",
+                "kon:academy-lms:add-group-members",
+                "kon:academy-lms:add-group-supervisor",
+                "kon:academy-lms:add-learning-path-course",
+                "kon:academy-lms:add-topic-file",
+                "kon:academy-lms:answer-challenge",
+                "kon:academy-lms:answer-quiz",
+                "kon:academy-lms:answer-scene",
+                "kon:academy-lms:answer-topic-question",
+                "kon:academy-lms:ask-course-question",
+                "kon:academy-lms:ask-course-tutor",
+                "kon:academy-lms:ask-topic-question",
+                "kon:academy-lms:assign-course",
+                "kon:academy-lms:assign-courses-in-bulk",
+                "kon:academy-lms:assign-learning-path",
+                "kon:academy-lms:award-badge",
+                "kon:academy-lms:build-my-course-path",
+                "kon:academy-lms:cancel-challenge",
+                "kon:academy-lms:change-profile-role",
+                "kon:academy-lms:complete-topic",
+                "kon:academy-lms:courses-report",
+                "kon:academy-lms:create-badge",
+                "kon:academy-lms:create-challenge",
+                "kon:academy-lms:create-course",
+                "kon:academy-lms:create-course-card",
+                "kon:academy-lms:create-forum-category",
+                "kon:academy-lms:create-group",
+                "kon:academy-lms:create-learning-path",
+                "kon:academy-lms:create-module",
+                "kon:academy-lms:create-option",
+                "kon:academy-lms:create-profile",
+                "kon:academy-lms:create-question",
+                "kon:academy-lms:create-quiz",
+                "kon:academy-lms:create-task",
+                "kon:academy-lms:create-topic",
+                "kon:academy-lms:deactivate-course",
+                "kon:academy-lms:deactivate-learning-path",
+                "kon:academy-lms:decline-challenge",
+                "kon:academy-lms:delete-assignment",
+                "kon:academy-lms:delete-badge",
+                "kon:academy-lms:delete-course-card",
+                "kon:academy-lms:delete-file",
+                "kon:academy-lms:delete-forum-category",
+                "kon:academy-lms:delete-group",
+                "kon:academy-lms:delete-module",
+                "kon:academy-lms:delete-my-ai-items",
+                "kon:academy-lms:delete-my-learner-profile",
+                "kon:academy-lms:delete-option",
+                "kon:academy-lms:delete-question",
+                "kon:academy-lms:delete-quiz",
+                "kon:academy-lms:delete-task",
+                "kon:academy-lms:delete-topic",
+                "kon:academy-lms:delete-topic-post",
+                "kon:academy-lms:download-certificate-pdf",
+                "kon:academy-lms:edit-topic-post",
+                "kon:academy-lms:enroll-in-course",
+                "kon:academy-lms:erase-person-data",
+                "kon:academy-lms:explain-topic",
+                "kon:academy-lms:export-assignments",
+                "kon:academy-lms:export-my-data",
+                "kon:academy-lms:export-person-data",
+                "kon:academy-lms:export-progress",
+                "kon:academy-lms:export-surveys",
+                "kon:academy-lms:generate-course-cards",
+                "kon:academy-lms:generate-course-draft",
+                "kon:academy-lms:generate-quiz-practice",
+                "kon:academy-lms:generate-topic-questions",
+                "kon:academy-lms:generate-topic-scene",
+                "kon:academy-lms:get-ai-consent",
+                "kon:academy-lms:get-ai-settings",
+                "kon:academy-lms:get-assignment",
+                "kon:academy-lms:get-certificate",
+                "kon:academy-lms:get-certificate-credential",
+                "kon:academy-lms:get-challenge",
+                "kon:academy-lms:get-challenge-questions",
+                "kon:academy-lms:get-community-settings",
+                "kon:academy-lms:get-course",
+                "kon:academy-lms:get-course-checklist",
+                "kon:academy-lms:get-course-diagnostic",
+                "kon:academy-lms:get-course-stats",
+                "kon:academy-lms:get-course-version",
+                "kon:academy-lms:get-credential-issuer",
+                "kon:academy-lms:get-dashboard",
+                "kon:academy-lms:get-group",
+                "kon:academy-lms:get-learning-path",
+                "kon:academy-lms:get-learning-path-stats",
+                "kon:academy-lms:get-levels",
+                "kon:academy-lms:get-module",
+                "kon:academy-lms:get-my-challenge-player",
+                "kon:academy-lms:get-my-course-path",
+                "kon:academy-lms:get-my-learner-profile",
+                "kon:academy-lms:get-my-level",
+                "kon:academy-lms:get-my-progress",
+                "kon:academy-lms:get-my-wellbeing",
+                "kon:academy-lms:get-quiz",
+                "kon:academy-lms:get-ranking",
+                "kon:academy-lms:get-review-streak",
+                "kon:academy-lms:get-role-mapping",
+                "kon:academy-lms:get-survey",
+                "kon:academy-lms:get-survey-stats",
+                "kon:academy-lms:get-task",
+                "kon:academy-lms:get-topic",
+                "kon:academy-lms:get-wellbeing-settings",
+                "kon:academy-lms:grade-task-submission",
+                "kon:academy-lms:join-challenges",
+                "kon:academy-lms:join-ranking",
+                "kon:academy-lms:leave-challenges",
+                "kon:academy-lms:leave-course",
+                "kon:academy-lms:leave-ranking",
+                "kon:academy-lms:list-all-badges",
+                "kon:academy-lms:list-appeals",
+                "kon:academy-lms:list-assignments",
+                "kon:academy-lms:list-badges",
+                "kon:academy-lms:list-catalog",
+                "kon:academy-lms:list-challenge-reports",
+                "kon:academy-lms:list-course-cards",
+                "kon:academy-lms:list-course-challengers",
+                "kon:academy-lms:list-course-modules",
+                "kon:academy-lms:list-course-questions",
+                "kon:academy-lms:list-course-versions",
+                "kon:academy-lms:list-due-flashcards",
+                "kon:academy-lms:list-forum-categories",
+                "kon:academy-lms:list-groups",
+                "kon:academy-lms:list-learning-paths",
+                "kon:academy-lms:list-my-ai-items",
+                "kon:academy-lms:list-my-appeals",
+                "kon:academy-lms:list-my-badges",
+                "kon:academy-lms:list-my-challenges",
+                "kon:academy-lms:list-my-courses",
+                "kon:academy-lms:list-my-learning-paths",
+                "kon:academy-lms:list-person-badges",
+                "kon:academy-lms:list-profiles",
+                "kon:academy-lms:list-surveys",
+                "kon:academy-lms:list-task-submissions",
+                "kon:academy-lms:list-topic-questions",
+                "kon:academy-lms:list-wellbeing-notices",
+                "kon:academy-lms:moderate-topic-post",
+                "kon:academy-lms:normalize-video-url",
+                "kon:academy-lms:open-appeal",
+                "kon:academy-lms:progress-report",
+                "kon:academy-lms:propose-grade-with-ai",
+                "kon:academy-lms:propose-my-course-path",
+                "kon:academy-lms:publish-course",
+                "kon:academy-lms:put-ai-consent",
+                "kon:academy-lms:put-ai-settings",
+                "kon:academy-lms:put-community-settings",
+                "kon:academy-lms:put-course-diagnostic-settings",
+                "kon:academy-lms:put-course-path-settings",
+                "kon:academy-lms:put-levels",
+                "kon:academy-lms:put-my-learner-profile",
+                "kon:academy-lms:put-my-wellbeing",
+                "kon:academy-lms:put-wellbeing-settings",
+                "kon:academy-lms:recertify-course",
+                "kon:academy-lms:record-my-study-activity",
+                "kon:academy-lms:remove-group-member",
+                "kon:academy-lms:remove-group-supervisor",
+                "kon:academy-lms:remove-learning-path-course",
+                "kon:academy-lms:reorder-modules",
+                "kon:academy-lms:reorder-topics",
+                "kon:academy-lms:report-challenge",
+                "kon:academy-lms:reset-my-course-path",
+                "kon:academy-lms:resolve-appeal",
+                "kon:academy-lms:resolve-challenge-report",
+                "kon:academy-lms:review-flashcard",
+                "kon:academy-lms:revoke-badge-award",
+                "kon:academy-lms:revoke-certificate",
+                "kon:academy-lms:start-course-diagnostic",
+                "kon:academy-lms:submit-course-diagnostic",
+                "kon:academy-lms:submit-feedback",
+                "kon:academy-lms:submit-survey",
+                "kon:academy-lms:submit-task",
+                "kon:academy-lms:sync-users",
+                "kon:academy-lms:sync-users-csv",
+                "kon:academy-lms:translate-course",
+                "kon:academy-lms:unpublish-course",
+                "kon:academy-lms:update-assignment",
+                "kon:academy-lms:update-badge",
+                "kon:academy-lms:update-course",
+                "kon:academy-lms:update-course-card",
+                "kon:academy-lms:update-forum-category",
+                "kon:academy-lms:update-group",
+                "kon:academy-lms:update-learning-path",
+                "kon:academy-lms:update-learning-path-course",
+                "kon:academy-lms:update-module",
+                "kon:academy-lms:update-option",
+                "kon:academy-lms:update-question",
+                "kon:academy-lms:update-quiz",
+                "kon:academy-lms:update-task",
+                "kon:academy-lms:update-topic",
+                "kon:academy-lms:user-report",
+                "kon:academy-lms:validate-file",
+                "kon:academy-lms:verify-certificate",
+                "kon:academy-lms:youtube-video-info"
+              ],
+              "hosts": [],
+              "sensitive": [
+                "assign-courses-in-bulk",
+                "assign-learning-path",
+                "change-profile-role",
+                "create-profile",
+                "deactivate-course",
+                "deactivate-learning-path",
+                "delete-assignment",
+                "delete-badge",
+                "delete-course-card",
+                "delete-file",
+                "delete-forum-category",
+                "delete-group",
+                "delete-module",
+                "delete-my-ai-items",
+                "delete-my-learner-profile",
+                "delete-option",
+                "delete-question",
+                "delete-quiz",
+                "delete-task",
+                "delete-topic",
+                "delete-topic-post",
+                "erase-person-data",
+                "leave-challenges",
+                "leave-course",
+                "leave-ranking",
+                "remove-group-member",
+                "remove-group-supervisor",
+                "remove-learning-path-course",
+                "reorder-modules",
+                "reorder-topics",
+                "reset-my-course-path",
+                "revoke-badge-award",
+                "revoke-certificate",
+                "sync-users",
+                "sync-users-csv"
+              ]
+            }
+          },
+          "listing": {
+            "name": "Academy LMS",
+            "category": "business",
+            "maturity": "beta",
+            "icon": "GraduationCap",
+            "keywords": [],
+            "npm": {
+              "@hono/zod-validator": "^0.9.1",
+              "@paralleldrive/cuid2": "^3.3.0",
+              "exceljs": "^4.4.0",
+              "pdf-lib": "^1.17.1",
+              "pdfkit": "^0.14.0"
+            },
+            "sharedNames": []
+          },
+          "publishedAt": "2026-12-29T17:07:32.138Z",
+          "yanked": false,
+          "yankReason": null
+        }
+      },
+      "description": "Complete Learning Management System with courses, modules, topics, quizzes that teach, spaced-review flashcards, open tasks graded against a rubric with appeals, published course versions, certificates that expire or are revoked with signed Open Badges credentials, student progress, assignment groups, Learning Paths, satisfaction surveys and Excel export.",
+      "license": "MIT",
+      "repository": "https://github.com/Kitsuden/kitsuden-kons.git"
+    },
+    "kon-agile": {
+      "owners": [
+        "20681DA55E2C5AEF"
+      ],
+      "versions": {
+        "1.5.1": {
+          "tarball": "packages/kon-agile/kon-agile-1.5.1.tgz",
+          "signature": "packages/kon-agile/kon-agile-1.5.1.tgz.minisig",
+          "sha256": "be78d261bfba50dd7e4f24a24be147547d01d783d73a8bc20a00cc65fcca1e0a",
+          "size": 271049,
+          "contentHash": "df6ce9687648307359ee4071a0b122ba237dd6c40c47d5dba536f3839eeb75cc",
+          "keyId": "20681DA55E2C5AEF",
+          "manifest": {
+            "manifest": 1,
+            "id": "kon-agile",
+            "name": "Agile Tracker",
+            "version": "1.5.1",
+            "description": "Agile management where agents work as teammates: projects, customizable states, issues with unique keys, sprints with carry-over, epics, initiatives, labels, checklists, custom fields, saved views, calendar, timeline and dashboard. Agents are members with a work queue; an agent writes only on its own issues, or its squad's as scrum master, and an inbox keeps AI triage under human approval. Attachments, subscribers and reactions, bulk changes, full-text search, logged time with each issue's total cost, GitHub pull requests that close issues on merge, and events for email and webhook rules.",
+            "sdk": 1,
+            "kitsuden": ">=0.7.0",
+            "license": "MIT",
+            "author": {
+              "name": "Victor Antinori Broce (https://github.com/vigogami)"
+            },
+            "repository": {
+              "type": "git",
+              "url": "https://github.com/Kitsuden/kitsuden-kons.git",
+              "directory": "kons/kon-agile"
+            },
+            "dependencies": {
+              "kon-media": "*"
+            },
+            "tables": [
+              "agile_activity_log",
+              "agile_agent_schedules",
+              "agile_agent_work",
+              "agile_checklist_items",
+              "agile_comments",
+              "agile_custom_fields",
+              "agile_cycles",
+              "agile_estimates",
+              "agile_github_repos",
+              "agile_initiatives",
+              "agile_intakes",
+              "agile_issue_attachments",
+              "agile_issue_labels",
+              "agile_issue_links",
+              "agile_issue_pull_requests",
+              "agile_issue_subscribers",
+              "agile_issues",
+              "agile_labels",
+              "agile_module_issues",
+              "agile_modules",
+              "agile_notifications",
+              "agile_project_members",
+              "agile_projects",
+              "agile_saved_views",
+              "agile_squad_members",
+              "agile_squads",
+              "agile_states",
+              "agile_time_entries"
+            ],
+            "migrations": [
+              "0000_base_schema.sql",
+              "0001_members_and_rls.sql",
+              "0002_system_without_user.sql",
+              "0003_english_names.sql",
+              "0004_english_rls.sql",
+              "0005_planning_squads_and_agents.sql",
+              "0006_attachments_time_github_search.sql"
+            ],
+            "permissions": {
+              "scopes": [
+                "kon:agile:add-checklist-item",
+                "kon:agile:add-module-issue",
+                "kon:agile:add-project-member",
+                "kon:agile:add-squad-member",
+                "kon:agile:approve-intake",
+                "kon:agile:approve-table-intake",
+                "kon:agile:archive-issue",
+                "kon:agile:attach-file",
+                "kon:agile:bulk-update-issues",
+                "kon:agile:claim-work",
+                "kon:agile:comment-issue",
+                "kon:agile:complete-cycle",
+                "kon:agile:connect-github-repo",
+                "kon:agile:convert-intake",
+                "kon:agile:convert-table-intake",
+                "kon:agile:create-agent-schedule",
+                "kon:agile:create-custom-field",
+                "kon:agile:create-cycle",
+                "kon:agile:create-estimate",
+                "kon:agile:create-initiative",
+                "kon:agile:create-issue",
+                "kon:agile:create-label",
+                "kon:agile:create-module",
+                "kon:agile:create-project",
+                "kon:agile:create-squad",
+                "kon:agile:create-state",
+                "kon:agile:create-view",
+                "kon:agile:delete-agent-schedule",
+                "kon:agile:delete-checklist-item",
+                "kon:agile:delete-custom-field",
+                "kon:agile:delete-cycle",
+                "kon:agile:delete-estimate",
+                "kon:agile:delete-initiative",
+                "kon:agile:delete-issue",
+                "kon:agile:delete-label",
+                "kon:agile:delete-module",
+                "kon:agile:delete-squad",
+                "kon:agile:delete-state",
+                "kon:agile:delete-time",
+                "kon:agile:delete-view",
+                "kon:agile:disconnect-github-repo",
+                "kon:agile:finish-work",
+                "kon:agile:get-board",
+                "kon:agile:get-calendar",
+                "kon:agile:get-cycle",
+                "kon:agile:get-dashboard",
+                "kon:agile:get-initiative",
+                "kon:agile:get-issue",
+                "kon:agile:get-module",
+                "kon:agile:get-project",
+                "kon:agile:get-timeline",
+                "kon:agile:github-webhook",
+                "kon:agile:handoff-issue",
+                "kon:agile:issue-cost",
+                "kon:agile:link-issues",
+                "kon:agile:list-agent-schedules",
+                "kon:agile:list-attachments",
+                "kon:agile:list-checklist",
+                "kon:agile:list-custom-fields",
+                "kon:agile:list-cycles",
+                "kon:agile:list-estimates",
+                "kon:agile:list-github-repos",
+                "kon:agile:list-initiatives",
+                "kon:agile:list-intakes",
+                "kon:agile:list-issue-activity",
+                "kon:agile:list-issue-comments",
+                "kon:agile:list-issue-links",
+                "kon:agile:list-issues",
+                "kon:agile:list-labels",
+                "kon:agile:list-module-issues",
+                "kon:agile:list-modules",
+                "kon:agile:list-my-work",
+                "kon:agile:list-notifications",
+                "kon:agile:list-project-activity",
+                "kon:agile:list-project-members",
+                "kon:agile:list-project-work",
+                "kon:agile:list-projects",
+                "kon:agile:list-pull-requests",
+                "kon:agile:list-rule-templates",
+                "kon:agile:list-squads",
+                "kon:agile:list-states",
+                "kon:agile:list-sub-issues",
+                "kon:agile:list-subscribers",
+                "kon:agile:list-time",
+                "kon:agile:list-views",
+                "kon:agile:log-time",
+                "kon:agile:mark-intake-duplicate",
+                "kon:agile:project-time",
+                "kon:agile:propose-intake",
+                "kon:agile:read-all-notifications",
+                "kon:agile:read-notification",
+                "kon:agile:reject-intake",
+                "kon:agile:reject-table-intake",
+                "kon:agile:remove-attachment",
+                "kon:agile:remove-module-issue",
+                "kon:agile:remove-project-member",
+                "kon:agile:remove-squad-member",
+                "kon:agile:reorder-states",
+                "kon:agile:request-work",
+                "kon:agile:run-view",
+                "kon:agile:search-issues",
+                "kon:agile:set-issue-labels",
+                "kon:agile:subscribe-issue",
+                "kon:agile:toggle-reaction",
+                "kon:agile:unarchive-issue",
+                "kon:agile:unlink-issues",
+                "kon:agile:unsubscribe-issue",
+                "kon:agile:update-agent-schedule",
+                "kon:agile:update-checklist-item",
+                "kon:agile:update-custom-field",
+                "kon:agile:update-cycle",
+                "kon:agile:update-estimate",
+                "kon:agile:update-github-repo",
+                "kon:agile:update-initiative",
+                "kon:agile:update-issue",
+                "kon:agile:update-label",
+                "kon:agile:update-module",
+                "kon:agile:update-project",
+                "kon:agile:update-squad",
+                "kon:agile:update-state",
+                "kon:agile:update-time",
+                "kon:agile:update-view"
+              ],
+              "hosts": [],
+              "sensitive": [
+                "delete-agent-schedule",
+                "delete-checklist-item",
+                "delete-custom-field",
+                "delete-cycle",
+                "delete-estimate",
+                "delete-initiative",
+                "delete-issue",
+                "delete-label",
+                "delete-module",
+                "delete-squad",
+                "delete-state",
+                "delete-time",
+                "delete-view",
+                "disconnect-github-repo",
+                "remove-attachment",
+                "remove-module-issue",
+                "remove-project-member",
+                "remove-squad-member",
+                "unlink-issues",
+                "unsubscribe-issue"
+              ]
+            }
+          },
+          "listing": {
+            "name": "Agile Tracker",
+            "category": "business",
+            "maturity": "beta",
+            "icon": "Kanban",
+            "keywords": [
+              "agile",
+              "kanban",
+              "scrum",
+              "sprints",
+              "epics",
+              "issues",
+              "project-management",
+              "ai-triage",
+              "mcp",
+              "time-tracking",
+              "github"
+            ],
+            "npm": {},
+            "sharedNames": []
+          },
+          "publishedAt": "2026-12-29T17:07:32.975Z",
+          "yanked": false,
+          "yankReason": null
+        }
+      },
+      "description": "Agile management where agents work as teammates: projects, customizable states, issues with unique keys, sprints with carry-over, epics, initiatives, labels, checklists, custom fields, saved views, calendar, timeline and dashboard. Agents are members with a work queue; an agent writes only on its own issues, or its squad's as scrum master, and an inbox keeps AI triage under human approval. Attachments, subscribers and reactions, bulk changes, full-text search, logged time with each issue's total cost, GitHub pull requests that close issues on merge, and events for email and webhook rules.",
+      "license": "MIT",
+      "repository": "https://github.com/Kitsuden/kitsuden-kons.git"
+    },
+    "kon-assistant": {
+      "owners": [
+        "20681DA55E2C5AEF"
+      ],
+      "versions": {
+        "2.0.0": {
+          "tarball": "packages/kon-assistant/kon-assistant-2.0.0.tgz",
+          "signature": "packages/kon-assistant/kon-assistant-2.0.0.tgz.minisig",
+          "sha256": "396153eac65fe06debd27f5c6124bc84e23b80296fe44fab8063a711922ab34c",
+          "size": 173996,
+          "contentHash": "b956bc597a022aed9ee8a991b7e0382aa6e8d3e628fc959c5b2aaf22fe0e492c",
+          "keyId": "20681DA55E2C5AEF",
+          "manifest": {
+            "manifest": 1,
+            "id": "kon-assistant",
+            "name": "Assistant",
+            "version": "2.0.0",
+            "description": "The conversational face of the core's agents: team assistants with tool groups, public website bots with an embeddable widget answering from what you teach them, and bots answering koe's customer channels",
+            "sdk": 1,
+            "kitsuden": ">=0.9.0",
+            "license": "MIT",
+            "author": {
+              "name": "Victor Antinori Broce (https://github.com/vigogami)"
+            },
+            "repository": {
+              "type": "git",
+              "url": "https://github.com/Kitsuden/kitsuden-kons.git",
+              "directory": "kons/kon-assistant"
+            },
+            "dependencies": {},
+            "tables": [
+              "chat_bots",
+              "chat_channel_turns",
+              "chat_chunks",
+              "chat_conversations",
+              "chat_documents",
+              "chat_messages"
+            ],
+            "migrations": [
+              "0000_initial.sql",
+              "0001_agents_in_rls.sql",
+              "0002_fine_scopes_in_rls.sql",
+              "0003_channel_bots.sql",
+              "0004_passage_model_and_reindex.sql",
+              "0005_assistant_rename_knowledge_and_summaries.sql"
+            ],
+            "permissions": {
+              "scopes": [
+                "kon:assistant:add-chatbot-knowledge",
+                "kon:assistant:attach-to-chat",
+                "kon:assistant:attach-to-public-chat",
+                "kon:assistant:create-chatbot",
+                "kon:assistant:delete-chatbot",
+                "kon:assistant:delete-chatbot-knowledge",
+                "kon:assistant:fork-chat-conversation",
+                "kon:assistant:fork-public-chat-conversation",
+                "kon:assistant:get-chat-conversation",
+                "kon:assistant:get-chat-widget",
+                "kon:assistant:get-chatbot-usage",
+                "kon:assistant:get-public-chatbot",
+                "kon:assistant:list-chatbot-conversations",
+                "kon:assistant:list-chatbot-feedback",
+                "kon:assistant:list-chatbot-knowledge",
+                "kon:assistant:list-chatbots",
+                "kon:assistant:rate-chat-answer",
+                "kon:assistant:rate-public-chat-answer",
+                "kon:assistant:reindex-chatbot-knowledge",
+                "kon:assistant:send-chat-message",
+                "kon:assistant:send-public-chat-message",
+                "kon:assistant:stream-chat-message",
+                "kon:assistant:stream-public-chat-message",
+                "kon:assistant:update-chatbot"
+              ],
+              "hosts": [],
+              "sensitive": [
+                "add-chatbot-knowledge",
+                "create-chatbot",
+                "delete-chatbot",
+                "delete-chatbot-knowledge",
+                "update-chatbot"
+              ]
+            }
+          },
+          "listing": {
+            "name": "Assistant",
+            "category": "content",
+            "maturity": "experimental",
+            "icon": "MessageCircle",
+            "keywords": [],
+            "npm": {
+              "@paralleldrive/cuid2": "^3.3.0"
+            },
+            "sharedNames": [
+              "queues.formerNames",
+              "formerIds"
+            ]
+          },
+          "publishedAt": "2026-12-29T17:07:33.842Z",
+          "yanked": false,
+          "yankReason": null
+        }
+      },
+      "description": "The conversational face of the core's agents: team assistants with tool groups, public website bots with an embeddable widget answering from what you teach them, and bots answering koe's customer channels",
+      "license": "MIT",
+      "repository": "https://github.com/Kitsuden/kitsuden-kons.git"
+    },
+    "kon-autobattler": {
+      "owners": [
+        "20681DA55E2C5AEF"
+      ],
+      "versions": {
+        "1.1.1": {
+          "tarball": "packages/kon-autobattler/kon-autobattler-1.1.1.tgz",
+          "signature": "packages/kon-autobattler/kon-autobattler-1.1.1.tgz.minisig",
+          "sha256": "c73ff9de02e5b1feecdbcfcff574832c001c84539870c5921545e0bac50ec539",
+          "size": 31135,
+          "contentHash": "9922d4848c511bc50ce64c77a0d9852b4834b6b3fe4e584c22545a3850553236",
+          "keyId": "20681DA55E2C5AEF",
+          "manifest": {
+            "manifest": 1,
+            "id": "kon-autobattler",
+            "name": "Autobattler",
+            "version": "1.1.1",
+            "description": "Autobattler compositions: units, traits with thresholds, items and board. Ships no game data: sets are imported.",
+            "sdk": 1,
+            "kitsuden": ">=0.9.0",
+            "license": "MIT",
+            "author": {
+              "name": "Victor Antinori Broce (https://github.com/vigogami)"
+            },
+            "repository": {
+              "type": "git",
+              "url": "https://github.com/Kitsuden/kitsuden-kons.git",
+              "directory": "kons/kon-autobattler"
+            },
+            "dependencies": {},
+            "tables": [
+              "autobattler_comps",
+              "autobattler_entities",
+              "autobattler_sets"
+            ],
+            "migrations": [
+              "0001_autobattler.sql",
+              "0002_comp_card.sql",
+              "0003_english_names.sql"
+            ],
+            "permissions": {
+              "scopes": [
+                "kon:autobattler:analyze-comp",
+                "kon:autobattler:craftable-items",
+                "kon:autobattler:create-comp",
+                "kon:autobattler:delete-comp",
+                "kon:autobattler:get-comp",
+                "kon:autobattler:get-set",
+                "kon:autobattler:import-set",
+                "kon:autobattler:item-components",
+                "kon:autobattler:list-set-comps",
+                "kon:autobattler:list-sets",
+                "kon:autobattler:rank-comp",
+                "kon:autobattler:search-entities",
+                "kon:autobattler:suggest-units",
+                "kon:autobattler:trait-plan"
+              ],
+              "hosts": [],
+              "sensitive": [
+                "delete-comp",
+                "import-set",
+                "rank-comp"
+              ]
+            }
+          },
+          "listing": {
+            "name": "Autobattler",
+            "category": "gaming",
+            "maturity": "beta",
+            "icon": "Swords",
+            "keywords": [],
+            "npm": {
+              "@paralleldrive/cuid2": "^3.3.0"
+            },
+            "sharedNames": []
+          },
+          "publishedAt": "2026-12-29T17:07:34.698Z",
+          "yanked": false,
+          "yankReason": null
+        }
+      },
+      "description": "Autobattler compositions: units, traits with thresholds, items and board. Ships no game data: sets are imported.",
+      "license": "MIT",
+      "repository": "https://github.com/Kitsuden/kitsuden-kons.git"
+    },
+    "kon-blog": {
+      "owners": [
+        "20681DA55E2C5AEF"
+      ],
+      "versions": {
+        "2.7.1": {
+          "tarball": "packages/kon-blog/kon-blog-2.7.1.tgz",
+          "signature": "packages/kon-blog/kon-blog-2.7.1.tgz.minisig",
+          "sha256": "5092b6e5db3b06e8b13ca13ae7a88b61151f28b5a75990e0ed9474411adc0d6a",
+          "size": 378047,
+          "contentHash": "6bc19372a8852960b120814e8f27452e055a055e9ab9308676cda4c99a631ae8",
+          "keyId": "20681DA55E2C5AEF",
+          "manifest": {
+            "manifest": 1,
+            "id": "kon-blog",
+            "name": "Blog & Content Publishing",
+            "version": "2.7.1",
+            "description": "Complete CMS publishing platform. Includes all content management features: rich text editing, SEO metadata, slugs, editorial workflow, scheduling, and public content API.",
+            "sdk": 1,
+            "kitsuden": ">=0.8.0",
+            "license": "MIT",
+            "author": {
+              "name": "Victor Antinori Broce (https://github.com/vigogami)"
+            },
+            "repository": {
+              "type": "git",
+              "url": "https://github.com/Kitsuden/kitsuden-kons.git",
+              "directory": "kons/kon-blog"
+            },
+            "dependencies": {
+              "kon-media": "*"
+            },
+            "tables": [
+              "blog_ai_jobs",
+              "blog_ai_settings",
+              "blog_ai_translations",
+              "blog_ai_usage",
+              "blog_categories",
+              "blog_contributors",
+              "blog_post_locks",
+              "blog_post_notes",
+              "blog_post_revisions",
+              "blog_posts",
+              "blog_posts_to_categories",
+              "blog_posts_to_games",
+              "blog_posts_to_tags",
+              "blog_preview_links"
+            ],
+            "migrations": [
+              "0000_initial.sql",
+              "0001_unified_media.sql",
+              "0002_schema_fixes.sql",
+              "0003_categories.sql",
+              "0004_comments.sql",
+              "0005_template.sql",
+              "0006_languages.sql",
+              "0007_duplicate_indexes.sql",
+              "0008_english_names.sql",
+              "0009_final_shape.sql",
+              "0010_english_block_keys.sql",
+              "0011_revisions_and_preview_links.sql",
+              "0012_body_in_blocks.sql",
+              "0013_editorial_workflow.sql",
+              "0014_sites_and_plans.sql",
+              "0015_access_email_and_patch.sql",
+              "0016_preview_unsaved.sql",
+              "0017_ai_translation.sql",
+              "0018_pending_versions.sql"
+            ],
+            "permissions": {
+              "scopes": [
+                "kon:blog:acquire-lock",
+                "kon:blog:add-contributor",
+                "kon:blog:add-note",
+                "kon:blog:approve-review",
+                "kon:blog:assist-with-ai",
+                "kon:blog:calendar",
+                "kon:blog:cancel-ai-translation-job",
+                "kon:blog:count-posts",
+                "kon:blog:create-category",
+                "kon:blog:create-my-draft",
+                "kon:blog:create-post",
+                "kon:blog:create-preview-link",
+                "kon:blog:create-translation",
+                "kon:blog:delete-category",
+                "kon:blog:delete-note",
+                "kon:blog:delete-post",
+                "kon:blog:discard-autosave",
+                "kon:blog:discard-pending-version",
+                "kon:blog:email-test",
+                "kon:blog:get-ai-settings",
+                "kon:blog:get-ai-translation-job",
+                "kon:blog:get-autosave",
+                "kon:blog:get-by-slug",
+                "kon:blog:get-my-post",
+                "kon:blog:get-pending-version",
+                "kon:blog:get-post",
+                "kon:blog:get-revision",
+                "kon:blog:list-ai-translation-jobs",
+                "kon:blog:list-authors",
+                "kon:blog:list-categories",
+                "kon:blog:list-contributors",
+                "kon:blog:list-my-posts",
+                "kon:blog:list-notes",
+                "kon:blog:list-post-ai-translations",
+                "kon:blog:list-posts",
+                "kon:blog:list-revisions",
+                "kon:blog:list-translations",
+                "kon:blog:lock-state",
+                "kon:blog:mark-translation-current",
+                "kon:blog:post-geo",
+                "kon:blog:post-seo",
+                "kon:blog:post-source",
+                "kon:blog:preview-by-token",
+                "kon:blog:preview-link-state",
+                "kon:blog:promote-from-source",
+                "kon:blog:publish-post",
+                "kon:blog:refresh-og-cache",
+                "kon:blog:release-lock",
+                "kon:blog:remove-contributor",
+                "kon:blog:request-changes",
+                "kon:blog:request-review",
+                "kon:blog:resolve-note",
+                "kon:blog:restore-revision",
+                "kon:blog:review-queue",
+                "kon:blog:revoke-preview-link",
+                "kon:blog:rss-feed",
+                "kon:blog:save-autosave",
+                "kon:blog:save-pending-version",
+                "kon:blog:schedule-post",
+                "kon:blog:sitemap",
+                "kon:blog:start-ai-translation-job",
+                "kon:blog:translate-post-with-ai",
+                "kon:blog:update-ai-settings",
+                "kon:blog:update-category",
+                "kon:blog:update-my-draft",
+                "kon:blog:update-post",
+                "kon:blog:validate-image",
+                "kon:blog:validate-seo"
+              ],
+              "hosts": [
+                "graph.facebook.com"
+              ],
+              "sensitive": [
+                "add-contributor",
+                "approve-review",
+                "create-preview-link",
+                "delete-category",
+                "delete-post",
+                "discard-pending-version",
+                "publish-post",
+                "schedule-post",
+                "start-ai-translation-job"
+              ]
+            }
+          },
+          "listing": {
+            "name": "Blog & Content Publishing",
+            "category": "core",
+            "maturity": "stable",
+            "icon": "FileText",
+            "keywords": [],
+            "npm": {},
+            "sharedNames": []
+          },
+          "publishedAt": "2026-12-29T17:07:35.523Z",
+          "yanked": false,
+          "yankReason": null
+        }
+      },
+      "description": "Complete CMS publishing platform. Includes all content management features: rich text editing, SEO metadata, slugs, editorial workflow, scheduling, and public content API.",
+      "license": "MIT",
+      "repository": "https://github.com/Kitsuden/kitsuden-kons.git"
+    },
+    "kon-booking": {
+      "owners": [
+        "20681DA55E2C5AEF"
+      ],
+      "versions": {
+        "1.2.1": {
+          "tarball": "packages/kon-booking/kon-booking-1.2.1.tgz",
+          "signature": "packages/kon-booking/kon-booking-1.2.1.tgz.minisig",
+          "sha256": "c5ba5bda9c0e5675dcf1f3d8dac52651e8d59a619c43b9300c9f5dba87ad504f",
+          "size": 40804,
+          "contentHash": "f5dd5efd7518aa05045d9a3218760f61cd260c2790397d8e39bccc9d81616e43",
+          "keyId": "20681DA55E2C5AEF",
+          "manifest": {
+            "manifest": 1,
+            "id": "kon-booking",
+            "name": "Booking System",
+            "version": "1.2.1",
+            "description": "Room and resource reservation system with availability tracking, amenities management and conflict detection.",
+            "sdk": 1,
+            "kitsuden": ">=0.7.0",
+            "license": "MIT",
+            "author": {
+              "name": "Victor Antinori Broce (https://github.com/vigogami)"
+            },
+            "repository": {
+              "type": "git",
+              "url": "https://github.com/Kitsuden/kitsuden-kons.git",
+              "directory": "kons/kon-booking"
+            },
+            "dependencies": {
+              "kon-media": "*"
+            },
+            "tables": [
+              "booking_amenities",
+              "booking_blackout_dates",
+              "booking_notes",
+              "booking_reservations",
+              "booking_room_amenities",
+              "booking_rooms"
+            ],
+            "migrations": [
+              "0000_initial.sql",
+              "0001_rename_tables.sql",
+              "0002_booking_security.sql",
+              "0003_system_without_user.sql",
+              "0004_effective_admin.sql",
+              "0005_effective_staff.sql",
+              "0006_english_names.sql",
+              "0007_english_rls.sql"
+            ],
+            "permissions": {
+              "scopes": [
+                "kon:booking:annotate-reservation",
+                "kon:booking:cancel-reservation",
+                "kon:booking:check-availability",
+                "kon:booking:check-in",
+                "kon:booking:check-out",
+                "kon:booking:create-blackout",
+                "kon:booking:create-reservation",
+                "kon:booking:create-room",
+                "kon:booking:create-service",
+                "kon:booking:delete-blackout",
+                "kon:booking:delete-room",
+                "kon:booking:get-reservation",
+                "kon:booking:get-room",
+                "kon:booking:list-blackouts",
+                "kon:booking:list-my-reservations",
+                "kon:booking:list-reservations",
+                "kon:booking:list-room-slots",
+                "kon:booking:list-rooms",
+                "kon:booking:list-services",
+                "kon:booking:update-reservation",
+                "kon:booking:update-room"
+              ],
+              "hosts": [],
+              "sensitive": [
+                "delete-blackout",
+                "delete-room"
+              ]
+            }
+          },
+          "listing": {
+            "name": "Booking System",
+            "category": "business",
+            "maturity": "beta",
+            "icon": "CalendarDays",
+            "keywords": [],
+            "npm": {
+              "@hono/zod-validator": "^0.9.1"
+            },
+            "sharedNames": []
+          },
+          "publishedAt": "2026-12-29T17:07:36.305Z",
+          "yanked": false,
+          "yankReason": null
+        }
+      },
+      "description": "Room and resource reservation system with availability tracking, amenities management and conflict detection.",
+      "license": "MIT",
+      "repository": "https://github.com/Kitsuden/kitsuden-kons.git"
+    },
+    "kon-broadcast": {
+      "owners": [
+        "20681DA55E2C5AEF"
+      ],
+      "versions": {
+        "1.1.2": {
+          "tarball": "packages/kon-broadcast/kon-broadcast-1.1.2.tgz",
+          "signature": "packages/kon-broadcast/kon-broadcast-1.1.2.tgz.minisig",
+          "sha256": "cf67d40fa3d917d454b3d33e79e03041cea99474522b35ab9802301865fa4d5c",
+          "size": 320960,
+          "contentHash": "2bcf4fb271f788a4a40fc75e7f07950a24508c98210e71ded97d5aaca56bd0ce",
+          "keyId": "20681DA55E2C5AEF",
+          "manifest": {
+            "manifest": 1,
+            "id": "kon-broadcast",
+            "name": "Broadcast",
+            "version": "1.1.2",
+            "description": "Broadcast production for tournaments: scoreboard, versus, K.O., casters, standings and —by section— games, draft with Fearless and live telemetry. Multi-game through profiles.",
+            "sdk": 1,
+            "kitsuden": ">=0.9.0",
+            "license": "MIT",
+            "author": {
+              "name": "Victor Antinori Broce (https://github.com/vigogami)"
+            },
+            "repository": {
+              "type": "git",
+              "url": "https://github.com/Kitsuden/kitsuden-kons.git",
+              "directory": "kons/kon-broadcast"
+            },
+            "dependencies": {},
+            "tables": [
+              "broadcast_champions",
+              "broadcast_games",
+              "broadcast_matches"
+            ],
+            "migrations": [
+              "0001_broadcast.sql",
+              "0002_moba_unification.sql",
+              "0003_games_and_production.sql",
+              "0004_english_names.sql"
+            ],
+            "permissions": {
+              "scopes": [
+                "kon:broadcast:apply-startgg-set",
+                "kon:broadcast:caption",
+                "kon:broadcast:classifications",
+                "kon:broadcast:close-game",
+                "kon:broadcast:create-game",
+                "kon:broadcast:create-set",
+                "kon:broadcast:create-set-from-bracket",
+                "kon:broadcast:delete-set",
+                "kon:broadcast:draft-step",
+                "kon:broadcast:game-fearless",
+                "kon:broadcast:game-overlay",
+                "kon:broadcast:get-game",
+                "kon:broadcast:get-set",
+                "kon:broadcast:ingest-adapters",
+                "kon:broadcast:ingest-token",
+                "kon:broadcast:link-player",
+                "kon:broadcast:list-characters",
+                "kon:broadcast:list-games",
+                "kon:broadcast:list-sets",
+                "kon:broadcast:load-characters",
+                "kon:broadcast:push-frame",
+                "kon:broadcast:report-to-bracket",
+                "kon:broadcast:reset-set",
+                "kon:broadcast:scoreboard",
+                "kon:broadcast:screens",
+                "kon:broadcast:sections",
+                "kon:broadcast:set-overlay",
+                "kon:broadcast:start-ingest",
+                "kon:broadcast:startgg-sets",
+                "kon:broadcast:stop-ingest",
+                "kon:broadcast:swap-sides",
+                "kon:broadcast:undo-draft",
+                "kon:broadcast:update-set"
+              ],
+              "hosts": [
+                "127.0.0.1:2999",
+                "api.start.gg"
+              ],
+              "sensitive": [
+                "delete-set",
+                "load-characters"
+              ]
+            }
+          },
+          "listing": {
+            "name": "Broadcast",
+            "category": "gaming",
+            "maturity": "beta",
+            "icon": "Tv",
+            "keywords": [],
+            "npm": {
+              "@paralleldrive/cuid2": "^3.3.0"
+            },
+            "sharedNames": []
+          },
+          "publishedAt": "2026-12-29T17:07:37.124Z",
+          "yanked": false,
+          "yankReason": null
+        }
+      },
+      "description": "Broadcast production for tournaments: scoreboard, versus, K.O., casters, standings and —by section— games, draft with Fearless and live telemetry. Multi-game through profiles.",
+      "license": "MIT",
+      "repository": "https://github.com/Kitsuden/kitsuden-kons.git"
+    },
+    "kon-cardsim": {
+      "owners": [
+        "20681DA55E2C5AEF"
+      ],
+      "versions": {
+        "2.6.2": {
+          "tarball": "packages/kon-cardsim/kon-cardsim-2.6.2.tgz",
+          "signature": "packages/kon-cardsim/kon-cardsim-2.6.2.tgz.minisig",
+          "sha256": "753c724f17d1d76e2a602f6ab419a4f28d4dbcd2b249e3392b9a13a4317cd8d8",
+          "size": 199476,
+          "contentHash": "a989374ee4e08d7e1bc6221eeb88af5350795e0150acf6dee34f5937c6d96b82",
+          "keyId": "20681DA55E2C5AEF",
+          "manifest": {
+            "manifest": 1,
+            "id": "kon-cardsim",
+            "name": "CardSim",
+            "version": "2.6.2",
+            "description": "Card simulator builder: data-defined games, validated decks, rooms with a clock and deterministic sessions with replay; also a deck showcase and a hand generator over card datasets",
+            "sdk": 1,
+            "kitsuden": ">=0.9.0",
+            "license": "MIT",
+            "author": {
+              "name": "Victor Antinori Broce (https://github.com/vigogami)"
+            },
+            "repository": {
+              "type": "git",
+              "url": "https://github.com/Kitsuden/kitsuden-kons.git",
+              "directory": "kons/kon-cardsim"
+            },
+            "dependencies": {},
+            "tables": [
+              "cardsim_cards",
+              "cardsim_decks",
+              "cardsim_games",
+              "cardsim_image_prefs",
+              "cardsim_matches",
+              "cardsim_queue",
+              "cardsim_ratings",
+              "cardsim_sessions",
+              "deckshow_entries",
+              "deckshow_likes",
+              "handlab_cards",
+              "handlab_datasets",
+              "handlab_decks"
+            ],
+            "migrations": [
+              "0001_cardsim.sql",
+              "0002_cardsim_rooms.sql",
+              "0003_cardsim_dataset.sql",
+              "0004_ownerless_decks_rls.sql",
+              "0005_secret_seed.sql",
+              "0006_english_names.sql",
+              "0007_english_rls.sql",
+              "0008_deckshow.sql",
+              "0009_deckshow_english_names.sql",
+              "0010_handlab.sql",
+              "0011_handlab_english_names.sql",
+              "0012_showcase_and_hands_scopes.sql",
+              "0013_byod_images.sql",
+              "0014_rematch_once.sql",
+              "0015_game.sql"
+            ],
+            "permissions": {
+              "scopes": [
+                "kon:cardsim:cancel-undo",
+                "kon:cardsim:create-dataset",
+                "kon:cardsim:create-deck",
+                "kon:cardsim:create-room",
+                "kon:cardsim:delete-dataset",
+                "kon:cardsim:delete-deck",
+                "kon:cardsim:delete-image-prefs",
+                "kon:cardsim:delete-post",
+                "kon:cardsim:export-deck",
+                "kon:cardsim:find-room-by-code",
+                "kon:cardsim:generate-sealed",
+                "kon:cardsim:get-dataset",
+                "kon:cardsim:get-deck",
+                "kon:cardsim:get-game",
+                "kon:cardsim:get-image-prefs",
+                "kon:cardsim:get-match",
+                "kon:cardsim:get-post",
+                "kon:cardsim:get-ranking",
+                "kon:cardsim:get-replay",
+                "kon:cardsim:get-session",
+                "kon:cardsim:hands-deal-hands",
+                "kon:cardsim:hands-list-my-decks",
+                "kon:cardsim:hands-save-deck",
+                "kon:cardsim:hands-search-cards",
+                "kon:cardsim:hands-simulate-goldfish",
+                "kon:cardsim:hands-validate-deck",
+                "kon:cardsim:import-cards",
+                "kon:cardsim:import-dataset",
+                "kon:cardsim:import-deck",
+                "kon:cardsim:join-queue",
+                "kon:cardsim:leave-queue",
+                "kon:cardsim:like",
+                "kon:cardsim:list-datasets",
+                "kon:cardsim:list-games",
+                "kon:cardsim:list-my-decks",
+                "kon:cardsim:list-posts",
+                "kon:cardsim:list-presets",
+                "kon:cardsim:list-rooms",
+                "kon:cardsim:lookup-cards",
+                "kon:cardsim:moderate-post",
+                "kon:cardsim:publish-game",
+                "kon:cardsim:publish-post",
+                "kon:cardsim:put-image-prefs",
+                "kon:cardsim:random-deck",
+                "kon:cardsim:request-rematch",
+                "kon:cardsim:request-undo",
+                "kon:cardsim:search-cards",
+                "kon:cardsim:send-action",
+                "kon:cardsim:set-image-mode",
+                "kon:cardsim:share-image-source",
+                "kon:cardsim:showcase-deal-hands",
+                "kon:cardsim:showcase-list-games",
+                "kon:cardsim:showcase-save-deck",
+                "kon:cardsim:showcase-search-cards",
+                "kon:cardsim:showcase-simulate-goldfish",
+                "kon:cardsim:showcase-validate-deck",
+                "kon:cardsim:simulate-goldfish",
+                "kon:cardsim:sync-catalog",
+                "kon:cardsim:take-seat",
+                "kon:cardsim:unlike",
+                "kon:cardsim:update-deck",
+                "kon:cardsim:update-post",
+                "kon:cardsim:upload-cards"
+              ],
+              "hosts": [],
+              "sensitive": [
+                "delete-dataset",
+                "delete-deck",
+                "delete-post",
+                "import-cards",
+                "import-dataset",
+                "moderate-post",
+                "publish-game",
+                "publish-post",
+                "set-image-mode",
+                "sync-catalog",
+                "unlike",
+                "upload-cards"
+              ]
+            }
+          },
+          "listing": {
+            "name": "CardSim",
+            "category": "gaming",
+            "maturity": "beta",
+            "icon": "Layers",
+            "keywords": [],
+            "npm": {
+              "@paralleldrive/cuid2": "^3.3.0"
+            },
+            "sharedNames": []
+          },
+          "publishedAt": "2026-12-29T17:07:37.939Z",
+          "yanked": false,
+          "yankReason": null
+        }
+      },
+      "description": "Card simulator builder: data-defined games, validated decks, rooms with a clock and deterministic sessions with replay; also a deck showcase and a hand generator over card datasets",
+      "license": "MIT",
+      "repository": "https://github.com/Kitsuden/kitsuden-kons.git"
+    },
+    "kon-character-builder": {
+      "owners": [
+        "20681DA55E2C5AEF"
+      ],
+      "versions": {
+        "1.3.0": {
+          "tarball": "packages/kon-character-builder/kon-character-builder-1.3.0.tgz",
+          "signature": "packages/kon-character-builder/kon-character-builder-1.3.0.tgz.minisig",
+          "sha256": "8ad32aa43b2030a51ff75811bb5417f6c2749e6f9e38002979bbf8db3abcc2d1",
+          "size": 122116,
+          "contentHash": "8eb1d95c4bdf857794b5072da1bdfcd691c44b081c4082cb03d79afd63b968ae",
+          "keyId": "20681DA55E2C5AEF",
+          "manifest": {
+            "manifest": 1,
+            "id": "kon-character-builder",
+            "name": "Character Builder",
+            "version": "1.3.0",
+            "description": "Character builder engine: per-game definitions, validation, final stats and shareable build codes",
+            "sdk": 1,
+            "kitsuden": ">=0.9.0",
+            "license": "MIT",
+            "author": {
+              "name": "Victor Antinori Broce (https://github.com/vigogami)"
+            },
+            "repository": {
+              "type": "git",
+              "url": "https://github.com/Kitsuden/kitsuden-kons.git",
+              "directory": "kons/kon-character-builder"
+            },
+            "dependencies": {
+              "kon-formulas": "^1.0.0"
+            },
+            "tables": [
+              "builder_build_votes",
+              "builder_builds",
+              "builder_definitions"
+            ],
+            "migrations": [
+              "0001_builder.sql",
+              "0002_public_builds.sql",
+              "0003_public_read_rls.sql",
+              "0004_english_names.sql",
+              "0005_english_rls.sql",
+              "0006_game.sql"
+            ],
+            "permissions": {
+              "scopes": [
+                "kon:character-builder:compute-build",
+                "kon:character-builder:delete-build",
+                "kon:character-builder:get-build",
+                "kon:character-builder:get-definition",
+                "kon:character-builder:list-builds",
+                "kon:character-builder:list-definitions",
+                "kon:character-builder:list-my-builds",
+                "kon:character-builder:open-build-code",
+                "kon:character-builder:publish-definition",
+                "kon:character-builder:save-build",
+                "kon:character-builder:update-build",
+                "kon:character-builder:validate-definition",
+                "kon:character-builder:vote-build"
+              ],
+              "hosts": [],
+              "sensitive": [
+                "delete-build",
+                "publish-definition"
+              ]
+            }
+          },
+          "listing": {
+            "name": "Character Builder",
+            "category": "gaming",
+            "maturity": "beta",
+            "icon": "Hammer",
+            "keywords": [],
+            "npm": {
+              "@paralleldrive/cuid2": "^3.3.0"
+            },
+            "sharedNames": []
+          },
+          "publishedAt": "2026-12-29T17:07:39.492Z",
+          "yanked": false,
+          "yankReason": null
+        }
+      },
+      "description": "Character builder engine: per-game definitions, validation, final stats and shareable build codes",
+      "license": "MIT",
+      "repository": "https://github.com/Kitsuden/kitsuden-kons.git"
+    },
+    "kon-collection": {
+      "owners": [
+        "20681DA55E2C5AEF"
+      ],
+      "versions": {
+        "1.0.2": {
+          "tarball": "packages/kon-collection/kon-collection-1.0.2.tgz",
+          "signature": "packages/kon-collection/kon-collection-1.0.2.tgz.minisig",
+          "sha256": "61247b8c361e875576055f97fb5eb9d8cbc1dc24088d10a8ed264283ba60b4bb",
+          "size": 13211,
+          "contentHash": "0597cfa7b17371a59da3b26254d1d9fdc0a8d9bae3ad9afd1634b2676f50792e",
+          "keyId": "20681DA55E2C5AEF",
+          "manifest": {
+            "manifest": 1,
+            "id": "kon-collection",
+            "name": "Collection",
+            "version": "1.0.2",
+            "description": "What each reader already has: marks the records of an index that they have obtained and keeps count",
+            "sdk": 1,
+            "kitsuden": ">=0.9.0",
+            "license": "MIT",
+            "author": {
+              "name": "Victor Antinori Broce (https://github.com/vigogami)"
+            },
+            "repository": {
+              "type": "git",
+              "url": "https://github.com/Kitsuden/kitsuden-kons.git",
+              "directory": "kons/kon-collection"
+            },
+            "dependencies": {},
+            "tables": [
+              "collection_marks"
+            ],
+            "migrations": [
+              "0001_collection.sql",
+              "0002_english_names.sql"
+            ],
+            "permissions": {
+              "scopes": [
+                "kon:collection:clear-my-collection",
+                "kon:collection:get-my-collection",
+                "kon:collection:mark-entry",
+                "kon:collection:mark-many"
+              ],
+              "hosts": [],
+              "sensitive": [
+                "clear-my-collection"
+              ]
+            }
+          },
+          "listing": {
+            "name": "Collection",
+            "category": "gaming",
+            "maturity": "beta",
+            "icon": "CircleCheckBig",
+            "keywords": [],
+            "npm": {},
+            "sharedNames": []
+          },
+          "publishedAt": "2026-12-29T17:07:40.253Z",
+          "yanked": false,
+          "yankReason": null
+        }
+      },
+      "description": "What each reader already has: marks the records of an index that they have obtained and keeps count",
+      "license": "MIT",
+      "repository": "https://github.com/Kitsuden/kitsuden-kons.git"
+    },
+    "kon-comments": {
+      "owners": [
+        "20681DA55E2C5AEF"
+      ],
+      "versions": {
+        "1.0.3": {
+          "tarball": "packages/kon-comments/kon-comments-1.0.3.tgz",
+          "signature": "packages/kon-comments/kon-comments-1.0.3.tgz.minisig",
+          "sha256": "f1434c1c97c637096c4049b4db5b9cff154a8e5fb1d244902c6b10b121df7ec3",
+          "size": 106391,
+          "contentHash": "f99c20d7323aa338af76489ddc1a7a1b22701461a3f170d36600625c5391f06b",
+          "keyId": "20681DA55E2C5AEF",
+          "manifest": {
+            "manifest": 1,
+            "id": "kon-comments",
+            "name": "Comments",
+            "version": "1.0.3",
+            "description": "Polymorphic comments with limited threads, one vote per user and moderation that hides without breaking the thread",
+            "sdk": 1,
+            "kitsuden": ">=0.9.0",
+            "license": "MIT",
+            "author": {
+              "name": "Victor Antinori Broce (https://github.com/vigogami)"
+            },
+            "repository": {
+              "type": "git",
+              "url": "https://github.com/Kitsuden/kitsuden-kons.git",
+              "directory": "kons/kon-comments"
+            },
+            "dependencies": {},
+            "tables": [
+              "comment_votes",
+              "comments"
+            ],
+            "migrations": [
+              "0001_comments.sql",
+              "0002_english_names.sql"
+            ],
+            "permissions": {
+              "scopes": [
+                "kon:comments:create-comment",
+                "kon:comments:delete-comment",
+                "kon:comments:get-thread",
+                "kon:comments:moderate-comment",
+                "kon:comments:moderate-in-bulk",
+                "kon:comments:moderation-queue",
+                "kon:comments:update-comment",
+                "kon:comments:vote-comment"
+              ],
+              "hosts": [],
+              "sensitive": [
+                "delete-comment",
+                "moderate-in-bulk"
+              ]
+            }
+          },
+          "listing": {
+            "name": "Comments",
+            "category": "content",
+            "maturity": "beta",
+            "icon": "MessageSquare",
+            "keywords": [],
+            "npm": {
+              "@paralleldrive/cuid2": "^3.3.0"
+            },
+            "sharedNames": []
+          },
+          "publishedAt": "2026-12-29T17:07:41.045Z",
+          "yanked": false,
+          "yankReason": null
+        }
+      },
+      "description": "Polymorphic comments with limited threads, one vote per user and moderation that hides without breaking the thread",
+      "license": "MIT",
+      "repository": "https://github.com/Kitsuden/kitsuden-kons.git"
+    },
+    "kon-conta": {
+      "owners": [
+        "20681DA55E2C5AEF"
+      ],
+      "versions": {
+        "1.3.0": {
+          "tarball": "packages/kon-conta/kon-conta-1.3.0.tgz",
+          "signature": "packages/kon-conta/kon-conta-1.3.0.tgz.minisig",
+          "sha256": "d31670eee2ca99b4bc3f2a893c2ff88c545181305311c287be6b408eb92f9544",
+          "size": 375866,
+          "contentHash": "da9b89fcbb8b43aeffccbfa56e466bba755961526c0e97ecf6f336de39dd785c",
+          "keyId": "20681DA55E2C5AEF",
+          "manifest": {
+            "manifest": 1,
+            "id": "kon-conta",
+            "name": "Accounting",
+            "version": "1.3.0",
+            "description": "General Ledger Engine with double entry, multi-currency, journal templates and JSONB metadata, plus what a business that bills clients runs through it: invoices, payments, work billed as quantity times rate, recurring fees, success fees, client funds, bank reconciliation, period close and an audit trail.",
+            "sdk": 1,
+            "kitsuden": ">=0.9.0",
+            "license": "MIT",
+            "author": {
+              "name": "Victor Antinori Broce (https://github.com/vigogami)"
+            },
+            "repository": {
+              "type": "git",
+              "url": "https://github.com/Kitsuden/kitsuden-kons.git",
+              "directory": "kons/kon-conta"
+            },
+            "dependencies": {},
+            "tables": [
+              "conta_accounts",
+              "conta_audit_log",
+              "conta_bank_lines",
+              "conta_counterparties",
+              "conta_currencies",
+              "conta_disbursements",
+              "conta_invoice_lines",
+              "conta_invoice_payments",
+              "conta_invoice_reminders",
+              "conta_invoices",
+              "conta_journal_templates",
+              "conta_journals",
+              "conta_ledger_entries",
+              "conta_number_sequences",
+              "conta_permissions",
+              "conta_projects",
+              "conta_recurring_fees",
+              "conta_resources",
+              "conta_settings",
+              "conta_success_fees",
+              "conta_work_entries"
+            ],
+            "migrations": [
+              "0000_initial.sql",
+              "0001_permissions_and_rls.sql",
+              "0002_system_without_user.sql",
+              "0003_agents_with_scope.sql",
+              "0004_common_agent_rule.sql",
+              "0005_english_names.sql",
+              "0006_english_rls.sql",
+              "0007_billing.sql",
+              "0008_fine_scopes_in_rls.sql",
+              "0009_external_documents.sql"
+            ],
+            "permissions": {
+              "scopes": [
+                "kon:conta:add-invoice-reminder",
+                "kon:conta:add-invoice-reminders",
+                "kon:conta:apply-template",
+                "kon:conta:bill-disbursement",
+                "kon:conta:bill-recurring-fee",
+                "kon:conta:client-funds-deposit",
+                "kon:conta:client-funds-disburse",
+                "kon:conta:client-funds-refund",
+                "kon:conta:close-period",
+                "kon:conta:create-account",
+                "kon:conta:create-counterparty",
+                "kon:conta:create-currency",
+                "kon:conta:create-disbursement",
+                "kon:conta:create-invoice",
+                "kon:conta:create-journal",
+                "kon:conta:create-project",
+                "kon:conta:create-recurring-fee",
+                "kon:conta:create-resource",
+                "kon:conta:create-success-fee",
+                "kon:conta:create-template",
+                "kon:conta:deactivate-account",
+                "kon:conta:deactivate-template",
+                "kon:conta:delete-counterparty",
+                "kon:conta:delete-disbursement",
+                "kon:conta:delete-journal",
+                "kon:conta:delete-project",
+                "kon:conta:delete-work-entry",
+                "kon:conta:get-account",
+                "kon:conta:get-aging",
+                "kon:conta:get-aging-by-client",
+                "kon:conta:get-attention",
+                "kon:conta:get-balance-sheet",
+                "kon:conta:get-bank-summary",
+                "kon:conta:get-billing-by-category",
+                "kon:conta:get-billing-by-client",
+                "kon:conta:get-client-funds-balance",
+                "kon:conta:get-client-funds-reconciliation",
+                "kon:conta:get-counterparty",
+                "kon:conta:get-disbursement",
+                "kon:conta:get-dso",
+                "kon:conta:get-income-statement",
+                "kon:conta:get-info",
+                "kon:conta:get-invoice",
+                "kon:conta:get-journal",
+                "kon:conta:get-monthly-series",
+                "kon:conta:get-my-role",
+                "kon:conta:get-period-status",
+                "kon:conta:get-project",
+                "kon:conta:get-project-profitability",
+                "kon:conta:get-resource-performance",
+                "kon:conta:get-resource-profitability",
+                "kon:conta:get-settings",
+                "kon:conta:get-t-account",
+                "kon:conta:get-template",
+                "kon:conta:get-trial-balance",
+                "kon:conta:get-wip",
+                "kon:conta:grant-permission",
+                "kon:conta:import-bank-lines",
+                "kon:conta:issue-invoice",
+                "kon:conta:list-accounts",
+                "kon:conta:list-audit-trail",
+                "kon:conta:list-bank-lines",
+                "kon:conta:list-client-funds",
+                "kon:conta:list-client-funds-transactions",
+                "kon:conta:list-counterparties",
+                "kon:conta:list-currencies",
+                "kon:conta:list-disbursements",
+                "kon:conta:list-invoices",
+                "kon:conta:list-journals",
+                "kon:conta:list-permissions",
+                "kon:conta:list-projects",
+                "kon:conta:list-recurring-fees",
+                "kon:conta:list-resources",
+                "kon:conta:list-success-fees",
+                "kon:conta:list-templates",
+                "kon:conta:list-work-entries",
+                "kon:conta:mark-invoice-delivery",
+                "kon:conta:pay-disbursement",
+                "kon:conta:post-journal",
+                "kon:conta:reconcile-bank-line",
+                "kon:conta:reconcile-suggested-lines",
+                "kon:conta:record-expense",
+                "kon:conta:record-payment",
+                "kon:conta:record-work-entry",
+                "kon:conta:reopen-period",
+                "kon:conta:reverse-journal",
+                "kon:conta:reverse-payment",
+                "kon:conta:revoke-permission",
+                "kon:conta:run-recurring-fees",
+                "kon:conta:seed-chart-of-accounts",
+                "kon:conta:settle-success-fee",
+                "kon:conta:suggest-bank-match",
+                "kon:conta:update-account",
+                "kon:conta:update-counterparty",
+                "kon:conta:update-invoice-draft",
+                "kon:conta:update-journal",
+                "kon:conta:update-project",
+                "kon:conta:update-recurring-fee",
+                "kon:conta:update-resource",
+                "kon:conta:update-settings",
+                "kon:conta:update-success-fee",
+                "kon:conta:update-template",
+                "kon:conta:update-work-entry",
+                "kon:conta:validate-journal",
+                "kon:conta:void-invoice"
+              ],
+              "hosts": [],
+              "sensitive": [
+                "bill-recurring-fee",
+                "client-funds-deposit",
+                "client-funds-disburse",
+                "client-funds-refund",
+                "close-period",
+                "deactivate-account",
+                "deactivate-template",
+                "delete-counterparty",
+                "delete-disbursement",
+                "delete-journal",
+                "delete-project",
+                "delete-work-entry",
+                "grant-permission",
+                "issue-invoice",
+                "post-journal",
+                "reconcile-bank-line",
+                "reconcile-suggested-lines",
+                "record-expense",
+                "record-payment",
+                "reopen-period",
+                "reverse-journal",
+                "reverse-payment",
+                "revoke-permission",
+                "run-recurring-fees",
+                "seed-chart-of-accounts",
+                "settle-success-fee",
+                "update-settings",
+                "void-invoice"
+              ]
+            }
+          },
+          "listing": {
+            "name": "Accounting",
+            "category": "business",
+            "maturity": "beta",
+            "icon": "Landmark",
+            "keywords": [],
+            "npm": {
+              "@hono/zod-validator": "^0.9.1",
+              "@paralleldrive/cuid2": "^3.3.0",
+              "date-fns": "^3.6.0",
+              "dayjs": "^1.11.20",
+              "decimal.js": "^10.6.0"
+            },
+            "sharedNames": []
+          },
+          "publishedAt": "2026-12-29T17:07:41.866Z",
+          "yanked": false,
+          "yankReason": null
+        }
+      },
+      "description": "General Ledger Engine with double entry, multi-currency, journal templates and JSONB metadata, plus what a business that bills clients runs through it: invoices, payments, work billed as quantity times rate, recurring fees, success fees, client funds, bank reconciliation, period close and an audit trail.",
+      "license": "MIT",
+      "repository": "https://github.com/Kitsuden/kitsuden-kons.git"
+    },
+    "kon-crm": {
+      "owners": [
+        "20681DA55E2C5AEF"
+      ],
+      "versions": {
+        "1.3.2": {
+          "tarball": "packages/kon-crm/kon-crm-1.3.2.tgz",
+          "signature": "packages/kon-crm/kon-crm-1.3.2.tgz.minisig",
+          "sha256": "0824b5f1a48be8919023dfbc59b07dd52d70ae0252bc3bcf5cc03c8d05b2ca06",
+          "size": 392706,
+          "contentHash": "508fbd2c836389b30a236ea5ce5fa78bff1a5a3bb496ce3886ea9c62bdb6b454",
+          "keyId": "20681DA55E2C5AEF",
+          "manifest": {
+            "manifest": 1,
+            "id": "kon-crm",
+            "name": "Kitsuden CRM",
+            "version": "1.3.2",
+            "description": "Complete CRM & Pipeline Management system. Includes contacts, companies, deal pipelines with Kanban view, activities, and sales automation.",
+            "sdk": 1,
+            "kitsuden": ">=0.8.0",
+            "license": "MIT",
+            "author": {
+              "name": "Victor Antinori Broce (https://github.com/vigogami)"
+            },
+            "repository": {
+              "type": "git",
+              "url": "https://github.com/Kitsuden/kitsuden-kons.git",
+              "directory": "kons/kon-crm"
+            },
+            "dependencies": {
+              "kon-media": "*"
+            },
+            "tables": [
+              "crm_access_grants",
+              "crm_activities",
+              "crm_capture_forms",
+              "crm_companies",
+              "crm_contacts",
+              "crm_counters",
+              "crm_deal_contacts",
+              "crm_deal_lines",
+              "crm_deals",
+              "crm_document_templates",
+              "crm_documents",
+              "crm_entity_configs",
+              "crm_evidence_kinds",
+              "crm_evidence_policy",
+              "crm_inbound_emails",
+              "crm_inbox_events",
+              "crm_inbox_mailboxes",
+              "crm_inbox_messages",
+              "crm_inbox_threads",
+              "crm_merge_requests",
+              "crm_observations",
+              "crm_pipeline_stages",
+              "crm_pipelines",
+              "crm_portal_links",
+              "crm_quotes",
+              "crm_sales_targets",
+              "crm_saved_views",
+              "crm_score_models",
+              "crm_stage_transitions",
+              "crm_suppressions"
+            ],
+            "migrations": [
+              "0000_initial.sql",
+              "0001_crm_builder_phase1.sql",
+              "0002_media_integration.sql",
+              "0003_lost_reason.sql",
+              "0004_team_rls.sql",
+              "0005_system_without_user.sql",
+              "0006_english_names.sql",
+              "0007_english_rls.sql",
+              "0008_access_and_suppressions.sql",
+              "0009_crm_platform.sql",
+              "0010_work_details.sql",
+              "0011_observations.sql",
+              "0012_inbound_email.sql",
+              "0013_sales.sql",
+              "0014_entity_types_in_core.sql",
+              "0015_inbox.sql",
+              "0016_reference_scope.sql"
+            ],
+            "permissions": {
+              "scopes": [
+                "kon:crm:accept-observation",
+                "kon:crm:accept-quote",
+                "kon:crm:add-deal-contact",
+                "kon:crm:add-deal-line",
+                "kon:crm:add-mailbox",
+                "kon:crm:add-suppression",
+                "kon:crm:apply-preset",
+                "kon:crm:capture-lead",
+                "kon:crm:complete-activity",
+                "kon:crm:configure-stage",
+                "kon:crm:count-deals",
+                "kon:crm:create-activity",
+                "kon:crm:create-capture-form",
+                "kon:crm:create-company",
+                "kon:crm:create-contact",
+                "kon:crm:create-deal",
+                "kon:crm:create-document",
+                "kon:crm:create-document-template",
+                "kon:crm:create-entity",
+                "kon:crm:create-pipeline",
+                "kon:crm:create-portal-link",
+                "kon:crm:create-quote",
+                "kon:crm:create-saved-view",
+                "kon:crm:create-stage",
+                "kon:crm:decide-merge-request",
+                "kon:crm:delete-activity",
+                "kon:crm:delete-capture-form",
+                "kon:crm:delete-company",
+                "kon:crm:delete-contact",
+                "kon:crm:delete-deal",
+                "kon:crm:delete-document",
+                "kon:crm:delete-pipeline",
+                "kon:crm:delete-saved-view",
+                "kon:crm:delete-stage",
+                "kon:crm:ensure-company-billing-client",
+                "kon:crm:ensure-contact-billing-client",
+                "kon:crm:ensure-deal-project",
+                "kon:crm:find-contact-duplicates",
+                "kon:crm:get-activity",
+                "kon:crm:get-agenda",
+                "kon:crm:get-agent-guide",
+                "kon:crm:get-board",
+                "kon:crm:get-company",
+                "kon:crm:get-contact",
+                "kon:crm:get-cycle-times",
+                "kon:crm:get-deal",
+                "kon:crm:get-deal-brief",
+                "kon:crm:get-deal-history",
+                "kon:crm:get-evidence-policy",
+                "kon:crm:get-forecast",
+                "kon:crm:get-my-access",
+                "kon:crm:get-pipeline",
+                "kon:crm:get-quote",
+                "kon:crm:get-report",
+                "kon:crm:get-score-model",
+                "kon:crm:get-stats",
+                "kon:crm:get-thread",
+                "kon:crm:get-work-summary",
+                "kon:crm:grant-access",
+                "kon:crm:import-contacts",
+                "kon:crm:list-access-grants",
+                "kon:crm:list-activities",
+                "kon:crm:list-activity-kinds",
+                "kon:crm:list-agent-presets",
+                "kon:crm:list-capture-forms",
+                "kon:crm:list-companies",
+                "kon:crm:list-contacts",
+                "kon:crm:list-deal-contacts",
+                "kon:crm:list-deal-documents",
+                "kon:crm:list-deal-lines",
+                "kon:crm:list-deals",
+                "kon:crm:list-document-templates",
+                "kon:crm:list-documents",
+                "kon:crm:list-entities",
+                "kon:crm:list-events",
+                "kon:crm:list-inbound-emails",
+                "kon:crm:list-mailboxes",
+                "kon:crm:list-merge-requests",
+                "kon:crm:list-observations",
+                "kon:crm:list-pipelines",
+                "kon:crm:list-portal-links",
+                "kon:crm:list-presets",
+                "kon:crm:list-quotes",
+                "kon:crm:list-saved-views",
+                "kon:crm:list-score-model-versions",
+                "kon:crm:list-stale-deals",
+                "kon:crm:list-suppressions",
+                "kon:crm:list-targets",
+                "kon:crm:list-threads",
+                "kon:crm:list-work",
+                "kon:crm:log-deal-work",
+                "kon:crm:merge-contacts",
+                "kon:crm:move-deal",
+                "kon:crm:preview-client-portal",
+                "kon:crm:propose-deal-update",
+                "kon:crm:read-client-portal",
+                "kon:crm:recalculate-scores",
+                "kon:crm:receive-inbound-email",
+                "kon:crm:record-deal-expense",
+                "kon:crm:record-observation",
+                "kon:crm:reject-observation",
+                "kon:crm:reject-quote",
+                "kon:crm:remove-deal-contact",
+                "kon:crm:remove-deal-line",
+                "kon:crm:remove-mailbox",
+                "kon:crm:remove-suppression",
+                "kon:crm:render-document-template",
+                "kon:crm:reopen-activity",
+                "kon:crm:reorder-deals",
+                "kon:crm:revoke-access",
+                "kon:crm:revoke-portal-link",
+                "kon:crm:schedule-recheck",
+                "kon:crm:score-contact",
+                "kon:crm:send-mail",
+                "kon:crm:send-quote",
+                "kon:crm:set-target",
+                "kon:crm:set-thread-visibility",
+                "kon:crm:submit-capture-form",
+                "kon:crm:sync-mailbox",
+                "kon:crm:update-activity",
+                "kon:crm:update-capture-form",
+                "kon:crm:update-company",
+                "kon:crm:update-contact",
+                "kon:crm:update-deal",
+                "kon:crm:update-deal-line",
+                "kon:crm:update-document",
+                "kon:crm:update-document-template",
+                "kon:crm:update-entity",
+                "kon:crm:update-evidence-policy",
+                "kon:crm:update-mailbox",
+                "kon:crm:update-pipeline",
+                "kon:crm:update-score-model",
+                "kon:crm:update-stage",
+                "kon:crm:validate-move",
+                "kon:crm:view-timeline"
+              ],
+              "hosts": [
+                "gmail.googleapis.com",
+                "graph.microsoft.com",
+                "www.googleapis.com"
+              ],
+              "sensitive": [
+                "apply-preset",
+                "create-capture-form",
+                "create-portal-link",
+                "delete-activity",
+                "delete-capture-form",
+                "delete-company",
+                "delete-contact",
+                "delete-deal",
+                "delete-document",
+                "delete-pipeline",
+                "delete-stage",
+                "grant-access",
+                "propose-deal-update",
+                "remove-deal-line",
+                "remove-mailbox",
+                "remove-suppression",
+                "revoke-access",
+                "send-mail",
+                "update-capture-form",
+                "update-evidence-policy",
+                "update-score-model"
+              ]
+            }
+          },
+          "listing": {
+            "name": "Kitsuden CRM",
+            "category": "business",
+            "maturity": "beta",
+            "icon": "Briefcase",
+            "keywords": [],
+            "npm": {
+              "@paralleldrive/cuid2": "^3.3.0"
+            },
+            "sharedNames": []
+          },
+          "publishedAt": "2026-12-29T17:07:42.695Z",
+          "yanked": false,
+          "yankReason": null
+        }
+      },
+      "description": "Complete CRM & Pipeline Management system. Includes contacts, companies, deal pipelines with Kanban view, activities, and sales automation.",
+      "license": "MIT",
+      "repository": "https://github.com/Kitsuden/kitsuden-kons.git"
+    },
+    "kon-dc": {
+      "owners": [
+        "20681DA55E2C5AEF"
+      ],
+      "versions": {
+        "0.6.0": {
+          "tarball": "packages/kon-dc/kon-dc-0.6.0.tgz",
+          "signature": "packages/kon-dc/kon-dc-0.6.0.tgz.minisig",
+          "sha256": "1aef13ca1518fa28ba90adc0e85de1c80eb009ad0298545d3370ebc6f165bcfb",
+          "size": 666958,
+          "contentHash": "1e9911ecfa6e75de2142c0791a6939ecf95ccafa867fccd18fd362ff7c4df1ad",
+          "keyId": "20681DA55E2C5AEF",
+          "manifest": {
+            "manifest": 1,
+            "id": "kon-dc",
+            "name": "Discord",
+            "version": "0.6.0",
+            "description": "Discord bots built from declarative blueprints: modules you switch on per server, slash commands over HTTP and a separate Go gateway worker",
+            "sdk": 1,
+            "kitsuden": ">=0.9.0",
+            "license": "MIT",
+            "author": {
+              "name": "Victor Antinori Broce (https://github.com/vigogami)"
+            },
+            "repository": null,
+            "dependencies": {},
+            "tables": [
+              "dc_activity",
+              "dc_blueprints",
+              "dc_characters",
+              "dc_gateway_workers",
+              "dc_global_inventory",
+              "dc_global_wallets",
+              "dc_guild_modules",
+              "dc_guild_plans",
+              "dc_guilds",
+              "dc_health",
+              "dc_inventory",
+              "dc_items",
+              "dc_kv",
+              "dc_list_members",
+              "dc_message_cache",
+              "dc_panels",
+              "dc_problems",
+              "dc_profiles",
+              "dc_schedules",
+              "dc_voice_sessions",
+              "dc_wallets"
+            ],
+            "migrations": [
+              "0000_initial.sql",
+              "0001_rewards_and_schedules.sql",
+              "0002_global_profiles.sql",
+              "0003_item_catalog.sql",
+              "0004_voice.sql",
+              "0005_activity.sql",
+              "0006_characters.sql",
+              "0007_message_cache.sql",
+              "0008_guild_locale.sql",
+              "0009_guild_plans.sql",
+              "0012_furniture.sql",
+              "0013_watchtower.sql"
+            ],
+            "permissions": {
+              "scopes": [
+                "kon:dc:add-guild-emoji",
+                "kon:dc:cancel-guild-schedule",
+                "kon:dc:check-permissions",
+                "kon:dc:create-blueprint",
+                "kon:dc:delete-blueprint",
+                "kon:dc:delete-guild-emoji",
+                "kon:dc:delete-item",
+                "kon:dc:delete-panel",
+                "kon:dc:events-feed",
+                "kon:dc:export",
+                "kon:dc:gateway-config",
+                "kon:dc:generate-blueprint",
+                "kon:dc:get-blueprint",
+                "kon:dc:get-blueprint-schema",
+                "kon:dc:get-contract",
+                "kon:dc:get-gateway-state",
+                "kon:dc:get-guild-activity",
+                "kon:dc:get-guild-economy",
+                "kon:dc:get-guild-member",
+                "kon:dc:get-guild-plan",
+                "kon:dc:get-overview",
+                "kon:dc:get-permissions-check",
+                "kon:dc:get-status",
+                "kon:dc:get-step-catalog",
+                "kon:dc:get-watchtower",
+                "kon:dc:get-welcome-card-picture",
+                "kon:dc:import",
+                "kon:dc:import-guild-levels",
+                "kon:dc:ingest-gateway-events",
+                "kon:dc:install-template",
+                "kon:dc:list-blueprints",
+                "kon:dc:list-feed-states",
+                "kon:dc:list-guild-channels",
+                "kon:dc:list-guild-commands",
+                "kon:dc:list-guild-emojis",
+                "kon:dc:list-guild-modules",
+                "kon:dc:list-guild-roles",
+                "kon:dc:list-guild-schedules",
+                "kon:dc:list-guilds",
+                "kon:dc:list-items",
+                "kon:dc:list-modules",
+                "kon:dc:list-panels",
+                "kon:dc:list-problems",
+                "kon:dc:list-templates",
+                "kon:dc:member-buy",
+                "kon:dc:member-callback",
+                "kon:dc:member-guild",
+                "kon:dc:member-login",
+                "kon:dc:member-logout",
+                "kon:dc:member-page",
+                "kon:dc:member-page-script",
+                "kon:dc:post-panel",
+                "kon:dc:propose-guild-changes",
+                "kon:dc:receive-interaction",
+                "kon:dc:refresh-panels",
+                "kon:dc:register-guild",
+                "kon:dc:remove-welcome-card-picture",
+                "kon:dc:report-gateway-state",
+                "kon:dc:resolve-problem",
+                "kon:dc:save-item",
+                "kon:dc:set-guild-module",
+                "kon:dc:set-guild-plan",
+                "kon:dc:set-member-balance",
+                "kon:dc:set-welcome-card-picture",
+                "kon:dc:sync-guild-commands",
+                "kon:dc:update-blueprint",
+                "kon:dc:validate-blueprint"
+              ],
+              "hosts": [
+                "api.kick.com",
+                "api.search.brave.com",
+                "api.twitch.tv",
+                "bsky.app",
+                "cdn.discordapp.com",
+                "discord.com",
+                "id.kick.com",
+                "id.twitch.tv",
+                "media.discordapp.net",
+                "mee6.xyz",
+                "public.api.bsky.app",
+                "store.steampowered.com",
+                "www.googleapis.com",
+                "www.reddit.com",
+                "www.youtube.com"
+              ],
+              "sensitive": [
+                "cancel-guild-schedule",
+                "delete-blueprint",
+                "delete-guild-emoji",
+                "delete-item",
+                "delete-panel",
+                "import",
+                "remove-welcome-card-picture"
+              ]
+            }
+          },
+          "listing": {
+            "name": "Discord",
+            "category": "content",
+            "maturity": "experimental",
+            "icon": "Network",
+            "keywords": [],
+            "npm": {
+              "re2js": "2.10.0"
+            },
+            "sharedNames": []
+          },
+          "publishedAt": "2026-12-29T17:07:43.584Z",
+          "yanked": false,
+          "yankReason": null
+        }
+      },
+      "description": "Discord bots built from declarative blueprints: modules you switch on per server, slash commands over HTTP and a separate Go gateway worker",
+      "license": "MIT",
+      "repository": null
+    },
+    "kon-directory": {
+      "owners": [
+        "20681DA55E2C5AEF"
+      ],
+      "versions": {
+        "1.2.0": {
+          "tarball": "packages/kon-directory/kon-directory-1.2.0.tgz",
+          "signature": "packages/kon-directory/kon-directory-1.2.0.tgz.minisig",
+          "sha256": "6ab35ac464a8f8da8d020a6bae0d9f0961385db70c6ce846a581b7572b9c97b1",
+          "size": 111402,
+          "contentHash": "6d8f32230ffd4919e5d8c03138a18e0c046e677be621f75ace4fd1f63eeaf841",
+          "keyId": "20681DA55E2C5AEF",
+          "manifest": {
+            "manifest": 1,
+            "id": "kon-directory",
+            "name": "Employee Directory",
+            "version": "1.2.0",
+            "description": "Employee profiles, departments, positions, and organizational hierarchy.",
+            "sdk": 1,
+            "kitsuden": ">=0.7.0",
+            "license": "MIT",
+            "author": {
+              "name": "Victor Antinori Broce (https://github.com/vigogami)"
+            },
+            "repository": {
+              "type": "git",
+              "url": "https://github.com/Kitsuden/kitsuden-kons.git",
+              "directory": "kons/kon-directory"
+            },
+            "dependencies": {
+              "kon-media": "*"
+            },
+            "tables": [
+              "directory_departments",
+              "directory_employee_documents",
+              "directory_employees",
+              "directory_org_chart_cache",
+              "directory_organizations",
+              "directory_positions"
+            ],
+            "migrations": [
+              "0000_base_schema.sql",
+              "0001_rename_tables.sql",
+              "0002_entry_security.sql",
+              "0003_system_without_user.sql",
+              "0004_effective_admin.sql",
+              "0005_english_names.sql",
+              "0006_english_rls.sql"
+            ],
+            "permissions": {
+              "scopes": [
+                "kon:directory:add-employee-document",
+                "kon:directory:create-department",
+                "kon:directory:create-employee",
+                "kon:directory:create-organization",
+                "kon:directory:create-position",
+                "kon:directory:get-department",
+                "kon:directory:get-directory-stats",
+                "kon:directory:get-employee",
+                "kon:directory:get-org-chart",
+                "kon:directory:get-organization",
+                "kon:directory:get-reporting-chain",
+                "kon:directory:list-departments",
+                "kon:directory:list-employee-documents",
+                "kon:directory:list-employees",
+                "kon:directory:list-organizations",
+                "kon:directory:list-positions",
+                "kon:directory:offboard-employee",
+                "kon:directory:search-directory",
+                "kon:directory:update-employee"
+              ],
+              "hosts": [],
+              "sensitive": [
+                "offboard-employee"
+              ]
+            }
+          },
+          "listing": {
+            "name": "Employee Directory",
+            "category": "business",
+            "maturity": "beta",
+            "icon": "Contact",
+            "keywords": [],
+            "npm": {},
+            "sharedNames": []
+          },
+          "publishedAt": "2026-12-29T17:07:44.375Z",
+          "yanked": false,
+          "yankReason": null
+        }
+      },
+      "description": "Employee profiles, departments, positions, and organizational hierarchy.",
+      "license": "MIT",
+      "repository": "https://github.com/Kitsuden/kitsuden-kons.git"
+    },
+    "kon-dms": {
+      "owners": [
+        "20681DA55E2C5AEF"
+      ],
+      "versions": {
+        "2.2.1": {
+          "tarball": "packages/kon-dms/kon-dms-2.2.1.tgz",
+          "signature": "packages/kon-dms/kon-dms-2.2.1.tgz.minisig",
+          "sha256": "658286e03f77cd7533dfd510cbe8adcf6b2e10ca98d3a7aa40f343b77543f329",
+          "size": 200180,
+          "contentHash": "a7867b9f92c1a5a34c6e542b43c29da65128a7f9da248792fa4a9c214c4e10c3",
+          "keyId": "20681DA55E2C5AEF",
+          "manifest": {
+            "manifest": 1,
+            "id": "kon-dms",
+            "name": "Document Management System",
+            "version": "2.2.1",
+            "description": "Versioned document management with hierarchical categories, approval workflows, semantic versioning, and comprehensive audit trail. Optimized for manuals and corporate documentation.",
+            "sdk": 1,
+            "kitsuden": ">=0.7.0",
+            "license": "MIT",
+            "author": {
+              "name": "Victor Antinori Broce (https://github.com/vigogami)"
+            },
+            "repository": {
+              "type": "git",
+              "url": "https://github.com/Kitsuden/kitsuden-kons.git",
+              "directory": "kons/kon-dms"
+            },
+            "dependencies": {},
+            "tables": [
+              "dms_access_log",
+              "dms_categories",
+              "dms_document_acknowledgments",
+              "dms_document_comments",
+              "dms_document_diagrams",
+              "dms_document_files",
+              "dms_document_relations",
+              "dms_document_slug_history",
+              "dms_document_versions",
+              "dms_documents",
+              "dms_workflow_notifications"
+            ],
+            "migrations": [
+              "0000_base_schema.sql",
+              "0001_workflow_notifications.sql",
+              "0002_slug_history_and_fts.sql",
+              "0003_comments.sql",
+              "0004_diagrams.sql",
+              "0005_user_ids_and_rls.sql",
+              "0006_system_without_user.sql",
+              "0007_effective_admin.sql",
+              "0008_sizes_as_bigint.sql",
+              "0009_english_names.sql",
+              "0010_english_rls.sql"
+            ],
+            "permissions": {
+              "scopes": [
+                "kon:dms:acknowledge-read",
+                "kon:dms:archive-document",
+                "kon:dms:create-comment",
+                "kon:dms:create-diagram",
+                "kon:dms:create-document",
+                "kon:dms:create-document-from-template",
+                "kon:dms:create-folder",
+                "kon:dms:create-relation",
+                "kon:dms:create-version",
+                "kon:dms:delete-comment",
+                "kon:dms:delete-diagram",
+                "kon:dms:download-file",
+                "kon:dms:export-folder",
+                "kon:dms:export-version-html",
+                "kon:dms:export-version-markdown",
+                "kon:dms:get-audit",
+                "kon:dms:get-document",
+                "kon:dms:get-folder-tree",
+                "kon:dms:get-stats",
+                "kon:dms:get-version",
+                "kon:dms:import-documents",
+                "kon:dms:list-comments",
+                "kon:dms:list-diagrams",
+                "kon:dms:list-documents",
+                "kon:dms:list-folders",
+                "kon:dms:list-incoming-links",
+                "kon:dms:list-notices",
+                "kon:dms:list-read-acknowledgments",
+                "kon:dms:list-versions",
+                "kon:dms:mark-notice-read",
+                "kon:dms:mark-notices-read",
+                "kon:dms:open-document-by-code",
+                "kon:dms:publish-version",
+                "kon:dms:read-document",
+                "kon:dms:resolve-comment",
+                "kon:dms:review-version",
+                "kon:dms:search-documents",
+                "kon:dms:submit-version-for-review",
+                "kon:dms:update-comment",
+                "kon:dms:update-diagram",
+                "kon:dms:update-document",
+                "kon:dms:update-version",
+                "kon:dms:upload-file"
+              ],
+              "hosts": [],
+              "sensitive": [
+                "archive-document",
+                "delete-comment",
+                "delete-diagram",
+                "import-documents",
+                "publish-version"
+              ]
+            }
+          },
+          "listing": {
+            "name": "Document Management System",
+            "category": "business",
+            "maturity": "beta",
+            "icon": "FileStack",
+            "keywords": [],
+            "npm": {},
+            "sharedNames": []
+          },
+          "publishedAt": "2026-12-29T17:07:45.178Z",
+          "yanked": false,
+          "yankReason": null
+        }
+      },
+      "description": "Versioned document management with hierarchical categories, approval workflows, semantic versioning, and comprehensive audit trail. Optimized for manuals and corporate documentation.",
+      "license": "MIT",
+      "repository": "https://github.com/Kitsuden/kitsuden-kons.git"
+    },
+    "kon-ecommerce": {
+      "owners": [
+        "20681DA55E2C5AEF"
+      ],
+      "versions": {
+        "1.3.1": {
+          "tarball": "packages/kon-ecommerce/kon-ecommerce-1.3.1.tgz",
+          "signature": "packages/kon-ecommerce/kon-ecommerce-1.3.1.tgz.minisig",
+          "sha256": "f5242c43d4bc08d05c6ee5fab0547e68b568c1e52be72e8da53e4f2b042c833c",
+          "size": 71889,
+          "contentHash": "3da8b7ce64f7ed4432489c9775fc8ddca4393bf0dd03aaf03429c6eb39420964",
+          "keyId": "20681DA55E2C5AEF",
+          "manifest": {
+            "manifest": 1,
+            "id": "kon-ecommerce",
+            "name": "Shop",
+            "version": "1.3.1",
+            "description": "Sale of digital products and made-to-order items: online payment, downloads and license keys, discount codes and order emails. It is not a large-catalog ecommerce: it covers what Shopify makes expensive and Etsy charges for.",
+            "sdk": 1,
+            "kitsuden": ">=0.9.0",
+            "license": "MIT",
+            "author": {
+              "name": "Victor Antinori Broce (https://github.com/vigogami)"
+            },
+            "repository": {
+              "type": "git",
+              "url": "https://github.com/Kitsuden/kitsuden-kons.git",
+              "directory": "kons/kon-ecommerce"
+            },
+            "dependencies": {
+              "kon-media": "*"
+            },
+            "tables": [
+              "shop_entitlements",
+              "shop_license_keys",
+              "shop_order_items",
+              "shop_order_links",
+              "shop_orders",
+              "shop_product_files",
+              "shop_products",
+              "shop_promotions",
+              "shop_variants"
+            ],
+            "migrations": [
+              "0001_shop.sql",
+              "0002_secure_orders.sql",
+              "0003_system_without_user.sql",
+              "0004_agents_with_scope.sql",
+              "0005_common_agent_rule.sql",
+              "0006_english_names.sql",
+              "0007_english_rls.sql",
+              "0008_checkout_delivery_coupons.sql",
+              "0009_rls_checkout_delivery.sql"
+            ],
+            "permissions": {
+              "scopes": [
+                "kon:ecommerce:add-license-keys",
+                "kon:ecommerce:attach-product-file",
+                "kon:ecommerce:change-order-status",
+                "kon:ecommerce:create-order",
+                "kon:ecommerce:create-product",
+                "kon:ecommerce:create-promotion",
+                "kon:ecommerce:create-variant",
+                "kon:ecommerce:delete-product",
+                "kon:ecommerce:deliver-order",
+                "kon:ecommerce:detach-product-file",
+                "kon:ecommerce:download-my-file",
+                "kon:ecommerce:get-my-order",
+                "kon:ecommerce:get-order",
+                "kon:ecommerce:get-product",
+                "kon:ecommerce:list-my-orders",
+                "kon:ecommerce:list-orders",
+                "kon:ecommerce:list-panel-products",
+                "kon:ecommerce:list-product-files",
+                "kon:ecommerce:list-products",
+                "kon:ecommerce:list-promotions",
+                "kon:ecommerce:pay-my-order",
+                "kon:ecommerce:request-my-orders-link",
+                "kon:ecommerce:update-product",
+                "kon:ecommerce:update-promotion",
+                "kon:ecommerce:update-variant"
+              ],
+              "hosts": [],
+              "sensitive": [
+                "add-license-keys",
+                "change-order-status",
+                "create-promotion",
+                "delete-product",
+                "detach-product-file",
+                "update-promotion"
+              ]
+            }
+          },
+          "listing": {
+            "name": "Shop",
+            "category": "business",
+            "maturity": "beta",
+            "icon": "ShoppingBag",
+            "keywords": [],
+            "npm": {
+              "@paralleldrive/cuid2": "^3.3.0"
+            },
+            "sharedNames": [
+              "events.namespaces"
+            ]
+          },
+          "publishedAt": "2026-12-29T17:07:45.972Z",
+          "yanked": false,
+          "yankReason": null
+        }
+      },
+      "description": "Sale of digital products and made-to-order items: online payment, downloads and license keys, discount codes and order emails. It is not a large-catalog ecommerce: it covers what Shopify makes expensive and Etsy charges for.",
+      "license": "MIT",
+      "repository": "https://github.com/Kitsuden/kitsuden-kons.git"
+    },
+    "kon-esports": {
+      "owners": [
+        "20681DA55E2C5AEF"
+      ],
+      "versions": {
+        "1.1.1": {
+          "tarball": "packages/kon-esports/kon-esports-1.1.1.tgz",
+          "signature": "packages/kon-esports/kon-esports-1.1.1.tgz.minisig",
+          "sha256": "b8df225d61f894b161d24ee83c5651d0f9891e944ef2c65b2c4bfceae3a9c282",
+          "size": 292864,
+          "contentHash": "b7ac869d3d83a104a3aaf718d8b89f2d29acab8536ebba7c7bfc1ad1e30bab01",
+          "keyId": "20681DA55E2C5AEF",
+          "manifest": {
+            "manifest": 1,
+            "id": "kon-esports",
+            "name": "Esports",
+            "version": "1.1.1",
+            "description": "Complete esports competitive ecosystem with players, teams, tournaments, and match tracking.",
+            "sdk": 1,
+            "kitsuden": ">=0.9.0",
+            "license": "MIT",
+            "author": {
+              "name": "Victor Antinori Broce (https://github.com/vigogami)"
+            },
+            "repository": {
+              "type": "git",
+              "url": "https://github.com/Kitsuden/kitsuden-kons.git",
+              "directory": "kons/kon-esports"
+            },
+            "dependencies": {
+              "kon-games": "*",
+              "kon-media": "*"
+            },
+            "tables": [
+              "esports_match_reports",
+              "esports_matches",
+              "esports_notifications",
+              "esports_phase_entries",
+              "esports_phases",
+              "esports_players",
+              "esports_players_to_teams",
+              "esports_prize_pool_snapshots",
+              "esports_pro_matches",
+              "esports_report_evidence",
+              "esports_stations",
+              "esports_streams",
+              "esports_team_invites",
+              "esports_teams",
+              "esports_tournament_participants",
+              "esports_tournaments"
+            ],
+            "migrations": [
+              "0000_base_schema.sql",
+              "0001_rename_tables.sql",
+              "0002_bracket_engine.sql",
+              "0003_player_country.sql",
+              "0004_round_robin.sql",
+              "0005_phases_checkin.sql",
+              "0006_external_identity.sql",
+              "0007_public_registration.sql",
+              "0008_online_operations.sql",
+              "0009_prize_pool_history.sql",
+              "0010_guest_registration.sql",
+              "0011_evidence_fields_swiss.sql",
+              "0012_scene_matches.sql",
+              "0013_invite_binds_player.sql",
+              "0014_guests_off_by_default.sql",
+              "0015_english_names.sql"
+            ],
+            "permissions": {
+              "scopes": [
+                "kon:esports:accept-invitation",
+                "kon:esports:advance-phase",
+                "kon:esports:assign-station",
+                "kon:esports:check-in",
+                "kon:esports:check-in-status",
+                "kon:esports:check-in-window",
+                "kon:esports:confirm-notices",
+                "kon:esports:create-my-team",
+                "kon:esports:create-player",
+                "kon:esports:create-scene-match",
+                "kon:esports:create-station",
+                "kon:esports:create-stream",
+                "kon:esports:create-team",
+                "kon:esports:create-tournament",
+                "kon:esports:delete-my-registration",
+                "kon:esports:delete-player",
+                "kon:esports:delete-scene-match",
+                "kon:esports:delete-set",
+                "kon:esports:delete-team",
+                "kon:esports:delete-tournament",
+                "kon:esports:fail-notice",
+                "kon:esports:generate-bracket",
+                "kon:esports:get-bracket",
+                "kon:esports:get-invitation",
+                "kon:esports:get-player",
+                "kon:esports:get-prize-pool",
+                "kon:esports:get-set",
+                "kon:esports:get-team",
+                "kon:esports:get-tournament",
+                "kon:esports:guest-check-in",
+                "kon:esports:guest-withdraw",
+                "kon:esports:import-sources",
+                "kon:esports:import-tournament",
+                "kon:esports:invite-to-team",
+                "kon:esports:list-phases",
+                "kon:esports:list-players",
+                "kon:esports:list-scene-matches",
+                "kon:esports:list-sets",
+                "kon:esports:list-stations",
+                "kon:esports:list-teams",
+                "kon:esports:list-tournaments",
+                "kon:esports:move-in-stream-queue",
+                "kon:esports:my-guest-registration",
+                "kon:esports:my-registration",
+                "kon:esports:next-swiss-round",
+                "kon:esports:overall-standings",
+                "kon:esports:pending-notices",
+                "kon:esports:pending-reports",
+                "kon:esports:phase-results",
+                "kon:esports:plan-phases",
+                "kon:esports:register-guest",
+                "kon:esports:register-me",
+                "kon:esports:register-my-team",
+                "kon:esports:register-participant",
+                "kon:esports:reject-invitation",
+                "kon:esports:report-my-set",
+                "kon:esports:report-set",
+                "kon:esports:report-set-manual",
+                "kon:esports:reports-status",
+                "kon:esports:resolve-no-shows",
+                "kon:esports:round-robin-standings",
+                "kon:esports:sign-result",
+                "kon:esports:start-phase",
+                "kon:esports:stream-queue",
+                "kon:esports:swiss-cut",
+                "kon:esports:swiss-standings",
+                "kon:esports:sync-prize-pool",
+                "kon:esports:team-roster",
+                "kon:esports:tournament-public-card",
+                "kon:esports:tournament-sets",
+                "kon:esports:tournament-streams",
+                "kon:esports:undo-check-in",
+                "kon:esports:update-player",
+                "kon:esports:update-scene-match",
+                "kon:esports:update-team",
+                "kon:esports:update-tournament",
+                "kon:esports:where-do-i-play",
+                "kon:esports:withdraw-participant"
+              ],
+              "hosts": [
+                "api.start.gg",
+                "matcherino.com"
+              ],
+              "sensitive": [
+                "delete-my-registration",
+                "delete-player",
+                "delete-scene-match",
+                "delete-set",
+                "delete-team",
+                "delete-tournament",
+                "generate-bracket",
+                "guest-withdraw",
+                "import-tournament",
+                "plan-phases",
+                "resolve-no-shows",
+                "undo-check-in"
+              ]
+            }
+          },
+          "listing": {
+            "name": "Esports",
+            "category": "gaming",
+            "maturity": "beta",
+            "icon": "Trophy",
+            "keywords": [],
+            "npm": {},
+            "sharedNames": []
+          },
+          "publishedAt": "2026-12-29T17:07:47.575Z",
+          "yanked": false,
+          "yankReason": null
+        }
+      },
+      "description": "Complete esports competitive ecosystem with players, teams, tournaments, and match tracking.",
+      "license": "MIT",
+      "repository": "https://github.com/Kitsuden/kitsuden-kons.git"
+    },
+    "kon-formulas": {
+      "owners": [
+        "20681DA55E2C5AEF"
+      ],
+      "versions": {
+        "1.1.0": {
+          "tarball": "packages/kon-formulas/kon-formulas-1.1.0.tgz",
+          "signature": "packages/kon-formulas/kon-formulas-1.1.0.tgz.minisig",
+          "sha256": "561a1532b97aac6e70f089961e25999845f53c0ad38be473ecedf2856c60e052",
+          "size": 17008,
+          "contentHash": "6588f93fee71cb091cff84672fca89e0ce71e132ef606aaf71fd6fe1f78195b0",
+          "keyId": "20681DA55E2C5AEF",
+          "manifest": {
+            "manifest": 1,
+            "id": "kon-formulas",
+            "name": "Formulas",
+            "version": "1.1.0",
+            "description": "Game formula engine: safe allowlist evaluator, derived stat systems with dependency resolution",
+            "sdk": 1,
+            "kitsuden": ">=0.9.0",
+            "license": "MIT",
+            "author": {
+              "name": "Victor Antinori Broce (https://github.com/vigogami)"
+            },
+            "repository": {
+              "type": "git",
+              "url": "https://github.com/Kitsuden/kitsuden-kons.git",
+              "directory": "kons/kon-formulas"
+            },
+            "dependencies": {},
+            "tables": [
+              "formula_systems"
+            ],
+            "migrations": [
+              "0001_formulas.sql",
+              "0002_english_names.sql",
+              "0003_game.sql"
+            ],
+            "permissions": {
+              "scopes": [
+                "kon:formulas:evaluate-system",
+                "kon:formulas:get-system",
+                "kon:formulas:list-systems",
+                "kon:formulas:save-system"
+              ],
+              "hosts": [],
+              "sensitive": [
+                "save-system"
+              ]
+            }
+          },
+          "listing": {
+            "name": "Formulas",
+            "category": "gaming",
+            "maturity": "beta",
+            "icon": "Sigma",
+            "keywords": [],
+            "npm": {
+              "@paralleldrive/cuid2": "^3.3.0"
+            },
+            "sharedNames": []
+          },
+          "publishedAt": "2026-12-29T17:07:38.708Z",
+          "yanked": false,
+          "yankReason": null
+        }
+      },
+      "description": "Game formula engine: safe allowlist evaluator, derived stat systems with dependency resolution",
+      "license": "MIT",
+      "repository": "https://github.com/Kitsuden/kitsuden-kons.git"
+    },
+    "kon-games": {
+      "owners": [
+        "20681DA55E2C5AEF"
+      ],
+      "versions": {
+        "2.6.0": {
+          "tarball": "packages/kon-games/kon-games-2.6.0.tgz",
+          "signature": "packages/kon-games/kon-games-2.6.0.tgz.minisig",
+          "sha256": "989e93e1f5980bcaf4fe3db5ac8e1423084e9dac74c74a73dfc6710c9934bcaa",
+          "size": 149711,
+          "contentHash": "ab054e083bcc90e2ad95baff258ff24551cfdbd016372ada09c805ca8a996ceb",
+          "keyId": "20681DA55E2C5AEF",
+          "manifest": {
+            "manifest": 1,
+            "id": "kon-games",
+            "name": "Games",
+            "version": "2.6.0",
+            "description": "Full game catalog with metadata, screenshots, specs, platforms, tags, and collections. Cover art, screenshots and platform icons come from the core media library (/api/media).",
+            "sdk": 1,
+            "kitsuden": ">=0.9.0",
+            "license": "MIT",
+            "author": {
+              "name": "Victor Antinori Broce (https://github.com/vigogami)"
+            },
+            "repository": {
+              "type": "git",
+              "url": "https://github.com/Kitsuden/kitsuden-kons.git",
+              "directory": "kons/kon-games"
+            },
+            "dependencies": {},
+            "tables": [
+              "game_collection_entries",
+              "game_collections",
+              "games",
+              "games_to_platforms",
+              "games_to_tags",
+              "platforms",
+              "tags"
+            ],
+            "migrations": [
+              "0000_base_tables.sql",
+              "0000_rename_enums.sql",
+              "0001_collections_missing_columns.sql",
+              "0002_english_names.sql",
+              "0003_english_block_keys.sql",
+              "0004_current_patch.sql",
+              "0005_glossary.sql"
+            ],
+            "permissions": {
+              "scopes": [
+                "kon:games:create-collection",
+                "kon:games:create-game",
+                "kon:games:create-platform",
+                "kon:games:create-tag",
+                "kon:games:delete-collection",
+                "kon:games:delete-game",
+                "kon:games:get-collection",
+                "kon:games:get-game",
+                "kon:games:get-game-by-slug",
+                "kon:games:list-collections",
+                "kon:games:list-games",
+                "kon:games:list-platforms",
+                "kon:games:list-tags",
+                "kon:games:reorder-blocks",
+                "kon:games:update-collection",
+                "kon:games:update-editorial-layer",
+                "kon:games:update-game"
+              ],
+              "hosts": [],
+              "sensitive": [
+                "delete-collection",
+                "delete-game"
+              ]
+            }
+          },
+          "listing": {
+            "name": "Games",
+            "category": "gaming",
+            "maturity": "beta",
+            "icon": "Gamepad2",
+            "keywords": [],
+            "npm": {},
+            "sharedNames": [
+              "contracts"
+            ]
+          },
+          "publishedAt": "2026-12-29T17:07:46.755Z",
+          "yanked": false,
+          "yankReason": null
+        }
+      },
+      "description": "Full game catalog with metadata, screenshots, specs, platforms, tags, and collections. Cover art, screenshots and platform icons come from the core media library (/api/media).",
+      "license": "MIT",
+      "repository": "https://github.com/Kitsuden/kitsuden-kons.git"
+    },
+    "kon-ingest": {
+      "owners": [
+        "20681DA55E2C5AEF"
+      ],
+      "versions": {
+        "0.2.4": {
+          "tarball": "packages/kon-ingest/kon-ingest-0.2.4.tgz",
+          "signature": "packages/kon-ingest/kon-ingest-0.2.4.tgz.minisig",
+          "sha256": "5ccce3ba0b053c14acaead98828202790cb935284a9ac3beceec72e779732dd0",
+          "size": 17760,
+          "contentHash": "56a55487a033b30a09937195e8b2172193a96e05b1c9f86346a51c31456a0f20",
+          "keyId": "20681DA55E2C5AEF",
+          "manifest": {
+            "manifest": 1,
+            "id": "kon-ingest",
+            "name": "Document ingestion",
+            "version": "0.2.4",
+            "description": "Extracts text from documents (text, markdown, HTML; PDF with the optional 'unpdf'; images and scans through vlkr or an OCR sidecar), splits it into chunks and embeds them for semantic search. Heavy work runs on the Postgres queue, never in a request.",
+            "sdk": 1,
+            "kitsuden": ">=0.9.0",
+            "license": "MIT",
+            "author": {
+              "name": "Victor Antinori Broce (https://github.com/vigogami)"
+            },
+            "repository": null,
+            "dependencies": {},
+            "tables": [
+              "ingest_chunks",
+              "ingest_documents"
+            ],
+            "migrations": [
+              "0000_models.sql",
+              "0001_english_names.sql",
+              "0002_english_rls.sql",
+              "0003_delete_chunks_with_document.sql"
+            ],
+            "permissions": {
+              "scopes": [
+                "kon:ingest:create-chunk",
+                "kon:ingest:create-document",
+                "kon:ingest:delete-chunk",
+                "kon:ingest:delete-document",
+                "kon:ingest:describe-chunk",
+                "kon:ingest:describe-chunk-model",
+                "kon:ingest:describe-document",
+                "kon:ingest:describe-document-model",
+                "kon:ingest:get-chunk",
+                "kon:ingest:get-document",
+                "kon:ingest:ingest-document",
+                "kon:ingest:list-chunks",
+                "kon:ingest:list-documents",
+                "kon:ingest:search-chunks",
+                "kon:ingest:update-chunk",
+                "kon:ingest:update-document"
+              ],
+              "hosts": [],
+              "sensitive": [
+                "delete-chunk",
+                "delete-document"
+              ]
+            }
+          },
+          "listing": {
+            "name": "Document ingestion",
+            "category": "documents",
+            "maturity": "experimental",
+            "icon": "FileText",
+            "keywords": [],
+            "npm": {},
+            "sharedNames": [
+              "queues.formerNames",
+              "queues.coreQueues"
+            ]
+          },
+          "publishedAt": "2026-12-29T17:07:48.378Z",
+          "yanked": false,
+          "yankReason": null
+        }
+      },
+      "description": "Extracts text from documents (text, markdown, HTML; PDF with the optional 'unpdf'; images and scans through vlkr or an OCR sidecar), splits it into chunks and embeds them for semantic search. Heavy work runs on the Postgres queue, never in a request.",
+      "license": "MIT",
+      "repository": null
+    },
+    "kon-koe": {
+      "owners": [
+        "20681DA55E2C5AEF"
+      ],
+      "versions": {
+        "0.4.0": {
+          "tarball": "packages/kon-koe/kon-koe-0.4.0.tgz",
+          "signature": "packages/kon-koe/kon-koe-0.4.0.tgz.minisig",
+          "sha256": "df25f45b6f9e7dcdbd25f105ea4c46128dfc3c5ca4665e603984c1bba499b72b",
+          "size": 562901,
+          "contentHash": "ed39c7470bb33aa989fdf38fd174a90831195353394fed3b191897466500d63f",
+          "keyId": "20681DA55E2C5AEF",
+          "manifest": {
+            "manifest": 1,
+            "id": "kon-koe",
+            "name": "koe",
+            "version": "0.4.0",
+            "description": "One inbox for WhatsApp Cloud API, Messenger, Instagram and web chat: bot and human handoff, Meta windows and templates, live inbox with web push, voice notes and stickers, AI relay, campaigns, and sales and collections teams",
+            "sdk": 1,
+            "kitsuden": ">=0.9.0",
+            "license": "MIT",
+            "author": {
+              "name": "Victor Antinori Broce (https://github.com/vigogami)"
+            },
+            "repository": {
+              "type": "git",
+              "url": "https://github.com/Kitsuden/kitsuden-kons.git",
+              "directory": "kons/kon-koe"
+            },
+            "dependencies": {},
+            "tables": [
+              "koe_campaign_recipients",
+              "koe_campaigns",
+              "koe_channels",
+              "koe_config",
+              "koe_consents",
+              "koe_contacts",
+              "koe_conversation_events",
+              "koe_conversations",
+              "koe_flows",
+              "koe_identities",
+              "koe_media",
+              "koe_members",
+              "koe_messages",
+              "koe_notes",
+              "koe_notices",
+              "koe_outcomes",
+              "koe_promises",
+              "koe_push_subscriptions",
+              "koe_quick_replies",
+              "koe_sequence_runs",
+              "koe_sequences",
+              "koe_stickers",
+              "koe_team_members",
+              "koe_teams",
+              "koe_templates",
+              "koe_webhook_events"
+            ],
+            "migrations": [
+              "0000_initial.sql",
+              "0001_media_summary.sql",
+              "0002_channel_kinds.sql"
+            ],
+            "permissions": {
+              "scopes": [
+                "kon:koe:add-campaign-recipients",
+                "kon:koe:add-note",
+                "kon:koe:approve-campaign",
+                "kon:koe:assign-conversation",
+                "kon:koe:campaign-stats",
+                "kon:koe:cancel-campaign",
+                "kon:koe:check-channel",
+                "kon:koe:collections-portfolio",
+                "kon:koe:conversation-history",
+                "kon:koe:conversation-window",
+                "kon:koe:copilot-draft-reply",
+                "kon:koe:copilot-summarize-conversation",
+                "kon:koe:copilot-translate",
+                "kon:koe:count-conversations",
+                "kon:koe:create-campaign",
+                "kon:koe:create-channel",
+                "kon:koe:create-flow",
+                "kon:koe:create-promise",
+                "kon:koe:create-quick-reply",
+                "kon:koe:create-sequence",
+                "kon:koe:create-team",
+                "kon:koe:create-template",
+                "kon:koe:delete-campaign",
+                "kon:koe:delete-channel",
+                "kon:koe:delete-flow",
+                "kon:koe:delete-quick-reply",
+                "kon:koe:delete-sequence",
+                "kon:koe:delete-sticker",
+                "kon:koe:delete-team",
+                "kon:koe:delete-template",
+                "kon:koe:estimate-campaign",
+                "kon:koe:get-campaign",
+                "kon:koe:get-contact",
+                "kon:koe:get-conversation",
+                "kon:koe:get-flow",
+                "kon:koe:get-koe-copilot",
+                "kon:koe:get-media",
+                "kon:koe:get-pricing",
+                "kon:koe:handoff-conversation",
+                "kon:koe:koe-heartbeat",
+                "kon:koe:koe-inbox-bundle",
+                "kon:koe:koe-inbox-page",
+                "kon:koe:koe-me",
+                "kon:koe:koe-reports-summary",
+                "kon:koe:koe-service-worker",
+                "kon:koe:koe-webchat-widget",
+                "kon:koe:latest-notice",
+                "kon:koe:list-campaigns",
+                "kon:koe:list-channel-kinds",
+                "kon:koe:list-channels",
+                "kon:koe:list-contacts",
+                "kon:koe:list-conversation-sequences",
+                "kon:koe:list-conversations",
+                "kon:koe:list-flows",
+                "kon:koe:list-members",
+                "kon:koe:list-messages",
+                "kon:koe:list-notes",
+                "kon:koe:list-notices",
+                "kon:koe:list-outcomes",
+                "kon:koe:list-promises",
+                "kon:koe:list-quick-replies",
+                "kon:koe:list-sequences",
+                "kon:koe:list-stickers",
+                "kon:koe:list-teams",
+                "kon:koe:list-templates",
+                "kon:koe:merge-contacts",
+                "kon:koe:pause-campaign",
+                "kon:koe:preview-template",
+                "kon:koe:put-member",
+                "kon:koe:read-conversation",
+                "kon:koe:read-notices",
+                "kon:koe:receive-meta-webhook",
+                "kon:koe:record-outcome",
+                "kon:koe:release-conversation",
+                "kon:koe:remove-member",
+                "kon:koe:resolve-conversation",
+                "kon:koe:resume-campaign",
+                "kon:koe:return-conversation-to-bot",
+                "kon:koe:sales-pipeline",
+                "kon:koe:save-sticker",
+                "kon:koe:schedule-campaign",
+                "kon:koe:send-message",
+                "kon:koe:send-quick-reply",
+                "kon:koe:set-contact-consent",
+                "kon:koe:set-koe-copilot",
+                "kon:koe:set-meta-webhook-token",
+                "kon:koe:set-pricing",
+                "kon:koe:set-team-members",
+                "kon:koe:snooze-conversation",
+                "kon:koe:start-conversation",
+                "kon:koe:start-sequence",
+                "kon:koe:stop-sequence",
+                "kon:koe:subscribe-push",
+                "kon:koe:sync-templates",
+                "kon:koe:take-conversation",
+                "kon:koe:test-flow",
+                "kon:koe:transfer-conversation",
+                "kon:koe:typing-in-conversation",
+                "kon:koe:unsubscribe-push",
+                "kon:koe:update-campaign",
+                "kon:koe:update-channel",
+                "kon:koe:update-contact",
+                "kon:koe:update-conversation",
+                "kon:koe:update-flow",
+                "kon:koe:update-promise",
+                "kon:koe:update-quick-reply",
+                "kon:koe:update-sequence",
+                "kon:koe:update-team",
+                "kon:koe:upload-media",
+                "kon:koe:verify-meta-webhook",
+                "kon:koe:webchat-config",
+                "kon:koe:webchat-history",
+                "kon:koe:webchat-send",
+                "kon:koe:webchat-upload"
+              ],
+              "hosts": [
+                "*.cdninstagram.com",
+                "*.fbcdn.net",
+                "*.notify.windows.com",
+                "*.push.apple.com",
+                "*.push.services.mozilla.com",
+                "fcm.googleapis.com",
+                "graph.facebook.com",
+                "lookaside.fbsbx.com"
+              ],
+              "sensitive": [
+                "approve-campaign",
+                "create-channel",
+                "create-template",
+                "delete-campaign",
+                "delete-channel",
+                "delete-flow",
+                "delete-quick-reply",
+                "delete-sequence",
+                "delete-sticker",
+                "delete-team",
+                "delete-template",
+                "merge-contacts",
+                "put-member",
+                "remove-member",
+                "schedule-campaign",
+                "set-koe-copilot",
+                "set-meta-webhook-token",
+                "update-channel"
+              ]
+            }
+          },
+          "listing": {
+            "name": "koe",
+            "category": "business",
+            "maturity": "experimental",
+            "icon": "MessagesSquare",
+            "keywords": [],
+            "npm": {
+              "@paralleldrive/cuid2": "^3.3.0"
+            },
+            "sharedNames": [
+              "queues.formerNames"
+            ]
+          },
+          "publishedAt": "2026-12-29T17:07:49.287Z",
+          "yanked": false,
+          "yankReason": null
+        }
+      },
+      "description": "One inbox for WhatsApp Cloud API, Messenger, Instagram and web chat: bot and human handoff, Meta windows and templates, live inbox with web push, voice notes and stickers, AI relay, campaigns, and sales and collections teams",
+      "license": "MIT",
+      "repository": "https://github.com/Kitsuden/kitsuden-kons.git"
+    },
+    "kon-koe-baileys": {
+      "owners": [
+        "20681DA55E2C5AEF"
+      ],
+      "versions": {
+        "0.1.0": {
+          "tarball": "packages/kon-koe-baileys/kon-koe-baileys-0.1.0.tgz",
+          "signature": "packages/kon-koe-baileys/kon-koe-baileys-0.1.0.tgz.minisig",
+          "sha256": "c2595349b54f3ad18b661020841dfaace251fcb905a477f97b79428e325ed355",
+          "size": 130482,
+          "contentHash": "0a2882257a94db98ac31d65e1eed171158ecbada2e34cc8104157c97b90f6cca",
+          "keyId": "20681DA55E2C5AEF",
+          "manifest": {
+            "manifest": 1,
+            "id": "kon-koe-baileys",
+            "name": "WhatsApp (QR) for koe",
+            "version": "0.1.0",
+            "description": "A WhatsApp number paired by QR as a koe channel, through Baileys, an unofficial WhatsApp Web client in a sidecar: for self-hosted trials with your own number; no campaigns, templates or cold messages, and the number can be banned",
+            "sdk": 1,
+            "kitsuden": ">=0.9.0",
+            "license": "MIT",
+            "author": {
+              "name": "Victor Antinori Broce (https://github.com/vigogami)"
+            },
+            "repository": {
+              "type": "git",
+              "url": "https://github.com/Kitsuden/kitsuden-kons.git",
+              "directory": "kons/kon-koe-baileys"
+            },
+            "dependencies": {
+              "kon-koe": "*"
+            },
+            "tables": [],
+            "migrations": [],
+            "permissions": {
+              "scopes": [
+                "kon:koe-baileys:baileys-events",
+                "kon:koe-baileys:baileys-logout",
+                "kon:koe-baileys:baileys-pairing-code",
+                "kon:koe-baileys:baileys-session",
+                "kon:koe-baileys:baileys-start-session",
+                "kon:koe-baileys:baileys-status"
+              ],
+              "hosts": [],
+              "sensitive": [
+                "baileys-logout",
+                "baileys-pairing-code",
+                "baileys-start-session"
+              ]
+            }
+          },
+          "listing": {
+            "name": "WhatsApp (QR) for koe",
+            "category": "business",
+            "maturity": "experimental",
+            "icon": "MessageCircle",
+            "keywords": [],
+            "npm": {},
+            "sharedNames": []
+          },
+          "publishedAt": "2026-12-29T17:07:50.082Z",
+          "yanked": false,
+          "yankReason": null
+        }
+      },
+      "description": "A WhatsApp number paired by QR as a koe channel, through Baileys, an unofficial WhatsApp Web client in a sidecar: for self-hosted trials with your own number; no campaigns, templates or cold messages, and the number can be banned",
+      "license": "MIT",
+      "repository": "https://github.com/Kitsuden/kitsuden-kons.git"
+    },
+    "kon-listings": {
+      "owners": [
+        "20681DA55E2C5AEF"
+      ],
+      "versions": {
+        "0.2.0": {
+          "tarball": "packages/kon-listings/kon-listings-0.2.0.tgz",
+          "signature": "packages/kon-listings/kon-listings-0.2.0.tgz.minisig",
+          "sha256": "50fcd06210b3fceeb46e23f4ece31af34d74c0a83f39d3779642371a7eab8b4f",
+          "size": 26187,
+          "contentHash": "c3b5850523a2552275e67aef168e0cb186724653347aa4c29c0ace998c0521e2",
+          "keyId": "20681DA55E2C5AEF",
+          "manifest": {
+            "manifest": 1,
+            "id": "kon-listings",
+            "name": "Listings",
+            "version": "0.2.0",
+            "description": "Listings of any kind (real estate, vehicles, jobs) with a public search for your own site, inquiries from visitors, and the XML feeds portals such as Trovit and Mitula read.",
+            "sdk": 1,
+            "kitsuden": ">=0.9.0",
+            "license": "MIT",
+            "author": {
+              "name": "Victor Antinori Broce (https://github.com/vigogami)"
+            },
+            "repository": null,
+            "dependencies": {},
+            "tables": [
+              "listings_feeds",
+              "listings_inquiries",
+              "listings_items"
+            ],
+            "migrations": [
+              "0000_initial.sql"
+            ],
+            "permissions": {
+              "scopes": [
+                "kon:listings:check-feed",
+                "kon:listings:create",
+                "kon:listings:create-feed",
+                "kon:listings:create-inquiry",
+                "kon:listings:delete",
+                "kon:listings:delete-feed",
+                "kon:listings:delete-inquiry",
+                "kon:listings:feed",
+                "kon:listings:get",
+                "kon:listings:get-by-slug",
+                "kon:listings:list",
+                "kon:listings:list-feeds",
+                "kon:listings:list-inquiries",
+                "kon:listings:list-portals",
+                "kon:listings:list-verticals",
+                "kon:listings:update",
+                "kon:listings:update-feed"
+              ],
+              "hosts": [],
+              "sensitive": [
+                "delete",
+                "delete-feed",
+                "delete-inquiry"
+              ]
+            }
+          },
+          "listing": {
+            "name": "Listings",
+            "category": "business",
+            "maturity": "experimental",
+            "icon": "Package",
+            "keywords": [],
+            "npm": {},
+            "sharedNames": []
+          },
+          "publishedAt": "2026-12-29T17:07:50.878Z",
+          "yanked": false,
+          "yankReason": null
+        }
+      },
+      "description": "Listings of any kind (real estate, vehicles, jobs) with a public search for your own site, inquiries from visitors, and the XML feeds portals such as Trovit and Mitula read.",
+      "license": "MIT",
+      "repository": null
+    },
+    "kon-lore": {
+      "owners": [
+        "20681DA55E2C5AEF"
+      ],
+      "versions": {
+        "0.1.0": {
+          "tarball": "packages/kon-lore/kon-lore-0.1.0.tgz",
+          "signature": "packages/kon-lore/kon-lore-0.1.0.tgz.minisig",
+          "sha256": "d53d5aa59f9be488364fbe58eebf255a71c54997eebd82fa85f1292f7815bcda",
+          "size": 117421,
+          "contentHash": "5520eb08c18f0853fb79173647012ea8fe6974d86ad159441aa576f3f431b515",
+          "keyId": "20681DA55E2C5AEF",
+          "manifest": {
+            "manifest": 1,
+            "id": "kon-lore",
+            "name": "Lore",
+            "version": "0.1.0",
+            "description": "Worldbuilding data: typed entities (characters, places, factions, items, events) linked to kon-wiki pages and kon-maps markers, typed relations with a graph, and a timeline on an in-world calendar with eras",
+            "sdk": 1,
+            "kitsuden": ">=0.9.0",
+            "license": "MIT",
+            "author": {
+              "name": "Victor Antinori Broce (https://github.com/vigogami)"
+            },
+            "repository": {
+              "type": "git",
+              "url": "https://github.com/Kitsuden/kitsuden-kons.git",
+              "directory": "kons/kon-lore"
+            },
+            "dependencies": {},
+            "tables": [
+              "lore_entities",
+              "lore_event_entities",
+              "lore_events",
+              "lore_relation_types",
+              "lore_relations",
+              "lore_worlds"
+            ],
+            "migrations": [
+              "0001_lore.sql"
+            ],
+            "permissions": {
+              "scopes": [
+                "kon:lore:create-entity",
+                "kon:lore:create-event",
+                "kon:lore:create-relation",
+                "kon:lore:create-world",
+                "kon:lore:delete-entity",
+                "kon:lore:delete-event",
+                "kon:lore:delete-relation",
+                "kon:lore:delete-relation-type",
+                "kon:lore:delete-world",
+                "kon:lore:entity-graph",
+                "kon:lore:get-entity",
+                "kon:lore:get-event",
+                "kon:lore:get-world",
+                "kon:lore:list-entities",
+                "kon:lore:list-entity-types",
+                "kon:lore:list-relation-types",
+                "kon:lore:list-timeline",
+                "kon:lore:list-worlds",
+                "kon:lore:save-relation-type",
+                "kon:lore:set-calendar",
+                "kon:lore:update-entity",
+                "kon:lore:update-event",
+                "kon:lore:update-world"
+              ],
+              "hosts": [],
+              "sensitive": [
+                "delete-entity",
+                "delete-event",
+                "delete-relation",
+                "delete-relation-type",
+                "delete-world",
+                "set-calendar"
+              ]
+            }
+          },
+          "listing": {
+            "name": "Lore",
+            "category": "content",
+            "maturity": "experimental",
+            "icon": "Library",
+            "keywords": [],
+            "npm": {},
+            "sharedNames": []
+          },
+          "publishedAt": "2026-12-29T17:07:51.667Z",
+          "yanked": false,
+          "yankReason": null
+        }
+      },
+      "description": "Worldbuilding data: typed entities (characters, places, factions, items, events) linked to kon-wiki pages and kon-maps markers, typed relations with a graph, and a timeline on an in-world calendar with eras",
+      "license": "MIT",
+      "repository": "https://github.com/Kitsuden/kitsuden-kons.git"
+    },
+    "kon-maps": {
+      "owners": [
+        "20681DA55E2C5AEF"
+      ],
+      "versions": {
+        "1.1.0": {
+          "tarball": "packages/kon-maps/kon-maps-1.1.0.tgz",
+          "signature": "packages/kon-maps/kon-maps-1.1.0.tgz.minisig",
+          "sha256": "bd886e6291906287fa1f61de315a49895a4f2d2de3417f3b35863e05cbd01c0c",
+          "size": 15486,
+          "contentHash": "c6d8c6cba6b3b7cff10027d87b9a3069890a4589fab67ca965edaf086ca996a0",
+          "keyId": "20681DA55E2C5AEF",
+          "manifest": {
+            "manifest": 1,
+            "id": "kon-maps",
+            "name": "Maps",
+            "version": "1.1.0",
+            "description": "Interactive game maps: layers, categories, markers with normalized coordinates and clustering",
+            "sdk": 1,
+            "kitsuden": ">=0.9.0",
+            "license": "MIT",
+            "author": {
+              "name": "Victor Antinori Broce (https://github.com/vigogami)"
+            },
+            "repository": {
+              "type": "git",
+              "url": "https://github.com/Kitsuden/kitsuden-kons.git",
+              "directory": "kons/kon-maps"
+            },
+            "dependencies": {},
+            "tables": [
+              "game_maps",
+              "map_categories",
+              "map_markers"
+            ],
+            "migrations": [
+              "0001_maps.sql",
+              "0002_english_names.sql",
+              "0003_game.sql"
+            ],
+            "permissions": {
+              "scopes": [
+                "kon:maps:get-map",
+                "kon:maps:import-markers",
+                "kon:maps:list-maps",
+                "kon:maps:save-map"
+              ],
+              "hosts": [],
+              "sensitive": [
+                "import-markers",
+                "save-map"
+              ]
+            }
+          },
+          "listing": {
+            "name": "Maps",
+            "category": "gaming",
+            "maturity": "beta",
+            "icon": "Map",
+            "keywords": [],
+            "npm": {
+              "@paralleldrive/cuid2": "^3.3.0"
+            },
+            "sharedNames": []
+          },
+          "publishedAt": "2026-12-29T17:07:52.444Z",
+          "yanked": false,
+          "yankReason": null
+        }
+      },
+      "description": "Interactive game maps: layers, categories, markers with normalized coordinates and clustering",
+      "license": "MIT",
+      "repository": "https://github.com/Kitsuden/kitsuden-kons.git"
+    },
+    "kon-members": {
+      "owners": [
+        "20681DA55E2C5AEF"
+      ],
+      "versions": {
+        "2.0.0": {
+          "tarball": "packages/kon-members/kon-members-2.0.0.tgz",
+          "signature": "packages/kon-members/kon-members-2.0.0.tgz.minisig",
+          "sha256": "9da4094ca1dc86c903b2811e93843315b8fe2a513b9f807021eaa4f07ebb5564",
+          "size": 33613,
+          "contentHash": "b90d33589bf754064778e95dd44822f5a1b746d2c22e68cfa210c260292f3c07",
+          "keyId": "20681DA55E2C5AEF",
+          "manifest": {
+            "manifest": 1,
+            "id": "kon-members",
+            "name": "Members",
+            "version": "2.0.0",
+            "description": "Paid memberships: tiers, members and content access control",
+            "sdk": 1,
+            "kitsuden": ">=0.9.0",
+            "license": "MIT",
+            "author": {
+              "name": "Victor Antinori Broce (https://github.com/vigogami)"
+            },
+            "repository": {
+              "type": "git",
+              "url": "https://github.com/Kitsuden/kitsuden-kons.git",
+              "directory": "kons/kon-members"
+            },
+            "dependencies": {},
+            "tables": [
+              "member_access",
+              "member_sessions",
+              "member_signins",
+              "member_tiers",
+              "members"
+            ],
+            "migrations": [
+              "0001_members.sql",
+              "0002_personal_data_rls.sql",
+              "0003_system_without_user.sql",
+              "0004_effective_staff.sql",
+              "0005_english_names.sql",
+              "0006_english_rls.sql",
+              "0007_fine_scope_rls.sql"
+            ],
+            "permissions": {
+              "scopes": [
+                "kon:members:check-access",
+                "kon:members:create-plan",
+                "kon:members:get-member",
+                "kon:members:get-reader",
+                "kon:members:gift-access",
+                "kon:members:list-members",
+                "kon:members:list-plans",
+                "kon:members:revoke-access",
+                "kon:members:update-reader"
+              ],
+              "hosts": [],
+              "sensitive": [
+                "revoke-access"
+              ]
+            }
+          },
+          "listing": {
+            "name": "Members",
+            "category": "core",
+            "maturity": "stable",
+            "icon": "Users",
+            "keywords": [],
+            "npm": {
+              "@paralleldrive/cuid2": "^3.3.0"
+            },
+            "sharedNames": []
+          },
+          "publishedAt": "2026-12-29T17:07:53.223Z",
+          "yanked": false,
+          "yankReason": null
+        }
+      },
+      "description": "Paid memberships: tiers, members and content access control",
+      "license": "MIT",
+      "repository": "https://github.com/Kitsuden/kitsuden-kons.git"
+    },
+    "kon-newsletter": {
+      "owners": [
+        "20681DA55E2C5AEF"
+      ],
+      "versions": {
+        "1.5.0": {
+          "tarball": "packages/kon-newsletter/kon-newsletter-1.5.0.tgz",
+          "signature": "packages/kon-newsletter/kon-newsletter-1.5.0.tgz.minisig",
+          "sha256": "bd89a386fd3a81de155d5f2c661440b703fc2e1dc59c9ef22668d8c278ba29c0",
+          "size": 174954,
+          "contentHash": "6ee2ddfbbbf0443d98886dfb8a6441615d80d7627bd611dacb3a41a6c85a11cf",
+          "keyId": "20681DA55E2C5AEF",
+          "manifest": {
+            "manifest": 1,
+            "id": "kon-newsletter",
+            "name": "Newsletter",
+            "version": "1.5.0",
+            "description": "Members, double opt-in, segments and campaigns. Delivery delegated to Resend, Mailgun, Postal or any SMTP",
+            "sdk": 1,
+            "kitsuden": ">=0.9.0",
+            "license": "MIT",
+            "author": {
+              "name": "Victor Antinori Broce (https://github.com/vigogami)"
+            },
+            "repository": {
+              "type": "git",
+              "url": "https://github.com/Kitsuden/kitsuden-kons.git",
+              "directory": "kons/kon-newsletter"
+            },
+            "dependencies": {},
+            "tables": [
+              "nl_campaigns",
+              "nl_deliveries",
+              "nl_events",
+              "nl_members",
+              "nl_newsletters",
+              "nl_segments",
+              "nl_subscriptions",
+              "nl_suppressions"
+            ],
+            "migrations": [
+              "0000_initial.sql",
+              "0001_personal_data_rls.sql",
+              "0002_system_without_user.sql",
+              "0003_effective_admin.sql",
+              "0004_english_names.sql",
+              "0005_english_rls.sql"
+            ],
+            "permissions": {
+              "scopes": [
+                "kon:newsletter:confirm-subscription",
+                "kon:newsletter:create-campaign",
+                "kon:newsletter:get-campaign-stats",
+                "kon:newsletter:get-portal-page",
+                "kon:newsletter:get-portal-script",
+                "kon:newsletter:list-campaigns",
+                "kon:newsletter:list-members",
+                "kon:newsletter:list-newsletters",
+                "kon:newsletter:list-segments",
+                "kon:newsletter:list-suppressions",
+                "kon:newsletter:open-pixel",
+                "kon:newsletter:prepare-campaign",
+                "kon:newsletter:preview-campaign",
+                "kon:newsletter:preview-segment",
+                "kon:newsletter:receive-webhook",
+                "kon:newsletter:redirect-click",
+                "kon:newsletter:remove-suppression",
+                "kon:newsletter:send-campaign",
+                "kon:newsletter:subscribe",
+                "kon:newsletter:suppress-address",
+                "kon:newsletter:unsubscribe",
+                "kon:newsletter:unsubscribe-one-click"
+              ],
+              "hosts": [
+                "*.amazonaws.com",
+                "api.eu.mailgun.net",
+                "api.mailgun.net",
+                "api.resend.com"
+              ],
+              "sensitive": [
+                "remove-suppression",
+                "send-campaign"
+              ]
+            }
+          },
+          "listing": {
+            "name": "Newsletter",
+            "category": "content",
+            "maturity": "beta",
+            "icon": "Mail",
+            "keywords": [],
+            "npm": {},
+            "sharedNames": []
+          },
+          "publishedAt": "2026-12-29T17:07:54.031Z",
+          "yanked": false,
+          "yankReason": null
+        }
+      },
+      "description": "Members, double opt-in, segments and campaigns. Delivery delegated to Resend, Mailgun, Postal or any SMTP",
+      "license": "MIT",
+      "repository": "https://github.com/Kitsuden/kitsuden-kons.git"
+    },
+    "kon-odoo": {
+      "owners": [
+        "20681DA55E2C5AEF"
+      ],
+      "versions": {
+        "0.1.0": {
+          "tarball": "packages/kon-odoo/kon-odoo-0.1.0.tgz",
+          "signature": "packages/kon-odoo/kon-odoo-0.1.0.tgz.minisig",
+          "sha256": "c9284fffb4934d2760388e66d2fb81cdccecad2d5a042e4d3a8936a555afb18b",
+          "size": 138081,
+          "contentHash": "5deff17aa6ca10eb9ea9fac4291835d5154451fb94c6349b2f0865573adbe7d3",
+          "keyId": "20681DA55E2C5AEF",
+          "manifest": {
+            "manifest": 1,
+            "id": "kon-odoo",
+            "name": "Odoo",
+            "version": "0.1.0",
+            "description": "Odoo as the ERP behind a shop: a mirror of its catalog, stock and prices kept in step by signed notices, orders made in Odoo, store credit, and events other kons keep books from",
+            "sdk": 1,
+            "kitsuden": ">=0.9.0",
+            "license": "MIT",
+            "author": {
+              "name": "Victor Antinori Broce (https://github.com/vigogami)"
+            },
+            "repository": null,
+            "dependencies": {},
+            "tables": [
+              "odoo_cart_lines",
+              "odoo_carts",
+              "odoo_categories",
+              "odoo_conflicts",
+              "odoo_holds",
+              "odoo_notices",
+              "odoo_orders",
+              "odoo_partners",
+              "odoo_products",
+              "odoo_settings",
+              "odoo_sync_runs",
+              "odoo_variants"
+            ],
+            "migrations": [
+              "0000_initial.sql",
+              "0001_cart_holds_payments.sql"
+            ],
+            "permissions": {
+              "scopes": [
+                "kon:odoo:check-connection",
+                "kon:odoo:checkout-cart",
+                "kon:odoo:create-cart",
+                "kon:odoo:create-order",
+                "kon:odoo:get-cart",
+                "kon:odoo:get-order",
+                "kon:odoo:get-product",
+                "kon:odoo:get-settings",
+                "kon:odoo:get-status",
+                "kon:odoo:get-wallet",
+                "kon:odoo:list-categories",
+                "kon:odoo:list-conflicts",
+                "kon:odoo:list-orders",
+                "kon:odoo:list-product-summaries",
+                "kon:odoo:list-products",
+                "kon:odoo:provision-product",
+                "kon:odoo:receive-notice",
+                "kon:odoo:resolve-conflict",
+                "kon:odoo:set-cart-line",
+                "kon:odoo:start-sync",
+                "kon:odoo:update-settings"
+              ],
+              "hosts": [],
+              "sensitive": [
+                "update-settings"
+              ]
+            }
+          },
+          "listing": {
+            "name": "Odoo",
+            "category": "business",
+            "maturity": "experimental",
+            "icon": "Package",
+            "keywords": [],
+            "npm": {},
+            "sharedNames": []
+          },
+          "publishedAt": "2026-12-29T17:07:54.821Z",
+          "yanked": false,
+          "yankReason": null
+        }
+      },
+      "description": "Odoo as the ERP behind a shop: a mirror of its catalog, stock and prices kept in step by signed notices, orders made in Odoo, store credit, and events other kons keep books from",
+      "license": "MIT",
+      "repository": null
+    },
+    "kon-office": {
+      "owners": [
+        "20681DA55E2C5AEF"
+      ],
+      "versions": {
+        "0.1.0": {
+          "tarball": "packages/kon-office/kon-office-0.1.0.tgz",
+          "signature": "packages/kon-office/kon-office-0.1.0.tgz.minisig",
+          "sha256": "663346db9ccc24adecc26bf353ee868ce0c4f2c798783b9b9056d847c093e80e",
+          "size": 175328,
+          "contentHash": "8698a015e8d12bc44eb05fec6808b973a61aea7d60d46716acd84d49a7173193",
+          "keyId": "20681DA55E2C5AEF",
+          "manifest": {
+            "manifest": 1,
+            "id": "kon-office",
+            "name": "Office",
+            "version": "0.1.0",
+            "description": "Watch your agents work: each one drawn at a desk, with what it is doing now, what waits for approval and how its last runs went, live from the core",
+            "sdk": 1,
+            "kitsuden": ">=0.9.0",
+            "license": "MIT",
+            "author": {
+              "name": "Victor Antinori Broce (https://github.com/vigogami)"
+            },
+            "repository": null,
+            "dependencies": {},
+            "tables": [
+              "office_desks"
+            ],
+            "migrations": [
+              "0000_initial.sql"
+            ],
+            "permissions": {
+              "scopes": [
+                "kon:office:list-desks",
+                "kon:office:place-desk",
+                "kon:office:reset-desk"
+              ],
+              "hosts": [],
+              "sensitive": [
+                "reset-desk"
+              ]
+            }
+          },
+          "listing": {
+            "name": "Office",
+            "category": "business",
+            "maturity": "experimental",
+            "icon": "Building2",
+            "keywords": [],
+            "npm": {},
+            "sharedNames": []
+          },
+          "publishedAt": "2026-12-29T17:07:55.620Z",
+          "yanked": false,
+          "yankReason": null
+        }
+      },
+      "description": "Watch your agents work: each one drawn at a desk, with what it is doing now, what waits for approval and how its last runs went, live from the core",
+      "license": "MIT",
+      "repository": null
+    },
+    "kon-payments": {
+      "owners": [
+        "20681DA55E2C5AEF"
+      ],
+      "versions": {
+        "1.3.1": {
+          "tarball": "packages/kon-payments/kon-payments-1.3.1.tgz",
+          "signature": "packages/kon-payments/kon-payments-1.3.1.tgz.minisig",
+          "sha256": "5a073af9b124c39031a6e5e064400473b053a5f5e25dd45bb22d4dd5f6e0e5e1",
+          "size": 49203,
+          "contentHash": "5b0a489214558ec13f5774cdd3eb7dcefa10bed19894ae23c1720139e08f9d2a",
+          "keyId": "20681DA55E2C5AEF",
+          "manifest": {
+            "manifest": 1,
+            "id": "kon-payments",
+            "name": "Payments",
+            "version": "1.3.1",
+            "description": "Payments and subscriptions with Stripe, Lemon Squeezy, Paddle and PayPal",
+            "sdk": 1,
+            "kitsuden": ">=0.9.0",
+            "license": "MIT",
+            "author": {
+              "name": "Victor Antinori Broce (https://github.com/vigogami)"
+            },
+            "repository": {
+              "type": "git",
+              "url": "https://github.com/Kitsuden/kitsuden-kons.git",
+              "directory": "kons/kon-payments"
+            },
+            "dependencies": {},
+            "tables": [
+              "pay_checkouts",
+              "pay_customers",
+              "pay_events",
+              "pay_subscriptions"
+            ],
+            "migrations": [
+              "0000_initial.sql",
+              "0001_english_names.sql",
+              "0002_one_time_checkouts.sql"
+            ],
+            "permissions": {
+              "scopes": [
+                "kon:payments:cancel-subscription",
+                "kon:payments:create-checkout",
+                "kon:payments:get-my-subscription",
+                "kon:payments:list-providers",
+                "kon:payments:open-order-checkout",
+                "kon:payments:open-portal",
+                "kon:payments:receive-return",
+                "kon:payments:receive-webhook"
+              ],
+              "hosts": [
+                "api-comecom-uat.yappycloud.com",
+                "api-m.paypal.com",
+                "api-m.sandbox.paypal.com",
+                "api.lemonsqueezy.com",
+                "api.paddle.com",
+                "api.stripe.com",
+                "apipagosbg.bgeneral.cloud",
+                "app.tilopay.com",
+                "sandbox-api.paddle.com"
+              ],
+              "sensitive": [
+                "cancel-subscription"
+              ]
+            }
+          },
+          "listing": {
+            "name": "Payments",
+            "category": "business",
+            "maturity": "experimental",
+            "icon": "CreditCard",
+            "keywords": [],
+            "npm": {},
+            "sharedNames": [
+              "events.namespaces"
+            ]
+          },
+          "publishedAt": "2026-12-29T17:07:56.399Z",
+          "yanked": false,
+          "yankReason": null
+        }
+      },
+      "description": "Payments and subscriptions with Stripe, Lemon Squeezy, Paddle and PayPal",
+      "license": "MIT",
+      "repository": "https://github.com/Kitsuden/kitsuden-kons.git"
+    },
+    "kon-site": {
+      "owners": [
+        "20681DA55E2C5AEF"
+      ],
+      "versions": {
+        "0.1.0": {
+          "tarball": "packages/kon-site/kon-site-0.1.0.tgz",
+          "signature": "packages/kon-site/kon-site-0.1.0.tgz.minisig",
+          "sha256": "fc79c60e8292d0bedc66c6c7e44ee7d0274b3ca7f500aac686d589f5754300be",
+          "size": 12997,
+          "contentHash": "00b856bc792f86b3d71c56ec98ce274b1d794bafcca7d2cece688606381ef38d",
+          "keyId": "20681DA55E2C5AEF",
+          "manifest": {
+            "manifest": 1,
+            "id": "kon-site",
+            "name": "Sites",
+            "version": "0.1.0",
+            "description": "Several public sites from one Kitsuden: each site's name, logo, colours and menu, and the domains that lead to it, resolved by Host",
+            "sdk": 1,
+            "kitsuden": ">=0.9.0",
+            "license": "MIT",
+            "author": {
+              "name": "Victor Antinori Broce (https://github.com/vigogami)"
+            },
+            "repository": {
+              "type": "git",
+              "url": "https://github.com/Kitsuden/kitsuden-kons.git",
+              "directory": "kons/kon-site"
+            },
+            "dependencies": {},
+            "tables": [
+              "site_domains",
+              "site_sites"
+            ],
+            "migrations": [
+              "0001_site.sql"
+            ],
+            "permissions": {
+              "scopes": [
+                "kon:site:delete-domain",
+                "kon:site:delete-site",
+                "kon:site:get-site",
+                "kon:site:list-domains",
+                "kon:site:list-sites",
+                "kon:site:resolve-host",
+                "kon:site:save-domain",
+                "kon:site:save-site"
+              ],
+              "hosts": [],
+              "sensitive": [
+                "delete-domain",
+                "delete-site",
+                "save-domain",
+                "save-site"
+              ]
+            }
+          },
+          "listing": {
+            "name": "Sites",
+            "category": "core",
+            "maturity": "beta",
+            "icon": "Globe",
+            "keywords": [],
+            "npm": {
+              "@paralleldrive/cuid2": "^3.3.0"
+            },
+            "sharedNames": []
+          },
+          "publishedAt": "2026-12-29T17:07:57.176Z",
+          "yanked": false,
+          "yankReason": null
+        }
+      },
+      "description": "Several public sites from one Kitsuden: each site's name, logo, colours and menu, and the domains that lead to it, resolved by Host",
+      "license": "MIT",
+      "repository": "https://github.com/Kitsuden/kitsuden-kons.git"
+    },
+    "kon-streamers": {
+      "owners": [
+        "20681DA55E2C5AEF"
+      ],
+      "versions": {
+        "1.1.1": {
+          "tarball": "packages/kon-streamers/kon-streamers-1.1.1.tgz",
+          "signature": "packages/kon-streamers/kon-streamers-1.1.1.tgz.minisig",
+          "sha256": "792e206942c201ded320e3396a7365ba285d5bff395f04ab16f0324d7bd44aff",
+          "size": 22976,
+          "contentHash": "44b96e06736d2e3a3afe194f39558d64258828409cf931e8400fd6a0bdd8c859",
+          "keyId": "20681DA55E2C5AEF",
+          "manifest": {
+            "manifest": 1,
+            "id": "kon-streamers",
+            "name": "Streamers",
+            "version": "1.1.1",
+            "description": "Live streamer tracking across Twitch, YouTube, and Kick with real-time status sync.",
+            "sdk": 1,
+            "kitsuden": ">=0.9.0",
+            "license": "MIT",
+            "author": {
+              "name": "Victor Antinori Broce (https://github.com/vigogami)"
+            },
+            "repository": {
+              "type": "git",
+              "url": "https://github.com/Kitsuden/kitsuden-kons.git",
+              "directory": "kons/kon-streamers"
+            },
+            "dependencies": {
+              "kon-games": "*",
+              "kon-media": "*"
+            },
+            "tables": [
+              "games_to_streamers",
+              "streamers"
+            ],
+            "migrations": [
+              "0000_base_tables.sql",
+              "0000_missing_columns.sql",
+              "0001_english_names.sql",
+              "0002_unique_channel.sql"
+            ],
+            "permissions": {
+              "scopes": [
+                "kon:streamers:create-streamer",
+                "kon:streamers:delete-streamer",
+                "kon:streamers:get-site-live",
+                "kon:streamers:get-streamer",
+                "kon:streamers:get-streamer-by-slug",
+                "kon:streamers:list-live",
+                "kon:streamers:list-streamers",
+                "kon:streamers:sync-live",
+                "kon:streamers:update-streamer"
+              ],
+              "hosts": [
+                "api.twitch.tv",
+                "id.twitch.tv"
+              ],
+              "sensitive": [
+                "delete-streamer",
+                "sync-live"
+              ]
+            }
+          },
+          "listing": {
+            "name": "Streamers",
+            "category": "gaming",
+            "maturity": "beta",
+            "icon": "Tv",
+            "keywords": [],
+            "npm": {},
+            "sharedNames": []
+          },
+          "publishedAt": "2026-12-29T17:07:57.947Z",
+          "yanked": false,
+          "yankReason": null
+        }
+      },
+      "description": "Live streamer tracking across Twitch, YouTube, and Kick with real-time status sync.",
+      "license": "MIT",
+      "repository": "https://github.com/Kitsuden/kitsuden-kons.git"
+    },
+    "kon-tierlist": {
+      "owners": [
+        "20681DA55E2C5AEF"
+      ],
+      "versions": {
+        "1.2.0": {
+          "tarball": "packages/kon-tierlist/kon-tierlist-1.2.0.tgz",
+          "signature": "packages/kon-tierlist/kon-tierlist-1.2.0.tgz.minisig",
+          "sha256": "e30594022a61b54d21c0d3f259d6e497f06e9668bd59d3ae75a78c100c52f38d",
+          "size": 124099,
+          "contentHash": "4f3ec7beb334112a833ef81bb638b0e45ef5dc31a1cca13024412c9d6aa1891a",
+          "keyId": "20681DA55E2C5AEF",
+          "manifest": {
+            "manifest": 1,
+            "id": "kon-tierlist",
+            "name": "TierList",
+            "version": "1.2.0",
+            "description": "Tier lists with two surfaces: editorial templates with diff between patches, and personal lists shareable by code",
+            "sdk": 1,
+            "kitsuden": ">=0.9.0",
+            "license": "MIT",
+            "author": {
+              "name": "Victor Antinori Broce (https://github.com/vigogami)"
+            },
+            "repository": {
+              "type": "git",
+              "url": "https://github.com/Kitsuden/kitsuden-kons.git",
+              "directory": "kons/kon-tierlist"
+            },
+            "dependencies": {},
+            "tables": [
+              "tier_lists"
+            ],
+            "migrations": [
+              "0001_tierlist.sql",
+              "0002_tierlist.sql",
+              "0003_public_templates_rls.sql",
+              "0004_english_names.sql",
+              "0005_english_rls.sql",
+              "0006_game.sql"
+            ],
+            "permissions": {
+              "scopes": [
+                "kon:tierlist:add-items",
+                "kon:tierlist:compare-versions",
+                "kon:tierlist:fork-template",
+                "kon:tierlist:get-template",
+                "kon:tierlist:list-templates",
+                "kon:tierlist:open-code",
+                "kon:tierlist:place-in-my-list",
+                "kon:tierlist:place-in-template",
+                "kon:tierlist:publish-template",
+                "kon:tierlist:remove-item",
+                "kon:tierlist:sync-catalog"
+              ],
+              "hosts": [],
+              "sensitive": [
+                "publish-template",
+                "remove-item",
+                "sync-catalog"
+              ]
+            }
+          },
+          "listing": {
+            "name": "TierList",
+            "category": "gaming",
+            "maturity": "beta",
+            "icon": "ListOrdered",
+            "keywords": [],
+            "npm": {
+              "@paralleldrive/cuid2": "^3.3.0"
+            },
+            "sharedNames": []
+          },
+          "publishedAt": "2026-12-29T17:07:58.734Z",
+          "yanked": false,
+          "yankReason": null
+        }
+      },
+      "description": "Tier lists with two surfaces: editorial templates with diff between patches, and personal lists shareable by code",
+      "license": "MIT",
+      "repository": "https://github.com/Kitsuden/kitsuden-kons.git"
+    },
+    "kon-vlkr": {
+      "owners": [
+        "20681DA55E2C5AEF"
+      ],
+      "versions": {
+        "2.1.0": {
+          "tarball": "packages/kon-vlkr/kon-vlkr-2.1.0.tgz",
+          "signature": "packages/kon-vlkr/kon-vlkr-2.1.0.tgz.minisig",
+          "sha256": "8a6e7467b550edadeaaebd57439f9116aad656ab1e9a496e8df781bc06f122e8",
+          "size": 111055,
+          "contentHash": "5406337ca2190df69f9f97c798b35eef2a37dbb89d018e8e5e7496efa8dcf1c5",
+          "keyId": "20681DA55E2C5AEF",
+          "manifest": {
+            "manifest": 1,
+            "id": "kon-vlkr",
+            "name": "VLKR",
+            "version": "2.1.0",
+            "description": "Everything about documents and OCR in Kitsuden, through vlkr (the CPU-first reader that validates what it reads and escalates only when needed): send documents from apps and agents, review them by hand and retrain in VLKR Studio, follow results live, see analytics, and link each job to a Kitsuden record. Documents can also arrive through koe (WhatsApp, Messenger, Instagram, web chat): the contact is asked for another photo when one is unreadable, and what was read completes CRM contacts, suggests which invoice a receipt pays, or records a supplier invoice as a project expense. Replaces kon-vekstudio and kon-ocr-training.",
+            "sdk": 1,
+            "kitsuden": ">=0.7.0",
+            "license": "MIT",
+            "author": {
+              "name": "Victor Antinori Broce (https://github.com/vigogami)"
+            },
+            "repository": {
+              "type": "git",
+              "url": "https://github.com/Kitsuden/kitsuden-kons.git",
+              "directory": "kons/kon-vlkr"
+            },
+            "dependencies": {},
+            "tables": [
+              "vlkr_destinations",
+              "vlkr_documents",
+              "vlkr_settings"
+            ],
+            "migrations": [
+              "0000_initial.sql",
+              "0001_intake.sql",
+              "0002_connection.sql"
+            ],
+            "permissions": {
+              "scopes": [
+                "kon:vlkr:check-connection",
+                "kon:vlkr:delete-destination",
+                "kon:vlkr:get-connection",
+                "kon:vlkr:get-document",
+                "kon:vlkr:get-health",
+                "kon:vlkr:get-summary",
+                "kon:vlkr:list-destinations",
+                "kon:vlkr:list-documents",
+                "kon:vlkr:receive-vlkr-webhook",
+                "kon:vlkr:save-connection",
+                "kon:vlkr:save-destination",
+                "kon:vlkr:submit-document",
+                "kon:vlkr:sync-document",
+                "kon:vlkr:update-document"
+              ],
+              "hosts": [],
+              "sensitive": [
+                "delete-destination"
+              ]
+            }
+          },
+          "listing": {
+            "name": "VLKR",
+            "category": "documents",
+            "maturity": "experimental",
+            "icon": "ScanText",
+            "keywords": [],
+            "npm": {},
+            "sharedNames": []
+          },
+          "publishedAt": "2026-12-29T17:07:59.523Z",
+          "yanked": false,
+          "yankReason": null
+        }
+      },
+      "description": "Everything about documents and OCR in Kitsuden, through vlkr (the CPU-first reader that validates what it reads and escalates only when needed): send documents from apps and agents, review them by hand and retrain in VLKR Studio, follow results live, see analytics, and link each job to a Kitsuden record. Documents can also arrive through koe (WhatsApp, Messenger, Instagram, web chat): the contact is asked for another photo when one is unreadable, and what was read completes CRM contacts, suggests which invoice a receipt pays, or records a supplier invoice as a project expense. Replaces kon-vekstudio and kon-ocr-training.",
+      "license": "MIT",
+      "repository": "https://github.com/Kitsuden/kitsuden-kons.git"
+    },
+    "kon-wiki": {
+      "owners": [
+        "20681DA55E2C5AEF"
+      ],
+      "versions": {
+        "1.4.0": {
+          "tarball": "packages/kon-wiki/kon-wiki-1.4.0.tgz",
+          "signature": "packages/kon-wiki/kon-wiki-1.4.0.tgz.minisig",
+          "sha256": "534b05795452bb0adb85a469bbf2af7b4ebd53263f3c14b03019ccd502180ff1",
+          "size": 124109,
+          "contentHash": "4e978fe93b9afc32e62b58cb348e6519dc366a351758b71c2e8f1f5dd8b99e85",
+          "keyId": "20681DA55E2C5AEF",
+          "manifest": {
+            "manifest": 1,
+            "id": "kon-wiki",
+            "name": "Wiki",
+            "version": "1.4.0",
+            "description": "Wikis with history, one per game (/<game>/wiki/): immutable revisions, diff, revert, [[wiki]] links with backlinks and typed relations between pages",
+            "sdk": 1,
+            "kitsuden": ">=0.9.0",
+            "license": "MIT",
+            "author": {
+              "name": "Victor Antinori Broce (https://github.com/vigogami)"
+            },
+            "repository": {
+              "type": "git",
+              "url": "https://github.com/Kitsuden/kitsuden-kons.git",
+              "directory": "kons/kon-wiki"
+            },
+            "dependencies": {},
+            "tables": [
+              "wiki_links",
+              "wiki_pages",
+              "wiki_relation_types",
+              "wiki_relations",
+              "wiki_revisions",
+              "wikis"
+            ],
+            "migrations": [
+              "0001_wiki.sql",
+              "0002_wikis_with_subdomain.sql",
+              "0003_english_names.sql",
+              "0004_game.sql",
+              "0005_relations.sql"
+            ],
+            "permissions": {
+              "scopes": [
+                "kon:wiki:compare-revisions",
+                "kon:wiki:create-wiki",
+                "kon:wiki:delete-relation-type",
+                "kon:wiki:get-page",
+                "kon:wiki:get-wiki",
+                "kon:wiki:list-pages",
+                "kon:wiki:list-relation-types",
+                "kon:wiki:list-relations",
+                "kon:wiki:list-wikis",
+                "kon:wiki:page-history",
+                "kon:wiki:requested-pages",
+                "kon:wiki:revert-page",
+                "kon:wiki:save-page",
+                "kon:wiki:save-page-relations",
+                "kon:wiki:save-relation-type",
+                "kon:wiki:suggest-wiki"
+              ],
+              "hosts": [],
+              "sensitive": [
+                "delete-relation-type",
+                "revert-page"
+              ]
+            }
+          },
+          "listing": {
+            "name": "Wiki",
+            "category": "content",
+            "maturity": "beta",
+            "icon": "BookOpen",
+            "keywords": [],
+            "npm": {
+              "@paralleldrive/cuid2": "^3.3.0"
+            },
+            "sharedNames": []
+          },
+          "publishedAt": "2026-12-29T17:08:00.322Z",
+          "yanked": false,
+          "yankReason": null
+        }
+      },
+      "description": "Wikis with history, one per game (/<game>/wiki/): immutable revisions, diff, revert, [[wiki]] links with backlinks and typed relations between pages",
+      "license": "MIT",
+      "repository": "https://github.com/Kitsuden/kitsuden-kons.git"
+    },
+    "kon-wordpress": {
+      "owners": [
+        "20681DA55E2C5AEF"
+      ],
+      "versions": {
+        "0.1.0": {
+          "tarball": "packages/kon-wordpress/kon-wordpress-0.1.0.tgz",
+          "signature": "packages/kon-wordpress/kon-wordpress-0.1.0.tgz.minisig",
+          "sha256": "aabb4310ef27ce793e67dd04384b900c9d642b48f8705b289d1b074219926b71",
+          "size": 25439,
+          "contentHash": "4cc3bcf1ea987a594f883ccd37899d8e3d57cb6dddf401015e8169044ce28dba",
+          "keyId": "20681DA55E2C5AEF",
+          "manifest": {
+            "manifest": 1,
+            "id": "kon-wordpress",
+            "name": "WordPress",
+            "version": "0.1.0",
+            "description": "Bring a WordPress site into Kitsuden: its export (WXR) becomes kon-blog posts, with the body as blocks, categories, authors, dates and SEO. Install it for the move",
+            "sdk": 1,
+            "kitsuden": ">=0.9.0",
+            "license": "MIT",
+            "author": {
+              "name": "Victor Antinori Broce (https://github.com/vigogami)"
+            },
+            "repository": {
+              "type": "git",
+              "url": "https://github.com/Kitsuden/kitsuden-kons.git",
+              "directory": "kons/kon-wordpress"
+            },
+            "dependencies": {
+              "kon-blog": "*"
+            },
+            "tables": [],
+            "migrations": [],
+            "permissions": {
+              "scopes": [
+                "kon:wordpress:import-site"
+              ],
+              "hosts": [],
+              "sensitive": [
+                "import-site"
+              ]
+            }
+          },
+          "listing": {
+            "name": "WordPress",
+            "category": "content",
+            "maturity": "experimental",
+            "icon": "Download",
+            "keywords": [],
+            "npm": {},
+            "sharedNames": []
+          },
+          "publishedAt": "2026-12-29T17:08:01.106Z",
+          "yanked": false,
+          "yankReason": null
+        }
+      },
+      "description": "Bring a WordPress site into Kitsuden: its export (WXR) becomes kon-blog posts, with the body as blocks, categories, authors, dates and SEO. Install it for the move",
+      "license": "MIT",
+      "repository": "https://github.com/Kitsuden/kitsuden-kons.git"
+    }
+  },
+  "advisories": []
+}
