@@ -12,9 +12,21 @@
  * All that is done here is paint and keep the connection alive.
  */
 
+/** Where this site's API is. `?api=` changes the path, never the site: a link cannot bring data from another. */
+function apiPath(value) {
+  try {
+    const url = new URL(value || "/api", location.href);
+    const path = url.pathname.replace(/\/$/, "");
+    if (url.origin === location.origin && !path.startsWith("//")) return path;
+  } catch {
+    // Not an address: the usual one
+  }
+  return "/api";
+}
+
 const params = new URLSearchParams(location.search);
 const GAME_ID = params.get("game");
-const API = params.get("api") || "/api";
+const API = apiPath(params.get("api"));
 /** Layers to show. Lets the same overlay be used in several OBS sources. */
 const ONLY = (params.get("layers") || "").split(",").filter(Boolean);
 

@@ -94,6 +94,7 @@ import {
   type DmsDocument,
   type DmsDocumentVersion,
 } from "./dms.schema";
+import { htmlHeadings, replaceHeadings, withoutTags } from "./dms.html";
 import { respondWithError } from "./http-errors";
 import { ANY_ACCOUNT, KON_ID, registry } from "./operations";
 import manifest from "./kon.json" with { type: "json" };
@@ -733,11 +734,9 @@ export function dmsOperations(ctx: KonContext): AnyOperation[] {
     if (!content) return [];
     const toc: { id: string; text: string; level: number }[] = [];
     if (format === "html") {
-      const headerRegex = /<h([1-6])[^>]*>(.*?)<\/h\1>/gi;
-      let match;
-      while ((match = headerRegex.exec(content)) !== null) {
-        const text = match[2].replace(/<[^>]+>/g, "").trim();
-        toc.push({ id: titleId(text, toc.length), text, level: parseInt(match[1]) });
+      for (const { level, inner } of htmlHeadings(content)) {
+        const text = withoutTags(inner).trim();
+        toc.push({ id: titleId(text, toc.length), text, level });
       }
     } else {
       for (const line of content.split("\n")) {
@@ -753,11 +752,9 @@ export function dmsOperations(ctx: KonContext): AnyOperation[] {
 
   function injectHeaderIds(content: string): string {
     let counter = 0;
-    return content.replace(/<h([1-6])[^>]*>(.*?)<\/h\1>/gi, (_m, level, text) => {
-      const plain = String(text)
-        .replace(/<[^>]+>/g, "")
-        .trim();
-      return `<h${level} id="${titleId(plain, counter++)}">${text}</h${level}>`;
+    return replaceHeadings(content, ({ level, inner }) => {
+      const plain = withoutTags(inner).trim();
+      return `<h${level} id="${titleId(plain, counter++)}">${inner}</h${level}>`;
     });
   }
 

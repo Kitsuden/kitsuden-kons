@@ -69,6 +69,7 @@ import {
 } from "./agile.schema";
 import { searchOperations } from "./agile.search";
 import { teamOperations } from "./agile.team";
+import { withoutTags } from "./agile.text";
 import { timeOperations } from "./agile.time";
 import { viewOperations } from "./agile.views";
 import { agileWorkflow, type AgileWorkflow } from "./agile.workflow";
@@ -323,8 +324,6 @@ export function agileOperations(
     if (!s) throw AppError.conflict("The project has no default state");
     return s.id;
   }
-
-  const withoutHtml = (html: string | undefined | null) => (html ?? "").replace(/<[^>]*>/g, "");
 
   const buildCoverImageUrls = (coverImageId: string | null | undefined) => {
     if (!coverImageId) return null;
@@ -687,7 +686,7 @@ export function agileOperations(
       if (body.name !== undefined) updates.name = body.name;
       if (body.descriptionHtml !== undefined) {
         updates.descriptionHtml = body.descriptionHtml;
-        updates.descriptionText = body.descriptionText || withoutHtml(body.descriptionHtml);
+        updates.descriptionText = body.descriptionText || withoutTags(body.descriptionHtml);
       }
       if (body.type !== undefined) updates.type = body.type;
       if (body.priority !== undefined) updates.priority = body.priority;
@@ -803,7 +802,7 @@ export function agileOperations(
         .values({
           issueId: issue.id,
           contentHtml: body.contentHtml,
-          contentText: body.contentText || withoutHtml(body.contentHtml),
+          contentText: body.contentText || withoutTags(body.contentHtml),
           createdBy: user.id,
           parentId: body.parentId ?? null,
         })
@@ -881,7 +880,7 @@ export function agileOperations(
         sequence,
         name: body.name || intake.title,
         descriptionHtml: description,
-        descriptionText: body.descriptionText || withoutHtml(description),
+        descriptionText: body.descriptionText || withoutTags(description),
         type: body.type || intake.suggestedType || "issue",
         priority: body.priority || intake.suggestedPriority || "medium",
         projectId: project.id,
@@ -1233,7 +1232,7 @@ export function agileOperations(
           sequence,
           name: body.name,
           descriptionHtml: body.descriptionHtml,
-          descriptionText: body.descriptionText || withoutHtml(body.descriptionHtml),
+          descriptionText: body.descriptionText || withoutTags(body.descriptionHtml),
           type: body.type || "issue",
           priority: body.priority || "medium",
           projectId: project.id,

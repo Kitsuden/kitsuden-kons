@@ -24,7 +24,8 @@
  * No dependencies: Node 18+ only.
  */
 
-import { Agent } from "node:https";
+import { get as getHttp } from "node:http";
+import { get as getHttps } from "node:https";
 
 // ── Arguments ────────────────────────────────────────────────────────────────
 
@@ -52,12 +53,34 @@ if (!GAME || !TOKEN) {
 }
 
 /**
- * Riot's certificate is self-signed. It is accepted ONLY for this agent and
- * ONLY against the local host — `NODE_TLS_REJECT_UNAUTHORIZED` is never touched,
- * since that would turn off verification for the whole process, including the upload to the
- * server.
+ * Riot's certificate is self-signed. It is accepted ONLY for this read and
+ * ONLY against this computer: with `--local` on another machine the certificate is
+ * verified. `NODE_TLS_REJECT_UNAUTHORIZED` is never touched, since that would turn off
+ * verification for the whole process, including the upload to the server.
+ *
+ * With `node:https` and not `fetch`, which ignores these options.
  */
-const localAgent = new Agent({ rejectUnauthorized: false });
+const GAME_DATA = new URL(`${LOCAL}/liveclientdata/allgamedata`);
+const ON_THIS_COMPUTER = ["127.0.0.1", "[::1]", "localhost"].includes(GAME_DATA.hostname);
+
+/** GET the game data as text, or null if the answer is not a 200. */
+function getLocal() {
+  const get = GAME_DATA.protocol === "http:" ? getHttp : getHttps;
+  return new Promise((resolve, reject) => {
+    const req = get(
+      GAME_DATA,
+      { rejectUnauthorized: !ON_THIS_COMPUTER, signal: AbortSignal.timeout(2000) },
+      (res) => {
+        let text = "";
+        res.setEncoding("utf8");
+        res.on("data", (chunk) => (text += chunk));
+        res.on("end", () => resolve(res.statusCode === 200 ? text : null));
+        res.on("error", reject);
+      }
+    );
+    req.on("error", reject);
+  });
+}
 
 // ── Loop ─────────────────────────────────────────────────────────────────────
 
@@ -66,13 +89,9 @@ let missing = 0;
 
 async function readLocal() {
   try {
-    const res = await fetch(`${LOCAL}/liveclientdata/allgamedata`, {
-      dispatcher: undefined,
-      agent: localAgent,
-      signal: AbortSignal.timeout(2000),
-    });
-    if (!res.ok) return null;
-    const data = await res.json();
+    const text = await getLocal();
+    if (text === null) return null;
+    const data = JSON.parse(text);
     // During loading the API responds with an almost empty object.
     return data?.allPlayers?.length ? data : null;
   } catch {

@@ -50,6 +50,7 @@ audit log. Mounted at `/api/dms`. Every route needs a session.
 | `index.ts` | Kon definition, admin views, startup table check, re-exports; `createRouter` replaced by `createKonDMS`. |
 | `operations.ts` | `KON_ID`, operation registry, `ANY_ACCOUNT` permission (the `actAsUser` rule). |
 | `dms.routes.ts` | All 43 operations: validation schemas, sanitizing, numbering, workflow, files, export and import, search, render. |
+| `dms.html.ts` | Headings and plain text of a document's HTML, in one pass (no regular expression over the whole body). |
 | `dms.access.ts` | `permissions()` for one document, `readFilter()` SQL for lists, `canViewVersion()`. |
 | `dms.policy.ts` | Registers the `dms_document` policy and the gates `dms:create`, `dms:folders`, `dms:auditoria`. |
 | `http-errors.ts` | `translateError()`: Postgres errors to generic 400/409, everything else to a 500 without details. |

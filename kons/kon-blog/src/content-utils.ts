@@ -5,6 +5,8 @@
  * These were previously in @kitsuden/core/content-publishing
  */
 
+import { withoutTags } from "./html-text";
+
 /**
  * Generate a URL-friendly slug from a string
  */
@@ -42,7 +44,7 @@ export function generateExcerpt(content: Record<string, unknown>, maxLength: num
   const text = typeof textContent === "string" ? textContent : JSON.stringify(textContent);
 
   // Strip HTML tags if present
-  const plainText = text.replace(/<[^>]+>/g, " ");
+  const plainText = withoutTags(text, " ");
 
   // Trim and truncate
   const trimmed = plainText.trim();

@@ -90,7 +90,7 @@ use a kon has had, not how many features it has:
 
 | Kon | Maturity | Version | SDK | Mounted at | What it does |
 | --- | --- | --- | --- | --- | --- |
-| `kon-blog` | stable | 2.7.0 | 1 | `/api/blog` | Complete CMS publishing platform. Includes all content management features: rich text editing, SEO metadata… |
+| `kon-blog` | stable | 2.7.1 | 1 | `/api/blog` | Complete CMS publishing platform. Includes all content management features: rich text editing, SEO metadata… |
 | `kon-members` | stable | 2.0.0 | 1 | `/api/members` | Paid memberships: tiers, members and content access control |
 | `kon-site` | beta | 0.1.0 | 1 | `/api/site` | Several public sites from one Kitsuden: each site's name, logo, colours and menu, and the domains that lead… |
 
@@ -99,12 +99,12 @@ use a kon has had, not how many features it has:
 | Kon | Maturity | Version | SDK | Mounted at | What it does |
 | --- | --- | --- | --- | --- | --- |
 | `kon-academy-lms` | beta | 1.4.0 | 1 | `/api/academy` | Complete Learning Management System with courses, modules, topics, quizzes that teach, spaced-review… |
-| `kon-agile` | beta | 1.5.0 | 1 | `/api/agile` | Agile management where agents work as teammates: projects, customizable states, issues with unique keys… |
+| `kon-agile` | beta | 1.5.1 | 1 | `/api/agile` | Agile management where agents work as teammates: projects, customizable states, issues with unique keys… |
 | `kon-booking` | beta | 1.2.1 | 1 | `/api/booking` | Room and resource reservation system with availability tracking, amenities management and conflict detection. |
 | `kon-conta` | beta | 1.3.0 | 1 | `/api/conta` | General Ledger Engine with double entry, multi-currency, journal templates and JSONB metadata, plus what a… |
-| `kon-crm` | beta | 1.3.1 | 1 | `/api/crm` | Complete CRM & Pipeline Management system. Includes contacts, companies, deal pipelines with Kanban view… |
+| `kon-crm` | beta | 1.3.2 | 1 | `/api/crm` | Complete CRM & Pipeline Management system. Includes contacts, companies, deal pipelines with Kanban view… |
 | `kon-directory` | beta | 1.2.0 | 1 | `/api/directory` | Employee profiles, departments, positions, and organizational hierarchy. |
-| `kon-dms` | beta | 2.2.0 | 1 | `/api/dms` | Versioned document management with hierarchical categories, approval workflows, semantic versioning, and… |
+| `kon-dms` | beta | 2.2.1 | 1 | `/api/dms` | Versioned document management with hierarchical categories, approval workflows, semantic versioning, and… |
 | `kon-ecommerce` | beta | 1.3.1 | 1 | `/api/shop` | Sale of digital products and made-to-order items: online payment, downloads and license keys, discount codes… |
 | `kon-koe` | experimental | 0.4.0 | 1 | `/api/koe` | One inbox for WhatsApp Cloud API, Messenger, Instagram and web chat: bot and human handoff, Meta windows and… |
 | `kon-koe-baileys` | experimental | 0.1.0 | 1 | `/api/koe-baileys` | A WhatsApp number paired by QR as a koe channel, through Baileys, an unofficial WhatsApp Web client in a… |
@@ -130,8 +130,8 @@ use a kon has had, not how many features it has:
 | Kon | Maturity | Version | SDK | Mounted at | What it does |
 | --- | --- | --- | --- | --- | --- |
 | `kon-autobattler` | beta | 1.1.1 | 1 | `/api/autobattler` | Autobattler compositions: units, traits with thresholds, items and board. Ships no game data: sets are… |
-| `kon-broadcast` | beta | 1.1.1 | 1 | `/api/broadcast` | Broadcast production for tournaments: scoreboard, versus, K.O., casters, standings and —by section— games… |
-| `kon-cardsim` | beta | 2.6.1 | 1 | `/api/cardsim` | Card simulator builder: data-defined games, validated decks, rooms with a clock and deterministic sessions… |
+| `kon-broadcast` | beta | 1.1.2 | 1 | `/api/broadcast` | Broadcast production for tournaments: scoreboard, versus, K.O., casters, standings and —by section— games… |
+| `kon-cardsim` | beta | 2.6.2 | 1 | `/api/cardsim` | Card simulator builder: data-defined games, validated decks, rooms with a clock and deterministic sessions… |
 | `kon-character-builder` | beta | 1.3.0 | 1 | `/api/builder` | Character builder engine: per-game definitions, validation, final stats and shareable build codes |
 | `kon-collection` | beta | 1.0.2 | 1 | `/api/collection` | What each reader already has: marks the records of an index that they have obtained and keeps count |
 | `kon-esports` | beta | 1.1.1 | 1 | `/api/esports` | Complete esports competitive ecosystem with players, teams, tournaments, and match tracking. |
@@ -145,7 +145,7 @@ use a kon has had, not how many features it has:
 
 | Kon | Maturity | Version | SDK | Mounted at | What it does |
 | --- | --- | --- | --- | --- | --- |
-| `kon-ingest` | experimental | 0.2.3 | 1 | `/api/ingest` | Extracts text from documents (text, markdown, HTML; PDF with the optional 'unpdf'; images and scans through… |
+| `kon-ingest` | experimental | 0.2.4 | 1 | `/api/ingest` | Extracts text from documents (text, markdown, HTML; PDF with the optional 'unpdf'; images and scans through… |
 | `kon-vlkr` | experimental | 2.1.0 | 1 | `/api/vlkr` | Everything about documents and OCR in Kitsuden, through vlkr (the CPU-first reader that validates what it… |
 <!-- KONS:END -->
 

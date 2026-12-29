@@ -64,8 +64,12 @@ export interface CaptureOptions {
   existing?: ContactLike[];
 }
 
-/** Very basic on purpose: rejecting a valid email is worse than accepting garbage. */
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+/**
+ * Very basic on purpose: rejecting a valid email is worse than accepting garbage. The first dot
+ * of the domain is the only one it may split at: with any dot allowed, a long text full of them
+ * was tried once per dot.
+ */
+const EMAIL_RE = /^[^\s@]+@[^\s@.]+\.[^\s@]+$/;
 
 /**
  * Converts a form submission into a plan.
