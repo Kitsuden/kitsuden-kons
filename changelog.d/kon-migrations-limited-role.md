@@ -11,3 +11,5 @@
   CI (which migrated only as the administrator) and fail on a production server. kon-blog and kon-games
   also need Kitsuden's migration 0107, which drops the types and search functions that their tables
   left in the core.
+- **The shop's order-number tests no longer fail on the first of January.** They expected the number
+  to start with `2026`; it starts with the year the order is placed in.
