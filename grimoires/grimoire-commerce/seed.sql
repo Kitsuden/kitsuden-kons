@@ -1,0 +1,3 @@
+-- Commerce grimoire: no seed data. Products, prices and discount codes are
+-- created from the panel or the API; payment providers are configured with
+-- their own keys in kon-payments.

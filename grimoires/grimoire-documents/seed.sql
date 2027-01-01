@@ -1,0 +1,5 @@
+-- Documents Grimoire — seed
+-- No seed data required: the vlkr_documents table (kon-vlkr) is populated
+-- automatically when documents go through /api/vlkr/v1/read or /api/vlkr/v1/jobs.
+-- The OCR pipeline state lives in the host's Postgres and the
+-- engine's template store lives in the OCR service (its own SQLite).

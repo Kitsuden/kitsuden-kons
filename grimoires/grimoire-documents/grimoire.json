@@ -1,0 +1,21 @@
+{
+  "id": "grimoire-documents",
+  "name": "Documents",
+  "description": "Intelligent document processing (IDP): OCR through vlkr (CPU first, validated fields, human review and training in VLKR Studio) and document management.",
+  "version": "1.0.0",
+  "type": "grimoire",
+  "author": "Victor Antinori Broce (https://github.com/vigogami)",
+  "industry": "document-processing",
+  "keywords": ["idp", "ocr", "documents", "digitization", "vlkr"],
+  "kons": ["kon-vlkr", "kon-dms"],
+  "optional_kons": ["kon-directory", "kon-members"],
+  "config": {
+    "theme": {
+      "css_entry": "variables.css",
+      "primary_color": "#c1292e",
+      "accent_color": "#d4a017"
+    }
+  },
+  "konConfig": {},
+  "seed": null
+}

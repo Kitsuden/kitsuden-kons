@@ -1,0 +1,9 @@
+{
+  "id": "kitsuden-gaming",
+  "name": "Gaming",
+  "description": "Gaming theme: cyan and magenta on a dark background.",
+  "version": "1.0.0",
+  "type": "theme",
+  "author": "Victor Antinori Broce (https://github.com/vigogami)",
+  "css_entry": "variables.css"
+}

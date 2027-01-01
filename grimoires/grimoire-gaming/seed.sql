@@ -1,0 +1,2 @@
+-- Gaming grimoire: no seed data. Games are added to the catalog from the
+-- panel or the API, and each one gets its wiki at /<game>/wiki/.

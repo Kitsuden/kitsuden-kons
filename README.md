@@ -153,6 +153,13 @@ Every kon declares the kon SDK version it is written for (`"sdk": 1` in its `kon
 publishes the version it provides at `GET /api/version` → `sdk.kons`, and refuses to mount a kon
 that needs a newer one, with an error that says so.
 
+## Grimoires
+
+A grimoire is a curated set of kons with a theme, such as `grimoire-commerce` (a shop) or
+`grimoire-worlds` (a world wiki with maps and lore). The eight in [`grimoires/`](grimoires/)
+came from the core, which names no kon it does not ship. Point a server at them with
+`KITSUDEN_GRIMOIRES_DIR=../kitsuden-kons/grimoires`; see [grimoires/README.md](grimoires/README.md).
+
 ## How it works
 
 <p align="center">
@@ -209,6 +216,8 @@ services:
 ```
 
 The build refuses to continue if a listed kon needs another kon that is not in the list.
+It also copies every grimoire in `grimoires/` into the image, so the one the installation has
+active is there whichever it is.
 
 ## For AI agents
 

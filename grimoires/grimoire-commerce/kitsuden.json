@@ -1,0 +1,9 @@
+{
+  "id": "kitsuden-commerce",
+  "name": "Commerce",
+  "description": "Store theme: green for confirmed orders, amber for what waits on payment.",
+  "version": "1.0.0",
+  "type": "theme",
+  "author": "Victor Antinori Broce (https://github.com/vigogami)",
+  "css_entry": "variables.css"
+}

@@ -1,0 +1,31 @@
+{
+  "id": "grimoire-gaming",
+  "name": "Gaming",
+  "description": "Game media and community sites: a game catalog and a wiki per game, with optional tier lists, maps, formulas, character builders, card tools and streamer profiles.",
+  "version": "1.0.0",
+  "type": "grimoire",
+  "author": "Victor Antinori Broce (https://github.com/vigogami)",
+  "industry": "gaming",
+  "keywords": ["gaming", "games", "wiki", "tier-lists", "guides", "media"],
+  "kons": ["kon-games", "kon-wiki"],
+  "optional_kons": [
+    "kon-tierlist",
+    "kon-maps",
+    "kon-formulas",
+    "kon-character-builder",
+    "kon-cardsim",
+    "kon-collection",
+    "kon-streamers",
+    "kon-comments",
+    "kon-newsletter"
+  ],
+  "config": {
+    "theme": {
+      "css_entry": "variables.css",
+      "primary_color": "#00e5ff",
+      "accent_color": "#ff2a6d"
+    }
+  },
+  "konConfig": {},
+  "seed": null
+}
