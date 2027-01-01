@@ -7,7 +7,7 @@ for each game they cover.
 
 | Maturity | Category | Version | Mounted at | Requires |
 | --- | --- | --- | --- | --- |
-| beta | content | 1.4.0 | `/api/wiki` | core `auth` |
+| beta | content | 1.4.1 | `/api/wiki` | core `auth` |
 
 ## Install
 
