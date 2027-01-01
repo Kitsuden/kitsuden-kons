@@ -684,10 +684,10 @@ export function wikiOperations(ctx: KonContext): AnyOperation[] {
       const wiki = await wikiOfRoute(c);
       if (!wiki) return c.json({ error: "Wiki not found" }, 404);
 
-      const slug = slugify(c.req.param("slug"));
       const data = input.body as z.infer<typeof EditPage>;
 
-      let page = await repo(wikiPages, { db }).filter({ wikiId: wiki.id, slug }).first();
+      let page = await pageToWrite(wiki.id, c.req.param("slug"));
+      const slug = page?.slug ?? slugify(c.req.param("slug"));
 
       // `h.can` = the `wiki` policy plus the SDK's fine-grained scopes.
       if (page && !(await h.can(page))) {
@@ -1036,9 +1036,7 @@ export function wikiOperations(ctx: KonContext): AnyOperation[] {
     async (c, input, h) => {
       const wiki = await wikiOfRoute(c);
       if (!wiki) return c.json({ error: "Wiki not found" }, 404);
-      const page = await repo(wikiPages, { db })
-        .filter({ wikiId: wiki.id, slug: slugify(c.req.param("slug")) })
-        .first();
+      const page = await pageToWrite(wiki.id, c.req.param("slug"));
       if (!page) return c.json({ error: "Not found" }, 404);
       if (!(await h.can(page))) return c.json({ error: "This page is protected" }, 403);
 
@@ -1141,6 +1139,15 @@ export function wikiOperations(ctx: KonContext): AnyOperation[] {
       return c.json({ data: rows.slice(0, limit), hasMore: rows.length > limit });
     }
   );
+
+  /**
+   * The page a write addresses. The stored slug wins: imports keep slugs that `slugify` would
+   * rewrite (`veterans_prosthesis`), and normalising first saved a COPY beside the page.
+   */
+  async function pageToWrite(wikiId: string, asked: string) {
+    const find = (slug: string) => repo(wikiPages, { db }).filter({ wikiId, slug }).first();
+    return (await find(asked)) ?? (await find(slugify(asked)));
+  }
 
   /**
    * Reindexes the `[[links]]` of a page.
