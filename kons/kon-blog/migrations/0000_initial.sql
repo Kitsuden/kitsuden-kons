@@ -48,14 +48,20 @@ CREATE INDEX IF NOT EXISTS blog_posts_status_idx ON blog_posts(status);
 CREATE INDEX IF NOT EXISTS blog_posts_published_idx ON blog_posts(published_at);
 CREATE INDEX IF NOT EXISTS blog_posts_author_idx ON blog_posts(author_id);
 
--- Trigger for updated_at
-CREATE OR REPLACE FUNCTION update_updated_at_column()
-RETURNS TRIGGER AS $$
-BEGIN
-    NEW.updated_at = NOW();
-    RETURN NEW;
-END;
-$$ language 'plpgsql';
+-- Trigger for updated_at. The function is the core's (its migration 0009) and its owner is the startup
+-- account: installing from the panel runs with a limited role that cannot replace it, so it is created
+-- only where it does not exist.
+DO $do$ BEGIN
+  IF to_regprocedure('update_updated_at_column()') IS NULL THEN
+    CREATE FUNCTION update_updated_at_column()
+    RETURNS TRIGGER AS $$
+    BEGIN
+        NEW.updated_at = NOW();
+        RETURN NEW;
+    END;
+    $$ language 'plpgsql';
+  END IF;
+END $do$;
 
 DROP TRIGGER IF EXISTS update_blog_posts_updated_at ON blog_posts;
 CREATE TRIGGER update_blog_posts_updated_at
