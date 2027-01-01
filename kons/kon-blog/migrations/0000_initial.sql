@@ -48,15 +48,10 @@ CREATE INDEX IF NOT EXISTS blog_posts_status_idx ON blog_posts(status);
 CREATE INDEX IF NOT EXISTS blog_posts_published_idx ON blog_posts(published_at);
 CREATE INDEX IF NOT EXISTS blog_posts_author_idx ON blog_posts(author_id);
 
--- Trigger for updated_at
-CREATE OR REPLACE FUNCTION update_updated_at_column()
-RETURNS TRIGGER AS $$
-BEGIN
-    NEW.updated_at = NOW();
-    RETURN NEW;
-END;
-$$ language 'plpgsql';
-
+-- Trigger for updated_at. `update_updated_at_column()` is the core's (its migration 0009), so it
+-- is there before any kon migrates. This file used to define it again, word for word: that
+-- changed nothing when the administrator migrated, and stopped the install from the panel's
+-- catalog, where the limited DDL role may not replace a function it does not own.
 DROP TRIGGER IF EXISTS update_blog_posts_updated_at ON blog_posts;
 CREATE TRIGGER update_blog_posts_updated_at
     BEFORE UPDATE ON blog_posts

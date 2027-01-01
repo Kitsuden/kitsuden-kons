@@ -18,6 +18,10 @@ import { describe, it, expect, beforeAll, beforeEach } from "vitest";
 import { readSqlFile } from "../../.kitsuden/apps/api/src/lib/sql-file";
 import { createOrder } from "../../kons/kon-ecommerce/shop.service";
 
+// An order number starts with the year it was placed in (UTC). The year was written here as 2026,
+// and the suite failed on the first of January.
+const YEAR = new Date().getUTCFullYear();
+
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 let db: any;
 
@@ -130,8 +134,8 @@ describe("create an order", () => {
       db
     );
 
-    expect(a.number).toBe("2026-000001");
-    expect(b.number).toBe("2026-000002");
+    expect(a.number).toBe(`${YEAR}-000001`);
+    expect(b.number).toBe(`${YEAR}-000002`);
   });
 
   it("digital goods do not consume stock", async () => {
@@ -213,6 +217,6 @@ describe("rejections, leaving no trace", () => {
     // orders had been lost.
     await createOrder([{ variantId: "v-taza", quantity: 99 }], pickup, db);
     const ok = await createOrder([{ variantId: "v-taza", quantity: 1 }], pickup, db);
-    expect(ok.number).toBe("2026-000001");
+    expect(ok.number).toBe(`${YEAR}-000001`);
   });
 });
