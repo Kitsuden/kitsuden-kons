@@ -2,9 +2,9 @@
   "format": "kitsuden-kon-index",
   "version": 1,
   "registry": "local",
-  "serial": 39,
-  "generatedAt": "2027-01-01T18:47:07.511Z",
-  "expires": "2027-01-31T18:47:07.511Z",
+  "serial": 40,
+  "generatedAt": "2027-01-01T20:29:17.478Z",
+  "expires": "2027-01-31T20:29:17.478Z",
   "publishers": {
     "20681DA55E2C5AEF": {
       "name": "Victor Antinori Broce (https://github.com/vigogami)",
@@ -1618,6 +1618,85 @@
             "sharedNames": []
           },
           "publishedAt": "2026-12-29T17:07:39.492Z",
+          "yanked": false,
+          "yankReason": null
+        },
+        "1.4.0": {
+          "tarball": "packages/kon-character-builder/kon-character-builder-1.4.0.tgz",
+          "signature": "packages/kon-character-builder/kon-character-builder-1.4.0.tgz.minisig",
+          "sha256": "45701fa6625a97054f590da42157d60854f63286106190eef0d144165c347994",
+          "size": 124430,
+          "contentHash": "7bb621db180765fe2dab0a2b6ef695e821cc213ceb2a5729e9f3de07c54fed6c",
+          "keyId": "20681DA55E2C5AEF",
+          "manifest": {
+            "manifest": 1,
+            "id": "kon-character-builder",
+            "name": "Character Builder",
+            "version": "1.4.0",
+            "description": "Character builder engine: per-game definitions, validation, final stats and shareable build codes",
+            "sdk": 1,
+            "kitsuden": ">=0.9.0",
+            "license": "MIT",
+            "author": {
+              "name": "Victor Antinori Broce (https://github.com/vigogami)"
+            },
+            "repository": {
+              "type": "git",
+              "url": "https://github.com/Kitsuden/kitsuden-kons.git",
+              "directory": "kons/kon-character-builder"
+            },
+            "dependencies": {
+              "kon-formulas": "^1.0.0"
+            },
+            "tables": [
+              "builder_build_votes",
+              "builder_builds",
+              "builder_definitions"
+            ],
+            "migrations": [
+              "0001_builder.sql",
+              "0002_public_builds.sql",
+              "0003_public_read_rls.sql",
+              "0004_english_names.sql",
+              "0005_english_rls.sql",
+              "0006_game.sql"
+            ],
+            "permissions": {
+              "scopes": [
+                "kon:character-builder:compute-build",
+                "kon:character-builder:delete-build",
+                "kon:character-builder:get-build",
+                "kon:character-builder:get-definition",
+                "kon:character-builder:list-builds",
+                "kon:character-builder:list-definitions",
+                "kon:character-builder:list-my-builds",
+                "kon:character-builder:open-build-code",
+                "kon:character-builder:publish-definition",
+                "kon:character-builder:save-build",
+                "kon:character-builder:share-build",
+                "kon:character-builder:update-build",
+                "kon:character-builder:validate-definition",
+                "kon:character-builder:vote-build"
+              ],
+              "hosts": [],
+              "sensitive": [
+                "delete-build",
+                "publish-definition"
+              ]
+            }
+          },
+          "listing": {
+            "name": "Character Builder",
+            "category": "gaming",
+            "maturity": "beta",
+            "icon": "Hammer",
+            "keywords": [],
+            "npm": {
+              "@paralleldrive/cuid2": "^3.3.0"
+            },
+            "sharedNames": []
+          },
+          "publishedAt": "2027-01-01T20:29:17.478Z",
           "yanked": false,
           "yankReason": null
         }
