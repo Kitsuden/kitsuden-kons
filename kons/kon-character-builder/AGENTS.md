@@ -27,7 +27,8 @@ tools say `character-builder`, and the policy resource is `builder`.
   - `publish-definition` → `{ data: <row> }`, 201 or 200.
   - `compute-build` → `{ data: stats, issues, code }`; 422 with `issues` on a rule break.
   - `open-build-code` → `{ data: { ok, builderId, build } }`.
-  - `save-build`, `update-build` → `{ data: <build row> }`.
+  - `save-build`, `update-build`, `share-build` → `{ data: <build row> }`. `share-build` needs no
+    account: it stores the build as `unlisted` and its `id` is the short share id.
   - `list-my-builds` → `{ docs: [...] }`; `list-builds` → `{ docs: [...], hasMore }` (`limit` 1-100,
     default 24, and `offset`); `get-build` → `{ data }`.
   - `delete-build` → `{ data: { id } }`; `vote-build` → `{ data: { id, votes, voted } }`.
@@ -44,13 +45,14 @@ tools say `character-builder`, and the policy resource is `builder`.
   - A link build with pieces, a long label, or a `link` that is not a safe `#…` fragment (422).
   - More than 100 builds per planner, 1,000 in total (409), or 60 new in 10 minutes (429).
   - Voting on a private build (409).
+  - Sharing without an account more than 20 times in 10 minutes from one address (429).
   - An agent with only `mcp:connect` cannot publish a definition (403).
 
 ## Map of the code
 
 | File | Responsibility |
 | --- | --- |
-| `index.ts` | The 13 operations (`builderOperations`), body schemas and limits, `resolveDefinition` (dataset options), router and `defineKonSdk`. |
+| `index.ts` | The 14 operations (`builderOperations`), body schemas and limits, `resolveDefinition` (dataset options), router and `defineKonSdk`. |
 | `operations.ts` | `KON_ID`, the router-shaped registry, permissions `ANY_ACCOUNT` (`actAsUser`) and `onTheResource`, shared zod params. |
 | `character-builder.engine.ts` | Pure engine: definition types, `compileBuilder`, `validateBuild`, `computeStats`, link planner rules, `subjectOfBuild`, `encodeBuild` / `decodeBuild`. |
 | `character-builder.dataset.ts` | Dataset-backed slots: `datasetSlots`, `optionsFromEntries`, `withDatasetOptions`. |

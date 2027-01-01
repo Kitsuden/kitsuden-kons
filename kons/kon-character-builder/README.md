@@ -6,7 +6,7 @@ and keeps a public gallery of builds with votes. For game sites that offer build
 
 | Maturity | Category | Version | Mounted at | Requires |
 | --- | --- | --- | --- | --- |
-| beta | gaming | 1.3.0 | `/api/builder` | `kon-formulas` (^1.0.0); core: `auth` |
+| beta | gaming | 1.4.0 | `/api/builder` | `kon-formulas` (^1.0.0); core: `auth` |
 
 ## Install
 
@@ -91,6 +91,7 @@ kon-cardsim, kon-wiki, kon-autobattler), so a site asks each one for a game's th
 | Route | Operation | Who | What it does |
 | --- | --- | --- | --- |
 | `POST /api/builder/builds` | `save-build` | any account | Validates and saves a build (`builderId`, `build`, optional `name`, `visibility`, default `private`). Saving the same build again updates it (200) and never lowers its visibility. 404 if the definition does not exist or is a draft you cannot see; 409 at 100 builds per planner or 1,000 in total; 429 after 60 new builds in 10 minutes (not for admin). |
+| `POST /api/builder/builds/share` | `share-build` | anyone | Stores a build as `unlisted` and returns its row, for a short share address (`/b/<id>` on the site). Body as `save-build` without `visibility`; a pieces build may carry `build.page`, the site path of its planner. With a session it is saved to the account, under the limits of `save-build`. Without one it has no owner: the same build shared again returns the same row (200); 429 past 20 shares in 10 minutes from one address, or when anonymous shares as a whole pass their cap (2,000 an hour, 200,000 stored). |
 | `GET /api/builder/builds/mine?builder=<id>` | `list-my-builds` | the caller (401 without a session) | Your builds in one planner, private ones included, newest first: all of them (declared `unpaginated`: saving a 101st is refused). 400 without `builder`. |
 | `GET /api/builder/builds?builder=<id>` | `list-builds` | anyone | The gallery: public builds of a planner, optionally of one `subject`, most voted first (then most recent, then id); `limit` 1–100 (default 24) and `offset` for the next page; `hasMore` says whether more follow. Each says whether you `voted` it. Owner ids are left out. |
 | `GET /api/builder/builds/:id` | `get-build` | anyone for public and unlisted; owner or admin for private | One build with `voted`. A private build of someone else is a 404. |
@@ -127,7 +128,7 @@ per person and planner, `MAX_BUILDS` (1,000 in total, 60 new per 10 minutes).
 ## Agents and MCP
 
 Every route is an MCP tool `character-builder__<operation>` with the fine scope
-`kon:character-builder:<operation>` (all 13 are listed in `kon.json` `permissions.scopes`).
+`kon:character-builder:<operation>` (all 14 are listed in `kon.json` `permissions.scopes`).
 `character-builder:*` opens the whole kon.
 
 | MCP tool | Writes |
