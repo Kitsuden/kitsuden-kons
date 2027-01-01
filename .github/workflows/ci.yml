@@ -205,6 +205,19 @@ jobs:
           bun run scripts/migrate.ts --all-kons
           bun run scripts/migrate.ts --status
 
+      # The same migrations the other way a kon reaches a server: installed from the panel's
+      # catalog, where the running API has no administrator and applies them with the limited
+      # DDL role of docker/start-with-check.sh. A migration that replaces, alters or drops
+      # something the kon did not create passes the step above and fails here. The script makes
+      # and drops its own database (`kitsuden_kons_test_limited`), the core alone plus each kon.
+      - name: Migrations of every kon, as the limited role of a running API
+        env:
+          DATABASE_URL: postgresql://kitsuden:ci_only_not_a_secret@127.0.0.1:5432/kitsuden_kons_test
+          BETTER_AUTH_SECRET: ci_only_not_a_secret_ci_only_not_a_secret
+          NODE_ENV: test
+          KITSUDEN_DIR: .kitsuden
+        run: bun scripts/limited-role-migrations.mjs
+
       # Contract testing: Kitsuden's runner (apps/api/scripts/schemathesis.ts)
       # mounts the real app with these kons installed and attacks the SDK
       # operations of THESE kons only (`--only-installed`), against this repo's
