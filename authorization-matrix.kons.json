@@ -134,6 +134,7 @@
   "POST /api/autobattler/suggest": "public",
   "POST /api/autobattler/trait-plan": "public",
   "POST /api/broadcast/games/:id/ingest/push": "public",
+  "POST /api/builder/builds/share": "public",
   "POST /api/builder/definitions/:slug/compute": "public",
   "POST /api/cardsim/goldfish": "public",
   "POST /api/cardsim/showcase/goldfish": "public",
