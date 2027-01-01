@@ -3,7 +3,7 @@
   "id": "kon-wiki",
   "name": "Wiki",
   "description": "Wikis with history, one per game (/<game>/wiki/): immutable revisions, diff, revert, [[wiki]] links with backlinks and typed relations between pages",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "sdk": 1,
   "type": "kon",
   "tier": "specialized",
