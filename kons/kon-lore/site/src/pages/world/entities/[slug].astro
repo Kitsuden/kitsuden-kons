@@ -1,0 +1,208 @@
+---
+/**
+ * One lore entity (kon-lore): its type and fields, the wiki page and map marker it points at,
+ * every relation it is part of (each label already read from this entity), its family, the
+ * entities around it drawn as a graph, and its timeline. The drawings are SVG and HTML made
+ * here, on the server: no script runs in the reader's browser.
+ */
+import Base from "../../../layouts/Base.astro";
+import { fieldRows, getEntity, getGraph, listTimeline, pickWorld, siteWiki, summaryHtml, summaryLine, when } from "../../../lib/lore";
+import { familyOf, GRAPH_HEIGHT, GRAPH_WIDTH, layoutGraph } from "../../../lib/lore-graph";
+
+const api = Astro.locals.kitsuden;
+const wiki = await siteWiki(api);
+const world = await pickWorld(api, wiki);
+const found = world ? await getEntity(api, world.slug, Astro.params.slug ?? "") : null;
+if (!world || !found) return Astro.rewrite("/404");
+
+const entity = found.data;
+const rows = fieldRows(entity.fields);
+const events = await listTimeline(api, world.slug, entity.slug);
+const page = entity.wikiPage && !entity.wikiPage.missing && entity.wikiPage.wiki === wiki ? entity.wikiPage : null;
+const marker = entity.mapMarker && !entity.mapMarker.missing ? entity.mapMarker : null;
+
+const roleOf = (e: (typeof events)[number]) => e.entities.find((x) => x.slug === entity.slug)?.role ?? "";
+
+const groups = new Map<string, typeof found.relations>();
+for (const r of found.relations) groups.set(r.label, [...(groups.get(r.label) ?? []), r]);
+
+const family = familyOf(found.relations);
+const generations = family
+  ? [
+      { label: "Parents", list: family.parents },
+      { label: "Siblings", list: family.siblings },
+      { label: "Spouses", list: family.spouses },
+      { label: "Children", list: family.children },
+    ].filter((g) => g.list.length > 0)
+  : [];
+
+const graph = found.relations.length > 0 ? await getGraph(api, world.slug, entity.slug) : null;
+const drawing = graph ? layoutGraph(graph) : null;
+const short = (name: string) => (name.length > 22 ? `${name.slice(0, 21)}…` : name);
+---
+
+<Base title={`${entity.name} · ${world.name}`} description={summaryLine(entity.summary) || undefined}>
+  <p><a href="/world">← {world.name}</a></p>
+  <p class="type">{entity.type}</p>
+  <h1>{entity.name}</h1>
+  {entity.summary && <div class="lead" set:html={summaryHtml(entity.summary)} />}
+
+  {
+    (page || marker) && (
+      <p class="links">
+        {page && <a href={`/world/${page.slug}`}>Read the wiki page: {page.title}</a>}
+        {marker && <span>On the map: {marker.title}</span>}
+      </p>
+    )
+  }
+
+  {
+    rows.length > 0 && (
+      <dl class="fields">
+        {rows.map((r) => (
+          <>
+            <dt>{r.label}</dt>
+            <dd>{r.value}</dd>
+          </>
+        ))}
+      </dl>
+    )
+  }
+
+  <section>
+    <h2>Relations</h2>
+    {groups.size === 0 && <p class="muted">No relations yet.</p>}
+    {
+      groups.size > 0 && (
+        <dl class="relations">
+          {[...groups].map(([label, list]) => (
+            <>
+              <dt>{label}</dt>
+              <dd>
+                <ul>
+                  {list.map((r) => (
+                    <li>
+                      <a href={`/world/entities/${r.entity.slug}`}>{r.entity.name}</a>
+                      {r.note && <span class="muted"> — {r.note}</span>}
+                    </li>
+                  ))}
+                </ul>
+              </dd>
+            </>
+          ))}
+        </dl>
+      )
+    }
+  </section>
+
+  {
+    generations.length > 0 && (
+      <section>
+        <h2>Family</h2>
+        <div class="family">
+          {generations.map((g) => (
+            <div class="generation">
+              <h3>{g.label}</h3>
+              <ul>
+                {g.list.map((e) => (
+                  <li><a href={`/world/entities/${e.slug}`}>{e.name}</a></li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </div>
+      </section>
+    )
+  }
+
+  {
+    drawing && drawing.nodes.length > 1 && (
+      <section>
+        <h2>Around {entity.name}</h2>
+        <svg
+          class="lore-graph"
+          viewBox={`0 0 ${GRAPH_WIDTH} ${GRAPH_HEIGHT}`}
+          role="img"
+          aria-label={`${entity.name} and the entities within two relations of it. The same relations are listed above.`}
+        >
+          {drawing.edges.map((e) => (
+            <g class:list={["edge", { direct: e.direct }]}>
+              <line x1={e.from.x} y1={e.from.y} x2={e.to.x} y2={e.to.y}>
+                <title>{`${e.from.name} ${e.label} ${e.to.name}`}</title>
+              </line>
+              {e.direct && (
+                <text x={(e.from.x + e.to.x) / 2} y={(e.from.y + e.to.y) / 2 - 4}>{e.label}</text>
+              )}
+            </g>
+          ))}
+          {drawing.nodes.map((n) => (
+            <a href={`/world/entities/${n.slug}`} class:list={["node", n.type, { root: n.depth === 0 }]}>
+              <title>{`${n.name} (${n.type})`}</title>
+              <circle cx={n.x} cy={n.y} r={n.depth === 0 ? 11 : 8} />
+              <text x={n.x} y={n.y + (n.depth === 0 ? 28 : 23)}>{short(n.name)}</text>
+            </a>
+          ))}
+        </svg>
+        {(drawing.left > 0 || graph?.truncated) && (
+          <p class="muted">
+            {drawing.left > 0 ? `${drawing.left} more are not drawn.` : "Some are not drawn."}
+          </p>
+        )}
+      </section>
+    )
+  }
+
+  <section>
+    <h2>Timeline</h2>
+    {events.length === 0 && <p class="muted">No events name {entity.name} yet.</p>}
+    {
+      events.length > 0 && (
+        <ol class="timeline">
+          {events.map((e) => (
+            <li>
+              <span class="when">{when(e)}</span>
+              <strong>{e.title}</strong>
+              {roleOf(e) && <span class="muted"> ({roleOf(e)})</span>}
+              {e.summary && <div class="told" set:html={summaryHtml(e.summary)} />}
+            </li>
+          ))}
+        </ol>
+      )
+    }
+    <p><a href="/world/timeline">The whole timeline →</a></p>
+  </section>
+</Base>
+
+<style>
+  .type { margin: 1.5rem 0 0; text-transform: uppercase; letter-spacing: 0.08em; font-size: 0.8rem; color: var(--muted, #6b7280); }
+  h1 { margin-top: 0.25rem; }
+  .lead { font-size: 1.15rem; }
+  .links { display: flex; flex-wrap: wrap; gap: 1.25rem; }
+  dl { display: grid; grid-template-columns: max-content 1fr; gap: 0.4rem 1.25rem; }
+  dt { font-weight: 600; }
+  dd { margin: 0; }
+  dd ul { margin: 0; padding: 0; list-style: none; }
+  section { margin-top: 2.5rem; padding-top: 1rem; border-top: 1px solid var(--border); }
+  .timeline { padding-left: 1.25rem; }
+  .timeline li { margin-bottom: 0.9rem; }
+  .told :global(p) { margin: 0.2rem 0 0; }
+  .lead :global(p) { margin: 0 0 0.6rem; }
+  .when { display: block; font-size: 0.85rem; color: var(--muted, #6b7280); }
+  .family { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: 1rem; }
+  .generation { border: 1px solid var(--border); border-radius: var(--radius-lg, 0.5rem); padding: 0.6rem 0.9rem; }
+  .generation h3 { margin: 0 0 0.3rem; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted, #6b7280); }
+  .generation ul { margin: 0; padding: 0; list-style: none; }
+  .lore-graph { --lore-graph-bg: var(--bg, #fff); background: var(--lore-graph-bg); display: block; width: 100%; height: auto; border: 1px solid var(--border); border-radius: var(--radius-lg, 0.5rem); }
+  .lore-graph line { stroke: var(--border, #d1d5db); stroke-width: 1; }
+  .lore-graph .direct line { stroke: var(--muted, #6b7280); stroke-width: 1.5; }
+  /* A halo in the page's colour under each label, so a line crossing it does not cut the words. */
+  .lore-graph text { font-size: 11px; text-anchor: middle; fill: currentColor; paint-order: stroke; stroke: var(--lore-graph-bg); stroke-width: 4px; stroke-linejoin: round; }
+  .lore-graph .edge text { font-size: 9.5px; fill: var(--muted, #6b7280); }
+  .lore-graph circle { fill: var(--muted, #6b7280); stroke: var(--lore-graph-bg); stroke-width: 2; }
+  .lore-graph .root circle { fill: var(--accent, #7c3aed); }
+  .lore-graph .place circle { fill: #2f855a; }
+  .lore-graph .faction circle { fill: #b7791f; }
+  .lore-graph .item circle { fill: #2b6cb0; }
+  .lore-graph .event circle { fill: #c53030; }
+  .lore-graph a:hover text, .lore-graph a:focus text { text-decoration: underline; }
+</style>

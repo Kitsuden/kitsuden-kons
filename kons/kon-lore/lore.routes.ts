@@ -67,20 +67,24 @@ import {
   MAX_GRAPH_DEPTH,
   MAX_GRAPH_NODES,
   MAX_SLUG,
+  MAX_YEAR,
   mergeFields,
   readCalendar,
   resolveDate,
+  searchQuery,
   SLUG,
   slugOf,
   sortEras,
+  VISIBILITIES,
   walkGraph,
   type Calendar,
   type DateInputValue,
   type EntityType,
   type LabeledEdge,
   type LoreDate,
+  type Visibility,
 } from "./lore.engine.js";
-import { LORE, LORE_WORLD, registerLorePolicy } from "./lore.policy.js";
+import { isStaff, LORE, LORE_WORLD, registerLorePolicy } from "./lore.policy.js";
 import {
   loreEntities,
   loreEventEntities,
@@ -118,6 +122,10 @@ const IdParam = z.object({ world: pWorld, id: z.string().max(64).describe("Id (u
 const Row = z.object({ id: z.string() }).passthrough();
 const EntityRef = z.object({ id: z.string(), slug: z.string(), name: z.string(), type: z.string() });
 
+const VisibilityInput = z
+  .enum(VISIBILITIES)
+  .describe("`public`: everyone reads it (the default). `team`: only the team does.");
+
 const WikiPageInput = z
   .object({
     wiki: z.string().min(1).max(100).describe("kon-wiki wiki slug"),
@@ -139,6 +147,8 @@ const Common = {
   summary: z.string().max(20_000).optional().describe("Plain text or Markdown; stored as sent"),
   wikiPage: WikiPageInput.nullable().optional(),
   mapMarker: MapMarkerInput.nullable().optional(),
+  visibility: VisibilityInput.optional(),
+  draft: z.boolean().optional().describe("Not finished: only the team reads it, whatever `visibility` says"),
 };
 
 /** One object per type, so the OpenAPI and the MCP tool show each type's own fields. */
@@ -166,6 +176,8 @@ const EditEntity = z
       .describe("Fields to change: a key set to null is removed, a key left out is kept. The type cannot change."),
     wikiPage: Common.wikiPage,
     mapMarker: Common.mapMarker,
+    visibility: Common.visibility,
+    draft: Common.draft,
   })
   .strict();
 
@@ -202,7 +214,12 @@ const NewRelation = z
     from: z.string().max(MAX_SLUG).describe("Entity slug the label reads from"),
     to: z.string().max(MAX_SLUG).describe("Entity slug at the other end"),
     note: z.string().max(2000).optional(),
+    visibility: VisibilityInput.optional(),
   })
+  .strict();
+
+const EditRelation = z
+  .object({ note: z.string().max(2000).optional(), visibility: VisibilityInput.optional() })
   .strict();
 
 const Involved = z
@@ -224,6 +241,7 @@ const EventFields = {
     .optional()
     .describe("Slug of the `event` entity that tells it at length"),
   entities: z.array(Involved).max(MAX_EVENT_ENTITIES).optional().describe("Entities involved, each with an optional role"),
+  visibility: VisibilityInput.optional(),
 };
 const NewEvent = z.object(EventFields).strict();
 const EditEvent = z
@@ -234,6 +252,109 @@ const EditEvent = z
     entities: EventFields.entities.describe("Replaces the whole list when given"),
   })
   .strict();
+
+// ── A world as one file: export-world gives it, import-world takes it ─────────
+
+/** What `format` says in a world file. */
+export const WORLD_FILE_FORMAT = "kitsuden-lore";
+/** The most a world file holds. A larger world moves through the database. */
+export const MAX_FILE_ENTITIES = 5000;
+export const MAX_FILE_RELATIONS = 20_000;
+export const MAX_FILE_EVENTS = 10_000;
+
+const FileDate = z
+  .object({
+    year: z.number().int().min(-MAX_YEAR).max(MAX_YEAR),
+    month: z.number().int().min(1).max(24).nullable().optional(),
+    day: z.number().int().min(1).max(400).nullable().optional(),
+  })
+  .strict()
+  .describe("A date with the absolute year, as stored: no era, the month by its number");
+
+/**
+ * A world with everything in it, every reference by slug so it reads the same in another
+ * installation. Entities point at a kon-wiki page and a kon-maps marker by their slugs and id.
+ */
+const WorldFile = z
+  .object({
+    format: z.literal(WORLD_FILE_FORMAT),
+    version: z.literal(1),
+    world: z
+      .object({
+        slug: Slug.optional().describe("On import: the new world's slug; made from the name when omitted"),
+        name: z.string().trim().min(1).max(200),
+        description: z.string().max(5000).optional(),
+        calendar: CalendarInput,
+      })
+      .strict(),
+    relationTypes: z
+      .array(
+        z
+          .object({
+            slug: Slug,
+            label: z.string().trim().min(1).max(80),
+            inverseLabel: z.string().trim().min(1).max(80),
+            symmetric: z.boolean().default(false),
+            fromTypes: z.array(z.enum(ENTITY_TYPES)).max(5).default([]),
+            toTypes: z.array(z.enum(ENTITY_TYPES)).max(5).default([]),
+          })
+          .strict()
+      )
+      .max(200)
+      .default([]),
+    entities: z
+      .array(
+        z
+          .object({
+            type: z.enum(ENTITY_TYPES),
+            slug: Slug,
+            name: z.string().trim().min(1).max(200),
+            summary: z.string().max(20_000).default(""),
+            fields: z.record(z.string(), z.unknown()).default({}),
+            visibility: z.enum(VISIBILITIES).default("public"),
+            draft: z.boolean().default(false),
+            wikiPage: WikiPageInput.nullable().optional(),
+            mapMarker: MapMarkerInput.nullable().optional(),
+          })
+          .strict()
+      )
+      .max(MAX_FILE_ENTITIES)
+      .default([]),
+    relations: z
+      .array(
+        z
+          .object({
+            type: z.string().max(MAX_SLUG),
+            from: z.string().max(MAX_SLUG),
+            to: z.string().max(MAX_SLUG),
+            note: z.string().max(2000).default(""),
+            visibility: z.enum(VISIBILITIES).default("public"),
+          })
+          .strict()
+      )
+      .max(MAX_FILE_RELATIONS)
+      .default([]),
+    events: z
+      .array(
+        z
+          .object({
+            title: z.string().trim().min(1).max(200),
+            summary: z.string().max(20_000).default(""),
+            start: FileDate,
+            end: FileDate.nullable().optional(),
+            entity: z.string().max(MAX_SLUG).nullable().optional(),
+            entities: z.array(Involved).max(MAX_EVENT_ENTITIES).default([]),
+            visibility: z.enum(VISIBILITIES).default("public"),
+          })
+          .strict()
+      )
+      .max(MAX_FILE_EVENTS)
+      .default([]),
+  })
+  .strict();
+
+/** Rows of one INSERT when a file is imported. */
+const IMPORT_CHUNK = 500;
 
 const DescribedDateOut = z
   .object({
@@ -255,6 +376,7 @@ const EventOut = z.object({
   end: DescribedDateOut.nullable(),
   entity: EntityRef.nullable(),
   entities: z.array(EntityRef.extend({ role: z.string() })),
+  visibility: z.enum(VISIBILITIES),
 });
 
 const EntityOut = z
@@ -265,6 +387,8 @@ const EntityOut = z
     name: z.string(),
     summary: z.string(),
     fields: z.record(z.string(), z.unknown()),
+    visibility: z.enum(VISIBILITIES),
+    draft: z.boolean(),
     wikiPage: z
       .object({ id: z.string(), wiki: z.string().optional(), slug: z.string().optional(), title: z.string().optional(), missing: z.boolean().optional() })
       .nullable(),
@@ -291,6 +415,7 @@ const RelationOut = z.object({
   label: z.string().describe("The relation read from this entity"),
   entity: EntityRef.describe("The entity at the other end"),
   note: z.string(),
+  visibility: z.enum(VISIBILITIES).describe("A kon-wiki page relation is always `public`"),
 });
 
 const RelationTypeOut = z.object({
@@ -332,10 +457,10 @@ function relationTypeOut(t: LoreRelationType) {
 const ref = (e: Pick<LoreEntity, "id" | "slug" | "name" | "type">) => ({ id: e.id, slug: e.slug, name: e.name, type: e.type });
 
 /** An edge of the relation graph with what get-entity and entity-graph print. */
-type RelationEdge = LabeledEdge & { type: string; note: string };
+type RelationEdge = LabeledEdge & { type: string; note: string; visibility: Visibility };
 
 const loreEdge = (
-  r: { id: string; fromId: string; toId: string; note: string },
+  r: { id: string; fromId: string; toId: string; note: string; visibility: Visibility },
   t: { slug: string; label: string; inverseLabel: string; symmetric: boolean }
 ): RelationEdge => ({
   id: r.id,
@@ -346,10 +471,33 @@ const loreEdge = (
   inverseLabel: t.inverseLabel,
   symmetric: t.symmetric,
   note: r.note,
+  visibility: r.visibility,
   source: "lore",
 });
 
 const dateOf = (year: number, month: number | null, day: number | null): LoreDate => ({ year, month, day });
+
+// ── Who reads what ────────────────────────────────────────────────────────────
+//
+// The team reads everything. Everyone else reads what is public: an entity that is `public` and
+// not a draft, a `public` event, and a `public` relation BETWEEN TWO such entities. A relation
+// takes the most restrictive of its own visibility and its ends', or a public "child of" would
+// give away the hidden parent. The filters are in the SQL, before any LIMIT or count, so a page
+// size, a `total` or a `truncated` never says how much is hidden.
+
+type Reader = Parameters<typeof isStaff>[0];
+
+/** Whether an entity is kept from the public. */
+const hidden = (e: Pick<LoreEntity, "visibility" | "draft">) => e.visibility !== "public" || e.draft;
+
+const PUBLIC_ENTITY = sql`(${loreEntities.visibility} = 'public' AND ${loreEntities.draft} = false)`;
+const PUBLIC_EVENT = sql`${loreEvents.visibility} = 'public'`;
+const PUBLIC_RELATION = sql`(${loreRelations.visibility} = 'public' AND NOT EXISTS (
+  SELECT 1 FROM lore_entities h
+  WHERE h.id IN (${loreRelations.fromId}, ${loreRelations.toId}) AND (h.visibility <> 'public' OR h.is_draft)))`;
+
+/** The text list-entities searches: the expression of the index `lore_entities_search_idx`. */
+const SEARCH_TEXT = sql`to_tsvector('simple', ${loreEntities.name} || ' ' || ${loreEntities.summary} || ' ' || coalesce(${loreEntities.fields} ->> 'aliases', ''))`;
 
 export function loreOperations(ctx: KonContext): AnyOperation[] {
   // The request's transaction, resolved per request; typed here so rows are typed.
@@ -363,13 +511,14 @@ export function loreOperations(ctx: KonContext): AnyOperation[] {
     return world;
   }
 
-  async function entityOf(worldId: string, slug: string): Promise<LoreEntity> {
+  /** `all` false: for a reader outside the team, to whom a hidden entity does not exist (404). */
+  async function entityOf(worldId: string, slug: string, all = true): Promise<LoreEntity> {
     const [entity] = await db
       .select()
       .from(loreEntities)
       .where(and(eq(loreEntities.worldId, worldId), eq(loreEntities.slug, slug)))
       .limit(1);
-    if (!entity) throw AppError.notFound("Entity not found");
+    if (!entity || (!all && hidden(entity))) throw AppError.notFound("Entity not found");
     return entity;
   }
 
@@ -387,11 +536,12 @@ export function loreOperations(ctx: KonContext): AnyOperation[] {
     return found;
   }
 
-  async function entitiesById(ids: string[]): Promise<Map<string, LoreEntity>> {
+  /** `all` false leaves the hidden ones out: callers drop what is not in the map. */
+  async function entitiesById(ids: string[], all = true): Promise<Map<string, LoreEntity>> {
     const wanted = [...new Set(ids)];
     if (!wanted.length) return new Map();
     const rows = await db.select().from(loreEntities).where(inArray(loreEntities.id, wanted));
-    return new Map(rows.map((e) => [e.id, e]));
+    return new Map(rows.filter((e) => all || !hidden(e)).map((e) => [e.id, e]));
   }
 
   /** Whether another kon's table is there. Asked first: querying a missing table aborts the request. */
@@ -463,12 +613,15 @@ export function loreOperations(ctx: KonContext): AnyOperation[] {
    * this world: both pages must be linked to an entity of the world. None when kon-wiki is older
    * or not installed.
    */
-  async function wikiEdgesOf(worldId: string, ids: string[], onlyTypes: string[] | null): Promise<RelationEdge[]> {
+  async function wikiEdgesOf(worldId: string, ids: string[], onlyTypes: string[] | null, all = true): Promise<RelationEdge[]> {
     if (!ids.length || (onlyTypes && !onlyTypes.length)) return [];
     for (const table of ["wiki_relations", "wiki_relation_types", "wiki_pages"]) {
       if (!(await tableExists(table))) return [];
     }
     const typeFilter = onlyTypes ? sql`AND r.type IN (${list(onlyTypes)})` : sql``;
+    const endsFilter = all
+      ? sql``
+      : sql`AND fe.visibility = 'public' AND NOT fe.is_draft AND te.visibility = 'public' AND NOT te.is_draft`;
     const rows = rowsOf(
       await db.execute(sql`
         WITH mine AS (
@@ -485,6 +638,7 @@ export function loreOperations(ctx: KonContext): AnyOperation[] {
         WHERE fe.id <> te.id
           AND EXISTS (SELECT 1 FROM mine m WHERE m.wiki_id = r.wiki_id AND (m.slug = r.from_slug OR m.slug = r.to_slug))
           ${typeFilter}
+          ${endsFilter}
         ORDER BY r.created_at, r.id
         LIMIT ${MAX_EDGES_PER_HOP}`)
     );
@@ -497,6 +651,7 @@ export function loreOperations(ctx: KonContext): AnyOperation[] {
       inverseLabel: String(r.inverse_label),
       symmetric: r.label === r.inverse_label,
       note: "",
+      visibility: "public" as const,
       source: "wiki" as const,
     }));
   }
@@ -510,6 +665,8 @@ export function loreOperations(ctx: KonContext): AnyOperation[] {
       name: e.name,
       summary: e.summary,
       fields: e.fields ?? {},
+      visibility: e.visibility,
+      draft: e.draft,
       ...links(e),
       createdAt: e.createdAt,
       updatedAt: e.updatedAt,
@@ -541,16 +698,17 @@ export function loreOperations(ctx: KonContext): AnyOperation[] {
   }
 
   /** Events with their dates described and the entities they name. */
-  async function eventsOut(world: LoreWorld, events: LoreEvent[]) {
+  async function eventsOut(world: LoreWorld, events: LoreEvent[], all = true) {
     const calendar = readCalendar(world.calendar);
     const ids = events.map((e) => e.id);
     const involved = ids.length
       ? await db.select().from(loreEventEntities).where(inArray(loreEventEntities.eventId, ids))
       : [];
-    const entities = await entitiesById([
-      ...involved.map((i) => i.entityId),
-      ...events.map((e) => e.entityId).filter((x): x is string => !!x),
-    ]);
+    // Outside the team a hidden entity is left out of the event, which stays.
+    const entities = await entitiesById(
+      [...involved.map((i) => i.entityId), ...events.map((e) => e.entityId).filter((x): x is string => !!x)],
+      all
+    );
     return events.map((e) => {
       const article = e.entityId ? entities.get(e.entityId) : undefined;
       return {
@@ -566,18 +724,19 @@ export function loreOperations(ctx: KonContext): AnyOperation[] {
           .filter((x): x is { entity: LoreEntity; role: string } => !!x.entity)
           .sort((a, b) => a.entity.name.localeCompare(b.entity.name))
           .map((x) => ({ ...ref(x.entity), role: x.role })),
+        visibility: e.visibility,
       };
     });
   }
 
-  async function eventOf(worldId: string, id: string): Promise<LoreEvent> {
+  async function eventOf(worldId: string, id: string, all = true): Promise<LoreEvent> {
     if (!isUuid(id)) throw AppError.notFound("Event not found");
     const [event] = await db
       .select()
       .from(loreEvents)
       .where(and(eq(loreEvents.worldId, worldId), eq(loreEvents.id, id)))
       .limit(1);
-    if (!event) throw AppError.notFound("Event not found");
+    if (!event || (!all && event.visibility !== "public")) throw AppError.notFound("Event not found");
     return event;
   }
 
@@ -737,8 +896,8 @@ export function loreOperations(ctx: KonContext): AnyOperation[] {
       route: "/worlds/:world",
       summary: "Read a world with its calendar and counts",
       description:
-        "The world, its calendar (`months` with their days, `weekdays`, `eras` sorted by start year, each with `startYear` and `endYear` on the absolute year line, `endYear` null while it lasts) and how many entities of each type, relations and timeline events it holds. Public.",
-      access: "public",
+        "The world, its calendar (`months` with their days, `weekdays`, `eras` sorted by start year, each with `startYear` and `endYear` on the absolute year line, `endYear` null while it lasts) and how many entities of each type, relations and timeline events it holds. Public; the counts are of what the caller reads, so team-only rows and drafts count for the team alone.",
+      access: "optional",
       input: { params: WorldParam },
       output: {
         schema: z.object({
@@ -751,15 +910,22 @@ export function loreOperations(ctx: KonContext): AnyOperation[] {
         }),
       },
       errors: ["KITSUDEN_E_NOT_FOUND"],
-      handle: async ({ params }) => {
+      handle: async ({ params }, { user }) => {
         const world = await worldOf(params.world);
+        const all = isStaff(user as Reader);
         const byType = await db
           .select({ type: loreEntities.type, n: count() })
           .from(loreEntities)
-          .where(eq(loreEntities.worldId, world.id))
+          .where(and(eq(loreEntities.worldId, world.id), all ? undefined : PUBLIC_ENTITY))
           .groupBy(loreEntities.type);
-        const [{ n: relations }] = await db.select({ n: count() }).from(loreRelations).where(eq(loreRelations.worldId, world.id));
-        const [{ n: events }] = await db.select({ n: count() }).from(loreEvents).where(eq(loreEvents.worldId, world.id));
+        const [{ n: relations }] = await db
+          .select({ n: count() })
+          .from(loreRelations)
+          .where(and(eq(loreRelations.worldId, world.id), all ? undefined : PUBLIC_RELATION));
+        const [{ n: events }] = await db
+          .select({ n: count() })
+          .from(loreEvents)
+          .where(and(eq(loreEvents.worldId, world.id), all ? undefined : PUBLIC_EVENT));
         const entities = Object.fromEntries(ENTITY_TYPES.map((t) => [t, 0])) as Record<string, number>;
         for (const r of byType) entities[r.type] = Number(r.n);
         return {
@@ -865,6 +1031,341 @@ export function loreOperations(ctx: KonContext): AnyOperation[] {
           .where(eq(loreWorlds.id, world.id))
           .returning();
         return { data: updated };
+      },
+    }),
+
+    defineOperation({
+      id: "export-world",
+      method: "GET",
+      route: "/worlds/:world/export",
+      summary: "Export a world as one file",
+      description: `The whole world as one JSON document (\`format: "${WORLD_FILE_FORMAT}"\`, \`version: 1\`): its calendar, relation types, entities (with \`visibility\`, \`draft\` and their linked wiki page and map marker by slug), relations and timeline events, every reference by slug and every date with its absolute year. import-world takes it as it is. Public, and it holds what the caller reads: the team gets everything, anyone else the public entities and events and the public relations between public entities. 422 when the world has more than ${MAX_FILE_ENTITIES} entities, ${MAX_FILE_RELATIONS} relations or ${MAX_FILE_EVENTS} events: move a world that size through the database.`,
+      access: "optional",
+      unpaginated: "One file with a whole world; refused (422) above a fixed size instead of paged.",
+      input: { params: WorldParam },
+      output: { schema: WorldFile },
+      errors: ["KITSUDEN_E_NOT_FOUND"],
+      handle: async ({ params }, { user }) => {
+        const world = await worldOf(params.world);
+        const all = isStaff(user as Reader);
+        const inWorld = {
+          entities: and(eq(loreEntities.worldId, world.id), all ? undefined : PUBLIC_ENTITY),
+          relations: and(eq(loreRelations.worldId, world.id), all ? undefined : PUBLIC_RELATION),
+          events: and(eq(loreEvents.worldId, world.id), all ? undefined : PUBLIC_EVENT),
+        };
+        const [{ n: nEntities }] = await db.select({ n: count() }).from(loreEntities).where(inWorld.entities);
+        const [{ n: nRelations }] = await db.select({ n: count() }).from(loreRelations).where(inWorld.relations);
+        const [{ n: nEvents }] = await db.select({ n: count() }).from(loreEvents).where(inWorld.events);
+        if (Number(nEntities) > MAX_FILE_ENTITIES || Number(nRelations) > MAX_FILE_RELATIONS || Number(nEvents) > MAX_FILE_EVENTS) {
+          invalid(
+            `This world is too large for one file (at most ${MAX_FILE_ENTITIES} entities, ${MAX_FILE_RELATIONS} relations and ${MAX_FILE_EVENTS} events): move it through the database.`
+          );
+        }
+
+        const entities = await db.select().from(loreEntities).where(inWorld.entities).orderBy(asc(loreEntities.slug));
+        const slugOfId = new Map(entities.map((e) => [e.id, e.slug]));
+        const links = await linksOf(entities);
+        const types = await db
+          .select()
+          .from(loreRelationTypes)
+          .where(eq(loreRelationTypes.worldId, world.id))
+          .orderBy(asc(loreRelationTypes.slug));
+        const typeById = new Map(types.map((t) => [t.id, t]));
+        const relations = await db.select().from(loreRelations).where(inWorld.relations);
+        const events = await db
+          .select()
+          .from(loreEvents)
+          .where(inWorld.events)
+          .orderBy(
+            asc(loreEvents.startYear),
+            sql`coalesce(${loreEvents.startMonth}, 0)`,
+            sql`coalesce(${loreEvents.startDay}, 0)`,
+            asc(loreEvents.title),
+            asc(loreEvents.id)
+          );
+        const involved = events.length
+          ? await db
+              .select()
+              .from(loreEventEntities)
+              .where(inArray(loreEventEntities.eventId, db.select({ id: loreEvents.id }).from(loreEvents).where(inWorld.events)))
+          : [];
+        const involvedOf = new Map<string, { entity: string; role: string }[]>();
+        for (const i of involved) {
+          // An entity the caller does not read is not in `slugOfId`: it is left out of the event.
+          const slug = slugOfId.get(i.entityId);
+          if (!slug) continue;
+          const listed = involvedOf.get(i.eventId) ?? [];
+          listed.push({ entity: slug, role: i.role });
+          involvedOf.set(i.eventId, listed);
+        }
+        const calendar = readCalendar(world.calendar);
+
+        return {
+          format: WORLD_FILE_FORMAT,
+          version: 1 as const,
+          world: { slug: world.slug, name: world.name, description: world.description, calendar },
+          relationTypes: types.map((t) => ({
+            slug: t.slug,
+            label: t.label,
+            inverseLabel: t.inverseLabel,
+            symmetric: t.symmetric,
+            fromTypes: t.fromTypes as EntityType[],
+            toTypes: t.toTypes as EntityType[],
+          })),
+          entities: entities.map((e) => {
+            const { wikiPage, mapMarker } = links(e);
+            return {
+              type: e.type,
+              slug: e.slug,
+              name: e.name,
+              summary: e.summary,
+              fields: e.fields ?? {},
+              visibility: e.visibility,
+              draft: e.draft,
+              // A page or a marker that no longer exists is not written: there is nothing to link.
+              wikiPage: wikiPage && "slug" in wikiPage ? { wiki: wikiPage.wiki, page: wikiPage.slug } : null,
+              mapMarker: mapMarker && "map" in mapMarker ? { map: mapMarker.map, marker: mapMarker.id } : null,
+            };
+          }),
+          // In an order that does not depend on ids, so the file of a world and the file of its
+          // copy are the same: by type and slugs, a symmetric pair with the lower slug first.
+          relations: relations
+            .map((r) => {
+              const type = typeById.get(r.typeId);
+              let from = slugOfId.get(r.fromId);
+              let to = slugOfId.get(r.toId);
+              if (type?.symmetric && from && to && from > to) [from, to] = [to, from];
+              return { type: type?.slug, from, to, note: r.note, visibility: r.visibility };
+            })
+            .filter((r): r is typeof r & { type: string; from: string; to: string } => !!r.type && !!r.from && !!r.to)
+            .sort((a, b) => a.type.localeCompare(b.type) || a.from.localeCompare(b.from) || a.to.localeCompare(b.to)),
+          events: events.map((e) => ({
+            title: e.title,
+            summary: e.summary,
+            start: { year: e.startYear, month: e.startMonth, day: e.startDay },
+            end: e.endYear === null ? null : { year: e.endYear, month: e.endMonth, day: e.endDay },
+            entity: (e.entityId && slugOfId.get(e.entityId)) || null,
+            entities: (involvedOf.get(e.id) ?? []).sort((a, b) => a.entity.localeCompare(b.entity)),
+            visibility: e.visibility,
+          })),
+        };
+      },
+    }),
+
+    defineOperation({
+      id: "import-world",
+      method: "POST",
+      route: "/worlds/import",
+      summary: "Create a world from an exported file",
+      description: `Creates a new world from a file that export-world gave (\`format: "${WORLD_FILE_FORMAT}"\`, \`version: 1\`): calendar, relation types, entities, relations and timeline events. \`world.slug\` names the new world (made from the name when omitted). All or nothing: the whole file is checked first, with the rules of the create operations (typed fields, entity types a relation type allows, dates the calendar has), and the first thing that is not valid refuses it (422, naming the item) before anything is written; 409 if the slug is taken. It never changes a world that exists. A linked wiki page or map marker that this installation does not have is not an error: the entity is created without that link and named in \`skippedLinks\`. At most ${MAX_FILE_ENTITIES} entities, ${MAX_FILE_RELATIONS} relations, ${MAX_FILE_EVENTS} events, and the server's request size. Admin only (or an agent with lore-world:create).`,
+      access: "session",
+      permission: { policy: { resource: LORE_WORLD, action: "create" } },
+      sensitive: true,
+      input: { body: WorldFile },
+      output: {
+        status: 201,
+        schema: z.object({
+          data: Row,
+          counts: z.object({
+            relationTypes: z.number().int(),
+            entities: z.number().int(),
+            relations: z.number().int(),
+            events: z.number().int(),
+          }),
+          skippedLinks: z
+            .array(z.string())
+            .describe("Entities created without a wiki page or map marker the file named and this installation lacks (first 200)"),
+        }),
+      },
+      errors: ["KITSUDEN_E_CONFLICT"],
+      handle: async ({ body: file }) => {
+        // ── 1. Check the whole file. Nothing is written until all of it is valid. ──
+        const slug = file.world.slug ?? slugOf(file.world.name);
+        if (!SLUG.test(slug)) invalid("world.slug: give one; the name makes no usable slug");
+        const calendar: Calendar = {
+          months: file.world.calendar.months,
+          weekdays: file.world.calendar.weekdays,
+          eras: sortEras(file.world.calendar.eras.map((e) => ({ ...e, abbreviation: e.abbreviation ?? null, endYear: e.endYear ?? null }))),
+        };
+        const calendarProblems = calendarIssues(calendar);
+        if (calendarProblems.length) invalid(`world.calendar: ${calendarProblems[0]}`, calendarProblems);
+
+        const typeOf = new Map<string, (typeof file.relationTypes)[number]>();
+        for (const t of file.relationTypes) {
+          if (typeOf.has(t.slug)) invalid(`relationTypes: "${t.slug}" is listed twice`);
+          if (t.symmetric) {
+            if ([...t.fromTypes].sort().join() !== [...t.toTypes].sort().join()) {
+              invalid(`relationTypes "${t.slug}": a symmetric relation type needs the same fromTypes and toTypes`);
+            }
+            if (t.inverseLabel !== t.label) invalid(`relationTypes "${t.slug}": a symmetric relation type reads the same both ways`);
+          }
+          typeOf.set(t.slug, t);
+        }
+
+        const entityOfSlug = new Map<string, (typeof file.entities)[number]>();
+        const checkedFields = new Map<string, Record<string, unknown>>();
+        for (const e of file.entities) {
+          if (entityOfSlug.has(e.slug)) invalid(`entities: the slug "${e.slug}" is used twice`);
+          const read = FIELD_SCHEMAS[e.type].safeParse(e.fields);
+          if (!read.success) invalid(`entities "${e.slug}": fields not valid for a ${e.type}`, read.error.issues);
+          entityOfSlug.set(e.slug, e);
+          checkedFields.set(e.slug, read.data as Record<string, unknown>);
+        }
+
+        for (const [i, r] of file.relations.entries()) {
+          const at = `relations[${i}] (${r.from} ${r.type} ${r.to})`;
+          const type = typeOf.get(r.type);
+          if (!type) invalid(`${at}: the file has no relation type "${r.type}"`);
+          const from = entityOfSlug.get(r.from);
+          const to = entityOfSlug.get(r.to);
+          if (!from || !to) invalid(`${at}: the file has no entity "${from ? r.to : r.from}"`);
+          if (r.from === r.to) invalid(`${at}: an entity cannot be related to itself`);
+          const straight = fits(type.fromTypes, from.type) && fits(type.toTypes, to.type);
+          const turned = type.symmetric && fits(type.fromTypes, to.type) && fits(type.toTypes, from.type);
+          if (!straight && !turned) invalid(`${at}: "${type.slug}" does not relate a ${from.type} to a ${to.type}`);
+        }
+
+        const eventDates = file.events.map((e, i) => {
+          const at = `events[${i}] "${e.title}"`;
+          const start = dateIn(calendar, e.start, `${at} start`);
+          const end = e.end ? dateIn(calendar, e.end, `${at} end`) : null;
+          if (end && compareDates(end, start) < 0) invalid(`${at}: it ends before it starts`);
+          if (e.entity) {
+            const article = entityOfSlug.get(e.entity);
+            if (!article) invalid(`${at}: the file has no entity "${e.entity}"`);
+            if (article.type !== "event") invalid(`${at}: "${e.entity}" is a ${article.type}, not an event`);
+          }
+          const named = e.entities.map((x) => x.entity);
+          const missing = named.find((s) => !entityOfSlug.has(s));
+          if (missing) invalid(`${at}: the file has no entity "${missing}"`);
+          const twice = named.find((s, n) => named.indexOf(s) !== n);
+          if (twice) invalid(`${at}: "${twice}" is listed twice`);
+          return { start, end };
+        });
+
+        const [taken] = await db.select({ id: loreWorlds.id }).from(loreWorlds).where(eq(loreWorlds.slug, slug)).limit(1);
+        if (taken) throw AppError.conflict(`A world with the slug "${slug}" already exists`);
+
+        // The pages and markers of this installation that the file names, each read in one query.
+        const pageKey = (p: { wiki: string; page: string }) => `${p.wiki}\n${p.page}`;
+        const markerKey = (m: { map: string; marker: string }) => `${m.map}\n${m.marker}`;
+        const pages = new Map<string, string>();
+        const markers = new Map<string, string>();
+        const wantedPages = file.entities.map((e) => e.wikiPage).filter((p): p is NonNullable<typeof p> => !!p);
+        const wantedMarkers = file.entities.map((e) => e.mapMarker).filter((m): m is NonNullable<typeof m> => !!m);
+        if (wantedPages.length && (await tableExists("wiki_pages")) && (await tableExists("wikis"))) {
+          const rows = rowsOf(
+            await db.execute(sql`
+              SELECT p.id, p.slug, w.slug AS wiki FROM wiki_pages p JOIN wikis w ON w.id = p.wiki_id
+              WHERE w.slug IN (${list([...new Set(wantedPages.map((p) => p.wiki))])})
+                AND p.slug IN (${list([...new Set(wantedPages.map((p) => p.page))])})`)
+          );
+          for (const r of rows) pages.set(pageKey({ wiki: String(r.wiki), page: String(r.slug) }), String(r.id));
+        }
+        if (wantedMarkers.length && (await tableExists("map_markers")) && (await tableExists("game_maps"))) {
+          const rows = rowsOf(
+            await db.execute(sql`
+              SELECT m.id, g.slug AS map FROM map_markers m JOIN game_maps g ON g.id = m.map_id
+              WHERE g.slug IN (${list([...new Set(wantedMarkers.map((m) => m.map))])})
+                AND m.id IN (${list([...new Set(wantedMarkers.map((m) => m.marker))])})`)
+          );
+          for (const r of rows) markers.set(markerKey({ map: String(r.map), marker: String(r.id) }), String(r.id));
+        }
+
+        // ── 2. Write it. ──
+        const chunks = <T>(rows: T[]): T[][] =>
+          Array.from({ length: Math.ceil(rows.length / IMPORT_CHUNK) }, (_, i) => rows.slice(i * IMPORT_CHUNK, (i + 1) * IMPORT_CHUNK));
+
+        const [world] = await db
+          .insert(loreWorlds)
+          .values({ slug, name: file.world.name, description: file.world.description ?? "", calendar })
+          .returning();
+
+        const typeId = new Map<string, string>();
+        for (const chunk of chunks(file.relationTypes)) {
+          const rows = await db
+            .insert(loreRelationTypes)
+            .values(chunk.map((t) => ({ ...t, fromTypes: [...new Set(t.fromTypes)], toTypes: [...new Set(t.toTypes)], worldId: world.id })))
+            .returning({ id: loreRelationTypes.id, slug: loreRelationTypes.slug });
+          for (const r of rows) typeId.set(r.slug, r.id);
+        }
+
+        const skippedLinks: string[] = [];
+        const entityId = new Map<string, string>();
+        for (const chunk of chunks(file.entities)) {
+          const rows = await db
+            .insert(loreEntities)
+            .values(
+              chunk.map((e) => {
+                const page = e.wikiPage ? (pages.get(pageKey(e.wikiPage)) ?? null) : null;
+                const marker = e.mapMarker ? (markers.get(markerKey(e.mapMarker)) ?? null) : null;
+                if (e.wikiPage && !page) skippedLinks.push(`${e.slug}: wiki page ${e.wikiPage.wiki}/${e.wikiPage.page}`);
+                if (e.mapMarker && !marker) skippedLinks.push(`${e.slug}: map marker ${e.mapMarker.map}/${e.mapMarker.marker}`);
+                return {
+                  worldId: world.id,
+                  type: e.type,
+                  slug: e.slug,
+                  name: e.name,
+                  summary: e.summary,
+                  fields: checkedFields.get(e.slug)!,
+                  wikiPageId: page,
+                  mapMarkerId: marker,
+                  visibility: e.visibility,
+                  draft: e.draft,
+                };
+              })
+            )
+            .returning({ id: loreEntities.id, slug: loreEntities.slug });
+          for (const r of rows) entityId.set(r.slug, r.id);
+        }
+
+        // One row per symmetric pair, the lower id as `from`: two lines of the file that say the
+        // same are the same relation, and the first one is kept.
+        const seen = new Set<string>();
+        const relationRows: (typeof loreRelations.$inferInsert)[] = [];
+        for (const r of file.relations) {
+          let fromId = entityId.get(r.from)!;
+          let toId = entityId.get(r.to)!;
+          if (typeOf.get(r.type)!.symmetric && fromId > toId) [fromId, toId] = [toId, fromId];
+          const key = `${r.type}|${fromId}|${toId}`;
+          if (seen.has(key)) continue;
+          seen.add(key);
+          relationRows.push({ worldId: world.id, typeId: typeId.get(r.type)!, fromId, toId, note: r.note, visibility: r.visibility });
+        }
+        for (const chunk of chunks(relationRows)) await db.insert(loreRelations).values(chunk);
+
+        // Events one by one would be 10,000 statements: each gets its id here instead, so its
+        // entities can be written without reading the events back.
+        const eventRows = file.events.map((e, i) => ({
+          id: crypto.randomUUID(),
+          worldId: world.id,
+          title: e.title,
+          summary: e.summary,
+          startYear: eventDates[i].start.year,
+          startMonth: eventDates[i].start.month,
+          startDay: eventDates[i].start.day,
+          endYear: eventDates[i].end?.year ?? null,
+          endMonth: eventDates[i].end?.month ?? null,
+          endDay: eventDates[i].end?.day ?? null,
+          entityId: e.entity ? entityId.get(e.entity)! : null,
+          visibility: e.visibility,
+        }));
+        for (const chunk of chunks(eventRows)) await db.insert(loreEvents).values(chunk);
+        const involvedRows = file.events.flatMap((e, i) =>
+          e.entities.map((x) => ({ eventId: eventRows[i].id, entityId: entityId.get(x.entity)!, role: x.role ?? "" }))
+        );
+        for (const chunk of chunks(involvedRows)) await db.insert(loreEventEntities).values(chunk);
+
+        return {
+          data: world,
+          counts: {
+            relationTypes: file.relationTypes.length,
+            entities: file.entities.length,
+            relations: relationRows.length,
+            events: eventRows.length,
+          },
+          skippedLinks: skippedLinks.slice(0, 200),
+        };
       },
     }),
 
@@ -992,24 +1493,36 @@ export function loreOperations(ctx: KonContext): AnyOperation[] {
       route: "/worlds/:world/entities",
       summary: "List the entities of a world",
       description:
-        "Entities by name: id, type, slug, name, summary, fields, and their linked wiki page and map marker resolved as in get-entity (`missing: true` when the page or marker was deleted). `type` keeps one type, `q` matches words in the name. `limit` (1-200, default 50) and `offset` page them; `total` counts every match and `hasMore` says whether another page follows. Public.",
-      access: "public",
+        "Entities by name: id, type, slug, name, summary, fields, `visibility`, `draft`, and their linked wiki page and map marker resolved as in get-entity (`missing: true` when the page or marker was deleted). `type` keeps one type. `q` searches the name (any part of it), and the summary and a character's aliases (every word typed, each as the start of a word). `limit` (1-200, default 50) and `offset` page them; `total` counts every match and `hasMore` says whether another page follows. Public: team-only entities and drafts are listed for the team alone, and `hidden=true` lists only those.",
+      access: "optional",
       input: {
         params: WorldParam,
         query: z.object({
           type: z.enum(ENTITY_TYPES).optional(),
-          q: z.string().max(100).optional().describe("Words in the name"),
+          q: z.string().max(100).optional().describe("Part of the name, or words of the summary or the aliases"),
+          hidden: z
+            .enum(["true", "false"])
+            .optional()
+            .describe("For the team: `true` only team-only entities and drafts, `false` only public ones"),
           limit: z.coerce.number().int().min(1).max(200).default(50),
           offset: z.coerce.number().int().min(0).default(0),
         }),
       },
       output: { schema: z.object({ docs: z.array(Row), total: z.number().int(), hasMore: z.boolean() }) },
       errors: ["KITSUDEN_E_NOT_FOUND"],
-      handle: async ({ params, query }) => {
+      handle: async ({ params, query }, { user }) => {
         const world = await worldOf(params.world);
+        const all = isStaff(user as Reader);
         const where: SQL[] = [eq(loreEntities.worldId, world.id)];
+        if (!all || query.hidden === "false") where.push(PUBLIC_ENTITY);
+        else if (query.hidden === "true") where.push(sql`NOT ${PUBLIC_ENTITY}`);
         if (query.type) where.push(eq(loreEntities.type, query.type));
-        if (query.q?.trim()) where.push(ilike(loreEntities.name, `%${escapeLike(query.q.trim())}%`));
+        const q = query.q?.trim();
+        if (q) {
+          const words = searchQuery(q);
+          const inName = ilike(loreEntities.name, `%${escapeLike(q)}%`);
+          where.push(words ? or(inName, sql`${SEARCH_TEXT} @@ to_tsquery('simple', ${words})`)! : inName);
+        }
         const rows = await db
           .select()
           .from(loreEntities)
@@ -1049,6 +1562,8 @@ export function loreOperations(ctx: KonContext): AnyOperation[] {
           fields?: Record<string, unknown>;
           wikiPage?: z.infer<typeof WikiPageInput> | null;
           mapMarker?: z.infer<typeof MapMarkerInput> | null;
+          visibility?: Visibility;
+          draft?: boolean;
         };
         const world = await worldOf(params.world);
         const slug = body.slug ?? slugOf(body.name);
@@ -1068,6 +1583,8 @@ export function loreOperations(ctx: KonContext): AnyOperation[] {
             fields,
             wikiPageId: wikiPage,
             mapMarkerId: mapMarker,
+            visibility: body.visibility ?? "public",
+            draft: body.draft ?? false,
           })
           .returning();
         return { data: await entityOut(entity) };
@@ -1080,25 +1597,28 @@ export function loreOperations(ctx: KonContext): AnyOperation[] {
       route: "/worlds/:world/entities/:slug",
       summary: "Read an entity with its relations",
       description:
-        "The entity (type, fields, summary), its linked wiki page ({ id, wiki, slug, title }) and map marker ({ id, map, title, x, y }) — `missing: true` when the page or marker was deleted — and every relation it is part of, each read from this entity — kon-lore's own (`source: \"lore\"`) and, when this entity and the other are linked to pages of one wiki, kon-wiki's page relations between them (`source: \"wiki\"`, edited in kon-wiki; one that repeats a lore relation is listed once): `direction` out uses the type's label (\"child of\"), in uses its inverse (\"parent of\"). Its timeline: list-timeline with `entity`. Public.",
-      access: "public",
+        "The entity (type, fields, summary), its linked wiki page ({ id, wiki, slug, title }) and map marker ({ id, map, title, x, y }) — `missing: true` when the page or marker was deleted — and every relation it is part of, each read from this entity — kon-lore's own (`source: \"lore\"`) and, when this entity and the other are linked to pages of one wiki, kon-wiki's page relations between them (`source: \"wiki\"`, edited in kon-wiki; one that repeats a lore relation is listed once): `direction` out uses the type's label (\"child of\"), in uses its inverse (\"parent of\"). Its timeline: list-timeline with `entity`. Public: outside the team a team-only entity or a draft is a 404, and a relation is listed only when it is public and so is the entity at the other end.",
+      access: "optional",
       input: { params: EntityParam },
       output: { schema: z.object({ data: EntityOut, relations: z.array(RelationOut) }) },
       errors: ["KITSUDEN_E_NOT_FOUND"],
-      handle: async ({ params }) => {
+      handle: async ({ params }, { user }) => {
         const world = await worldOf(params.world);
-        const entity = await entityOf(world.id, params.slug);
+        const all = isStaff(user as Reader);
+        const entity = await entityOf(world.id, params.slug, all);
         const rows = await db
           .select({ relation: loreRelations, type: loreRelationTypes })
           .from(loreRelations)
           .innerJoin(loreRelationTypes, eq(loreRelationTypes.id, loreRelations.typeId))
-          .where(or(eq(loreRelations.fromId, entity.id), eq(loreRelations.toId, entity.id)))
+          .where(
+            and(or(eq(loreRelations.fromId, entity.id), eq(loreRelations.toId, entity.id)), all ? undefined : PUBLIC_RELATION)
+          )
           .limit(MAX_EDGES_PER_HOP);
         const edges = dropWikiDuplicates([
           ...rows.map(({ relation, type }) => loreEdge(relation, type)),
-          ...(await wikiEdgesOf(world.id, [entity.id], null)),
+          ...(await wikiEdgesOf(world.id, [entity.id], null, all)),
         ]);
-        const others = await entitiesById(edges.map((e) => (e.from === entity.id ? e.to : e.from)));
+        const others = await entitiesById(edges.map((e) => (e.from === entity.id ? e.to : e.from)), all);
         const relations = edges
           .map((e) => {
             const out = e.from === entity.id;
@@ -1112,6 +1632,7 @@ export function loreOperations(ctx: KonContext): AnyOperation[] {
               label: out || e.symmetric ? e.label : e.inverseLabel,
               entity: ref(other),
               note: e.note,
+              visibility: e.visibility,
             };
           })
           .filter((r): r is NonNullable<typeof r> => r !== null)
@@ -1145,6 +1666,8 @@ export function loreOperations(ctx: KonContext): AnyOperation[] {
         if (body.fields !== undefined) change.fields = checkFields(entity.type, mergeFields(entity.fields ?? {}, body.fields));
         if (body.wikiPage !== undefined) change.wikiPageId = body.wikiPage ? await wikiPageId(body.wikiPage) : null;
         if (body.mapMarker !== undefined) change.mapMarkerId = body.mapMarker ? await mapMarkerId(body.mapMarker) : null;
+        if (body.visibility !== undefined) change.visibility = body.visibility;
+        if (body.draft !== undefined) change.draft = body.draft;
         const [updated] = await db.update(loreEntities).set(change).where(eq(loreEntities.id, entity.id)).returning();
         return { data: await entityOut(updated) };
       },
@@ -1175,8 +1698,8 @@ export function loreOperations(ctx: KonContext): AnyOperation[] {
       method: "GET",
       route: "/worlds/:world/entities/:slug/graph",
       summary: "Read the relation graph around an entity",
-      description: `Nodes and edges reachable from the entity in up to \`depth\` hops (1-${MAX_GRAPH_DEPTH}, default 1), following relations in both directions: kon-lore's own and, between entities linked to pages of one wiki, kon-wiki's page relations (\`source: "wiki"\`). \`types\` (comma-separated relation type slugs, lore or wiki) follows only those. Each node carries its \`depth\` (0 = the entity); each edge its \`from\`, \`to\`, type slug, \`label\` and \`inverseLabel\`. At most ${MAX_GRAPH_NODES} nodes: \`truncated\` says some were left out. Public.`,
-      access: "public",
+      description: `Nodes and edges reachable from the entity in up to \`depth\` hops (1-${MAX_GRAPH_DEPTH}, default 1), following relations in both directions: kon-lore's own and, between entities linked to pages of one wiki, kon-wiki's page relations (\`source: "wiki"\`). \`types\` (comma-separated relation type slugs, lore or wiki) follows only those. Each node carries its \`depth\` (0 = the entity); each edge its \`from\`, \`to\`, type slug, \`label\` and \`inverseLabel\`. At most ${MAX_GRAPH_NODES} nodes: \`truncated\` says some were left out. Public: outside the team the walk only follows public relations between public entities, and a team-only entity or a draft is a 404.`,
+      access: "optional",
       input: {
         params: EntityParam,
         query: z.object({
@@ -1205,9 +1728,10 @@ export function loreOperations(ctx: KonContext): AnyOperation[] {
         }),
       },
       errors: ["KITSUDEN_E_NOT_FOUND"],
-      handle: async ({ params, query }) => {
+      handle: async ({ params, query }, { user }) => {
         const world = await worldOf(params.world);
-        const entity = await entityOf(world.id, params.slug);
+        const all = isStaff(user as Reader);
+        const entity = await entityOf(world.id, params.slug, all);
         const types = await db.select().from(loreRelationTypes).where(eq(loreRelationTypes.worldId, world.id));
         const typesById = new Map(types.map((t) => [t.id, t]));
         const only = query.types
@@ -1217,7 +1741,7 @@ export function loreOperations(ctx: KonContext): AnyOperation[] {
 
         let cut = false;
         const walk = await walkGraph<RelationEdge>(entity.id, query.depth, async (ids) => {
-          const wiki = await wikiEdgesOf(world.id, ids, only);
+          const wiki = await wikiEdgesOf(world.id, ids, only, all);
           if (wiki.length === MAX_EDGES_PER_HOP) cut = true;
           if (followed && !followed.length) return wiki;
           const where = [
@@ -1225,6 +1749,7 @@ export function loreOperations(ctx: KonContext): AnyOperation[] {
             or(inArray(loreRelations.fromId, ids), inArray(loreRelations.toId, ids))!,
           ];
           if (followed) where.push(inArray(loreRelations.typeId, followed));
+          if (!all) where.push(PUBLIC_RELATION);
           const rows = await db
             .select()
             .from(loreRelations)
@@ -1234,7 +1759,7 @@ export function loreOperations(ctx: KonContext): AnyOperation[] {
           if (rows.length === MAX_EDGES_PER_HOP) cut = true;
           return [...rows.map((r) => loreEdge(r, typesById.get(r.typeId)!)), ...wiki];
         });
-        const nodes = await entitiesById([...walk.depths.keys()]);
+        const nodes = await entitiesById([...walk.depths.keys()], all);
         return {
           root: entity.id,
           depth: query.depth,
@@ -1285,6 +1810,7 @@ export function loreOperations(ctx: KonContext): AnyOperation[] {
             from: EntityRef,
             to: EntityRef,
             note: z.string(),
+            visibility: z.enum(VISIBILITIES),
           }),
         }),
       },
@@ -1316,7 +1842,14 @@ export function loreOperations(ctx: KonContext): AnyOperation[] {
         if (exists) throw AppError.conflict("That relation already exists");
         const [relation] = await db
           .insert(loreRelations)
-          .values({ worldId: world.id, typeId: type.id, fromId: from.id, toId: to.id, note: body.note ?? "" })
+          .values({
+            worldId: world.id,
+            typeId: type.id,
+            fromId: from.id,
+            toId: to.id,
+            note: body.note ?? "",
+            visibility: body.visibility ?? "public",
+          })
           .returning();
         return {
           data: {
@@ -1327,8 +1860,36 @@ export function loreOperations(ctx: KonContext): AnyOperation[] {
             from: ref(from),
             to: ref(to),
             note: relation.note,
+            visibility: relation.visibility,
           },
         };
+      },
+    }),
+
+    defineOperation({
+      id: "update-relation",
+      method: "PATCH",
+      route: "/worlds/:world/relations/:id",
+      summary: "Change a relation's note or who reads it",
+      description:
+        "Changes the `note` and/or the `visibility` (`public`, `team`) of one lore relation by id. Its type and its two entities do not change: delete it and create another. A `wiki:<id>` relation answers 404: it is kon-wiki's. Team (admin/editor), or an agent with lore:update.",
+      access: "session",
+      permission: { policy: { resource: LORE, action: "update" } },
+      input: { params: IdParam, body: EditRelation },
+      output: { schema: z.object({ data: z.object({ id: z.string(), note: z.string(), visibility: z.enum(VISIBILITIES) }) }) },
+      errors: ["KITSUDEN_E_NOT_FOUND"],
+      handle: async ({ params, body }) => {
+        const world = await worldOf(params.world);
+        if (!isUuid(params.id)) throw AppError.notFound("Relation not found");
+        const where = and(eq(loreRelations.worldId, world.id), eq(loreRelations.id, params.id));
+        const [current] = await db.select().from(loreRelations).where(where).limit(1);
+        if (!current) throw AppError.notFound("Relation not found");
+        const [updated] = await db
+          .update(loreRelations)
+          .set({ note: body.note ?? current.note, visibility: body.visibility ?? current.visibility })
+          .where(where)
+          .returning();
+        return { data: { id: updated.id, note: updated.note, visibility: updated.visibility } };
       },
     }),
 
@@ -1365,8 +1926,8 @@ export function loreOperations(ctx: KonContext): AnyOperation[] {
       route: "/worlds/:world/timeline",
       summary: "Read a world's timeline",
       description:
-        "Timeline events in calendar order (year, month, day; an event without a month first in its year). Each has `start` and `end` described on the world's calendar (absolute `year`, its `era`, `eraYear` inside the era, `monthName`, a `label` such as \"4 Frostfall, 12 TA\"), the `event` entity that tells it, and the entities involved with their role. Filters: `entity` (slug: events naming it or told by it), `era` (slug: events overlapping it), `from`/`to` (absolute years: events overlapping that range). `limit` (1-500, default 100) and `offset` page them; `hasMore` says whether another page follows. Public.",
-      access: "public",
+        "Timeline events in calendar order (year, month, day; an event without a month first in its year). Each has `start` and `end` described on the world's calendar (absolute `year`, its `era`, `eraYear` inside the era, `monthName`, a `label` such as \"4 Frostfall, 12 TA\"), the `event` entity that tells it, and the entities involved with their role. Filters: `entity` (slug: events naming it or told by it), `era` (slug: events overlapping it), `from`/`to` (absolute years: events overlapping that range). `limit` (1-500, default 100) and `offset` page them; `hasMore` says whether another page follows. Public: outside the team only public events are listed, without the entities that are team-only or drafts, and `entity` naming one of those is a 404.",
+      access: "optional",
       input: {
         params: WorldParam,
         query: z.object({
@@ -1380,10 +1941,12 @@ export function loreOperations(ctx: KonContext): AnyOperation[] {
       },
       output: { schema: z.object({ docs: z.array(EventOut), hasMore: z.boolean() }) },
       errors: ["KITSUDEN_E_NOT_FOUND"],
-      handle: async ({ params, query }) => {
+      handle: async ({ params, query }, { user }) => {
         const world = await worldOf(params.world);
+        const all = isStaff(user as Reader);
         const calendar = readCalendar(world.calendar);
         const where: SQL[] = [eq(loreEvents.worldId, world.id)];
+        if (!all) where.push(PUBLIC_EVENT);
 
         let low = query.from ?? -Infinity;
         let high = query.to ?? Infinity;
@@ -1396,7 +1959,7 @@ export function loreOperations(ctx: KonContext): AnyOperation[] {
         if (Number.isFinite(high)) where.push(sql`${loreEvents.startYear} <= ${high}`);
         if (Number.isFinite(low)) where.push(sql`coalesce(${loreEvents.endYear}, ${loreEvents.startYear}) >= ${low}`);
         if (query.entity) {
-          const entity = await entityOf(world.id, query.entity);
+          const entity = await entityOf(world.id, query.entity, all);
           where.push(
             or(
               eq(loreEvents.entityId, entity.id),
@@ -1421,7 +1984,7 @@ export function loreOperations(ctx: KonContext): AnyOperation[] {
           )
           .limit(query.limit + 1)
           .offset(query.offset);
-        const docs = await eventsOut(world, rows.slice(0, query.limit));
+        const docs = await eventsOut(world, rows.slice(0, query.limit), all);
         return { docs, hasMore: rows.length > query.limit };
       },
     }),
@@ -1449,6 +2012,7 @@ export function loreOperations(ctx: KonContext): AnyOperation[] {
             summary: body.summary ?? "",
             ...values.dates,
             entityId: values.entityId ?? null,
+            visibility: body.visibility ?? "public",
           })
           .returning();
         if (values.involved?.length) {
@@ -1464,15 +2028,16 @@ export function loreOperations(ctx: KonContext): AnyOperation[] {
       method: "GET",
       route: "/worlds/:world/timeline/:id",
       summary: "Read one timeline event",
-      description: "One event, described as in list-timeline. Public.",
-      access: "public",
+      description: "One event, described as in list-timeline. Public; a team-only event is a 404 outside the team.",
+      access: "optional",
       input: { params: IdParam },
       output: { schema: z.object({ data: EventOut }) },
       errors: ["KITSUDEN_E_NOT_FOUND"],
-      handle: async ({ params }) => {
+      handle: async ({ params }, { user }) => {
         const world = await worldOf(params.world);
-        const event = await eventOf(world.id, params.id);
-        const [out] = await eventsOut(world, [event]);
+        const all = isStaff(user as Reader);
+        const event = await eventOf(world.id, params.id, all);
+        const [out] = await eventsOut(world, [event], all);
         return { data: out };
       },
     }),
@@ -1498,6 +2063,7 @@ export function loreOperations(ctx: KonContext): AnyOperation[] {
           .set({
             ...(body.title !== undefined ? { title: body.title } : {}),
             ...(body.summary !== undefined ? { summary: body.summary } : {}),
+            ...(body.visibility !== undefined ? { visibility: body.visibility } : {}),
             ...values.dates,
             ...(values.entityId !== undefined ? { entityId: values.entityId } : {}),
             updatedAt: new Date(),
