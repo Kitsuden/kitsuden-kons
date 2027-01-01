@@ -34,7 +34,7 @@
   import Notices from "./inbox/Notices.svelte";
   import { disablePush, enablePush, onWorkerMessage, pushState, type PushState } from "./inbox/push";
   import { Inbox } from "./inbox/store.svelte";
-  import { T } from "./inbox/strings";
+  import { chooseLanguage, currentLanguage, LANGUAGE_NAMES, T } from "./inbox/strings";
   import Thread from "./inbox/Thread.svelte";
 
   let { base, context }: { base?: string; context?: { apiBase?: string } } = $props();
@@ -236,6 +236,11 @@
             <div class="theme" role="group" aria-label={T.theme}>
               {#each [["system", T.themeSystem], ["light", T.themeLight], ["dark", T.themeDark]] as [value, label] (value)}
                 <button type="button" aria-pressed={theme === value} onclick={() => applyTheme(value as typeof theme)}>{label}</button>
+              {/each}
+            </div>
+            <div class="theme" role="group" aria-label={T.language}>
+              {#each LANGUAGE_NAMES as [tag, label] (tag)}
+                <button type="button" lang={tag} aria-pressed={currentLanguage() === tag} onclick={() => chooseLanguage(tag)}>{label}</button>
               {/each}
             </div>
             <div class="keys">

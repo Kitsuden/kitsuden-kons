@@ -1,9 +1,15 @@
 /**
  * Every word the inbox shows, in one place: translating the inbox is translating this file.
  * Functions take what changes (a name, a count); nothing else in the inbox writes visible English.
+ *
+ * `EN` is the source. Another language is a file with the same shape (`strings.es.ts`), listed in
+ * `LANGUAGES` at the end. `T` is what the inbox reads: English, replaced once at load by the language
+ * of the browser (or the one saved under `koe.lang`), before anything is drawn.
  */
 
-export const T = {
+import { ES } from "./strings.es";
+
+const EN = {
   appTitle: "Inbox",
   loading: "Loading",
   retry: "Retry",
@@ -44,6 +50,8 @@ export const T = {
   themeSystem: "System theme",
   themeLight: "Light theme",
   themeDark: "Dark theme",
+  language: "Language",
+  webchat: "Web chat",
   shortcuts: "Keyboard shortcuts",
   shortcutList: [
     ["j", "Next conversation"],
@@ -132,7 +140,7 @@ export const T = {
   cancelReply: "Cancel reply",
   note: "Note",
   notes: "Notes",
-  event: (e: { what: "assigned" | "moved" | "state"; who: string; target?: string; state?: string; reason?: string | null }) => {
+  event: (e: { what: "assigned" | "moved" | "state"; who: string; target?: string; state?: string; reason?: string | null }): string => {
     // The trigger's own name ("taken", "assign"…) says nothing the sentence does not.
     const plain = ["taken", "assign", "reassign", "released", "release", "resolved", "resolve", "transfer", "snooze", "replied", "handoff", "returned"];
     const why = e.reason && !plain.includes(e.reason) ? ` (${e.reason.replace(/_/g, " ")})` : "";
@@ -230,6 +238,51 @@ export const T = {
   saveFailed: "Could not save",
   mention: "Mention",
   noNotes: "No notes yet",
-} as const;
+};
 
-export type Strings = typeof T;
+export type Strings = typeof EN;
+
+const LANGUAGES: Record<string, Strings> = { en: EN, es: ES };
+
+/** The language for a tag such as `es-PE`: its own, or English. */
+export function stringsFor(tag: string | null | undefined): Strings {
+  const lang = String(tag ?? "").toLowerCase().split(/[-_]/)[0] ?? "";
+  return Object.hasOwn(LANGUAGES, lang) ? LANGUAGES[lang]! : EN;
+}
+
+function preferred(): string {
+  try {
+    return globalThis.localStorage?.getItem("koe.lang") || globalThis.navigator?.language || "en";
+  } catch {
+    return "en";
+  }
+}
+
+export const T: Strings = { ...stringsFor(preferred()) };
+
+/** The languages the inbox has, each under its own name, for the picker. */
+export const LANGUAGE_NAMES: ReadonlyArray<readonly [string, string]> = [
+  ["en", "English"],
+  ["es", "Español"],
+];
+
+/** The language in use: `en` or `es`. */
+export function currentLanguage(): string {
+  const lang = preferred().toLowerCase().split(/[-_]/)[0] ?? "";
+  return Object.hasOwn(LANGUAGES, lang) ? lang : "en";
+}
+
+/** Switch language (tests). What is already drawn keeps its words until it is drawn again. */
+export function setLanguage(tag: string): void {
+  Object.assign(T, stringsFor(tag));
+}
+
+/** The picker: remember the choice for this browser and draw the inbox again in it. */
+export function chooseLanguage(tag: string): void {
+  try {
+    globalThis.localStorage?.setItem("koe.lang", tag);
+  } catch {
+    /* private mode: the choice lasts until the page is loaded again */
+  }
+  globalThis.location?.reload();
+}

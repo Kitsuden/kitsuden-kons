@@ -1,10 +1,11 @@
 <!-- Which channel a conversation came by: a small glyph with its name for screen readers. -->
 <script lang="ts">
   import type { ChannelKind } from "../types";
+  import { T } from "./strings";
 
   const { kind, size = 16 }: { kind: ChannelKind | null | undefined; size?: number } = $props();
 
-  const NAMES: Record<string, string> = { whatsapp: "WhatsApp", messenger: "Messenger", instagram: "Instagram", webchat: "Web chat", "whatsapp-web": "WhatsApp (QR)" };
+  const NAMES: Record<string, string> = { whatsapp: "WhatsApp", messenger: "Messenger", instagram: "Instagram", webchat: T.webchat, "whatsapp-web": "WhatsApp (QR)" };
   const PATHS: Record<string, string> = {
     // A phone in a speech bubble.
     whatsapp: "M12 3.5a8.5 8.5 0 0 0-7.3 12.8L3.5 20.5l4.3-1.1A8.5 8.5 0 1 0 12 3.5zM9.2 8.2c.3 0 .5 0 .7.5l.8 1.8c.1.3 0 .5-.2.7l-.6.7c.6 1.2 1.6 2.2 2.8 2.8l.7-.6c.2-.2.4-.3.7-.2l1.8.8c.4.2.5.4.5.7 0 .9-.8 1.9-1.9 1.9-3.4 0-6.9-3.5-6.9-6.9 0-1.1 1-1.9 1.9-1.9z",

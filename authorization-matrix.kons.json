@@ -1210,6 +1210,7 @@
   "GET /api/koe/channel-kinds": "user",
   "POST /api/koe/channels": "admin",
   "PATCH /api/koe/channels/:id": "admin",
+  "GET /api/koe/channels/:id/export": "admin",
   "DELETE /api/koe/channels/:id": "admin",
   "POST /api/koe/channels/:id/check": "admin",
   "PUT /api/koe/config/meta": "admin",

@@ -30,6 +30,9 @@ Run it inside a Kitsuden project and restart the API. Then:
    `message_template_status_update`, `message_template_quality_update` and `phone_number_quality_update`.
 5. Agents work at `https://<api>/api/koe/inbox`.
 
+Creating the Meta app, its tokens and its webhook, step by step: [docs/meta-setup.md](docs/meta-setup.md)
+(Spanish: [docs/meta-setup.es.md](docs/meta-setup.es.md)).
+
 Optional:
 
 - **AI bots**: install kon-assistant (kon-chat before its 2.0), create a bot with audience `channel`, and set the channel's bot.
@@ -37,7 +40,10 @@ Optional:
   `KOE_MEDIA_URL` and `KOE_MEDIA_TOKEN` in the API. Without it, recordings go out as audio files where the
   channel accepts them and stickers must already be WebP 512×512.
 - **Web chat on another site**: add that site to the core's `ALLOWED_ORIGINS` and paste the snippet from the
-  admin view.
+  admin view. The widget speaks English or Spanish: `data-lang="es"` on the script, else the page's
+  `<html lang>`, else the browser's language.
+- **Language**: the inbox is in English or Spanish, following the browser's language until someone picks one under
+  Account and settings (kept for that browser under `koe.lang`). The setup and automation views are in English only.
 
 Meta's rules (window lengths, tags, sizes, prices) change. They are data in `koe.window.ts` and the adapters'
 `capabilities`; check them against Meta's current documentation before relying on them.
@@ -119,17 +125,23 @@ QR); a kon that does not install it leaves koe as it is.
 
 ## Limits
 
-- Experimental (0.3.0). The suite talks to a fake Graph API, never to Meta, and sending web push
+- Experimental (0.5.0). The suite talks to a fake Graph API, never to Meta, and sending web push
   notices has no test. Meta's limits are copied into `koe.window.ts`; the default Graph API is
   `v23.0`.
 - Four channels of its own: WhatsApp Cloud API, Messenger, Instagram and web chat. Others come from
   kons that register them (kon-koe-baileys: WhatsApp by QR). No SMS or e-mail.
+- A channel's pace (`ratePerSecond`, 20 by default) is kept by each API process. With several
+  replicas a channel can send up to that pace times the number of replicas: set it to the number's
+  throughput divided by the replicas. A campaign's `ratePerMinute` is counted in the database and holds
+  whatever the number of replicas.
 - Meta channels need `KITSUDEN_SECRETS_KEY`: without it connecting one answers 409, and only web
   chat works.
 - No voice-note transcripts: `KOE_MEDIA_TRANSCRIBE` asks the sidecar for them, and the bundled
   sidecar does not implement it.
-- Disconnecting a channel deletes its conversations, messages and templates with it. There is no
-  export first, and no route archives or exports a conversation.
+- Disconnecting a channel deletes its conversations, messages and templates with it. Export it
+  first: `GET /channels/:id/export` (Export history in the channel's menu) gives its conversations,
+  contacts, messages and notes as JSON. Media files are described, not included, and nothing
+  imports an export back.
 - No retention or audit log in this edition: messages, media and contacts stay until someone deletes
   them. Those are koe Enterprise.
 
@@ -191,6 +203,7 @@ refuses with 409 and `details.koe` naming why: `WINDOW_CLOSED`, `TAG_NOT_ALLOWED
 | GET `/api/koe/channel-kinds` | member | Kinds of channel this installation can connect |
 | POST `/api/koe/channels` | admin | Connect a channel |
 | PATCH `/api/koe/channels/:id` | admin | Change a channel |
+| GET `/api/koe/channels/:id/export` | admin | Export a channel's history |
 | DELETE `/api/koe/channels/:id` | admin | Disconnect a channel |
 | POST `/api/koe/channels/:id/check` | admin | Check a channel's connection |
 | PUT `/api/koe/config/meta` | admin | Set the Meta webhook verify token |

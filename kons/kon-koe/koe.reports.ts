@@ -12,8 +12,11 @@
  *   - SLA breach rate per team;
  *   - campaign results with their recipients;
  *   - collections: promised against kept and broken amounts per currency;
- *   - template costs: billable template messages (Meta reports `pricing` on each status) by category, priced
- *     with the admins' table when there is one. koe never assumes a price.
+ *   - message costs: billable messages (Meta reports `pricing` on each status) by category, priced with the
+ *     admins' table when there is one. koe never assumes a price. `templateCosts` counts templates only;
+ *     `messageCosts` adds the free-form answers Meta bills as `service` (since 2026-10-01, past each
+ *     number's free monthly allowance). koe follows the `billable` flag Meta sends and does not count the
+ *     allowance itself.
  */
 
 import type { KonContext, ReportDefinition } from "@kitsuden/shared";
@@ -227,31 +230,37 @@ export async function reportSummary(db: Db, range: SummaryRange) {
     WHERE o.created_at >= ${from} AND o.created_at < ${to} ${team}
     GROUP BY 1 ORDER BY 2 DESC`);
 
-  // Template costs: the category and billability Meta reported; the price from the admins' table.
-  const billed = await q<{ category: string | null; billable: boolean | null; prefix: string | null; n: string }>(sql`
+  // Message costs: the category and billability Meta reported; the price from the admins' table. A template
+  // counts even before Meta reports on it; any other message only once Meta sent its `pricing`.
+  const billed = await q<{ category: string | null; billable: boolean | null; template: boolean; prefix: string | null; n: string }>(sql`
     SELECT coalesce(m.payload->'pricing'->>'category', m.payload->'template'->>'category') AS category,
       (m.payload->'pricing'->>'billable')::boolean AS billable,
+      (m.kind = 'template') AS template,
       left(regexp_replace(coalesce(i.external_id, ct.phone, ''), '[^0-9]', '', 'g'), 4) AS prefix,
       count(*) AS n
     FROM koe_messages m JOIN koe_conversations c ON c.id = m.conversation_id
       LEFT JOIN koe_identities i ON i.id = c.identity_id LEFT JOIN koe_contacts ct ON ct.id = c.contact_id
-    WHERE m.direction = 'out' AND m.kind = 'template' AND m.created_at >= ${from} AND m.created_at < ${to} ${team}
-    GROUP BY 1, 2, 3`);
+    WHERE m.direction = 'out' AND (m.kind = 'template' OR m.payload->'pricing' IS NOT NULL) AND m.created_at >= ${from} AND m.created_at < ${to} ${team}
+    GROUP BY 1, 2, 3, 4`);
   const pricing = await pricingOf(db);
-  const costs = new Map<string, { category: string; messages: number; billable: number; reported: number; cost: number | null; unpriced: number }>();
+  type CostRow = { category: string; messages: number; billable: number; reported: number; cost: number | null; unpriced: number };
+  const templateCosts = new Map<string, CostRow>();
+  const messageCosts = new Map<string, CostRow>();
   for (const b of billed) {
     const category = b.category ?? "unknown";
-    const row = costs.get(category) ?? { category, messages: 0, billable: 0, reported: 0, cost: pricing ? 0 : null, unpriced: 0 };
     const count = n(b.n);
-    row.messages += count;
-    if (b.billable !== null) row.reported += count;
-    if (b.billable) {
-      row.billable += count;
-      const price = priceFor(pricing, b.category, b.prefix);
-      if (price === null) row.unpriced += count;
-      else if (row.cost !== null) row.cost = round(row.cost + price * count, 4);
+    const price = b.billable ? priceFor(pricing, b.category, b.prefix) : null;
+    for (const costs of b.template ? [templateCosts, messageCosts] : [messageCosts]) {
+      const row = costs.get(category) ?? { category, messages: 0, billable: 0, reported: 0, cost: pricing ? 0 : null, unpriced: 0 };
+      row.messages += count;
+      if (b.billable !== null) row.reported += count;
+      if (b.billable) {
+        row.billable += count;
+        if (price === null) row.unpriced += count;
+        else if (row.cost !== null) row.cost = round(row.cost + price * count, 4);
+      }
+      costs.set(category, row);
     }
-    costs.set(category, row);
   }
 
   return {
@@ -263,7 +272,8 @@ export async function reportSummary(db: Db, range: SummaryRange) {
     campaigns: campaigns.map((r) => ({ id: r.id, name: r.name, status: r.status, pending: n(r.pending), sent: n(r.sent), failed: n(r.failed), skipped: n(r.skipped), delivered: n(r.delivered), read: n(r.read) })),
     collections: [...collections.values()].map((c) => ({ ...c, keptRate: c.kept + c.broken ? round(c.kept / (c.kept + c.broken), 4) : null })),
     outcomes: outcomes.map((o) => ({ kind: o.kind, count: n(o.n), amountCents: o.amount === null ? null : n(o.amount) })),
-    templateCosts: { currency: pricing?.currency ?? null, pricing: pricing ? "set" : "unset", byCategory: [...costs.values()] },
+    templateCosts: { currency: pricing?.currency ?? null, pricing: pricing ? "set" : "unset", byCategory: [...templateCosts.values()] },
+    messageCosts: { currency: pricing?.currency ?? null, pricing: pricing ? "set" : "unset", byCategory: [...messageCosts.values()] },
   };
 }
 
@@ -276,7 +286,7 @@ export const reportOperations: OperationsModule = (app, ctx: KonContext) => {
       id: "koe-reports-summary",
       summary: "Inbox dashboard",
       description:
-        "Conversations per channel and day, first response time per team (average and median, seconds), resolutions per person, SLA breach rate, campaign results, collections (promised, kept, broken per currency) and template costs (from the admins' price table; `null` without one). Default range: the last 30 days. Supervisors and admins.",
+        "Conversations per channel and day, first response time per team (average and median, seconds), resolutions per person, SLA breach rate, campaign results, collections (promised, kept, broken per currency) and message costs (`templateCosts` for templates, `messageCosts` for every message Meta reported a price category for, service answers included; from the admins' price table, `null` without one). Default range: the last 30 days. Supervisors and admins.",
       access: "session",
       permission: USE,
       input: { query: z.object({ from: z.string().datetime().optional(), to: z.string().datetime().optional(), teamId: z.string().max(100).optional() }) },
