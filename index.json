@@ -2,9 +2,9 @@
   "format": "kitsuden-kon-index",
   "version": 1,
   "registry": "local",
-  "serial": 38,
-  "generatedAt": "2027-01-01T17:59:14.547Z",
-  "expires": "2027-01-31T17:59:14.547Z",
+  "serial": 39,
+  "generatedAt": "2027-01-01T18:47:07.511Z",
+  "expires": "2027-01-31T18:47:07.511Z",
   "publishers": {
     "20681DA55E2C5AEF": {
       "name": "Victor Antinori Broce (https://github.com/vigogami)",
@@ -4618,6 +4618,87 @@
             "sharedNames": []
           },
           "publishedAt": "2026-12-29T17:08:00.322Z",
+          "yanked": false,
+          "yankReason": null
+        },
+        "1.4.1": {
+          "tarball": "packages/kon-wiki/kon-wiki-1.4.1.tgz",
+          "signature": "packages/kon-wiki/kon-wiki-1.4.1.tgz.minisig",
+          "sha256": "feabf31201f630ebe0107aff14579976932ebaa2ccd7ebcfcf69e89927cb357e",
+          "size": 124279,
+          "contentHash": "eb8bc00d7c48899669f07b2ae6078c3b7229748de303a4eee02ffbf97f12fdd9",
+          "keyId": "20681DA55E2C5AEF",
+          "manifest": {
+            "manifest": 1,
+            "id": "kon-wiki",
+            "name": "Wiki",
+            "version": "1.4.1",
+            "description": "Wikis with history, one per game (/<game>/wiki/): immutable revisions, diff, revert, [[wiki]] links with backlinks and typed relations between pages",
+            "sdk": 1,
+            "kitsuden": ">=0.9.0",
+            "license": "MIT",
+            "author": {
+              "name": "Victor Antinori Broce (https://github.com/vigogami)"
+            },
+            "repository": {
+              "type": "git",
+              "url": "https://github.com/Kitsuden/kitsuden-kons.git",
+              "directory": "kons/kon-wiki"
+            },
+            "dependencies": {},
+            "tables": [
+              "wiki_links",
+              "wiki_pages",
+              "wiki_relation_types",
+              "wiki_relations",
+              "wiki_revisions",
+              "wikis"
+            ],
+            "migrations": [
+              "0001_wiki.sql",
+              "0002_wikis_with_subdomain.sql",
+              "0003_english_names.sql",
+              "0004_game.sql",
+              "0005_relations.sql"
+            ],
+            "permissions": {
+              "scopes": [
+                "kon:wiki:compare-revisions",
+                "kon:wiki:create-wiki",
+                "kon:wiki:delete-relation-type",
+                "kon:wiki:get-page",
+                "kon:wiki:get-wiki",
+                "kon:wiki:list-pages",
+                "kon:wiki:list-relation-types",
+                "kon:wiki:list-relations",
+                "kon:wiki:list-wikis",
+                "kon:wiki:page-history",
+                "kon:wiki:requested-pages",
+                "kon:wiki:revert-page",
+                "kon:wiki:save-page",
+                "kon:wiki:save-page-relations",
+                "kon:wiki:save-relation-type",
+                "kon:wiki:suggest-wiki"
+              ],
+              "hosts": [],
+              "sensitive": [
+                "delete-relation-type",
+                "revert-page"
+              ]
+            }
+          },
+          "listing": {
+            "name": "Wiki",
+            "category": "content",
+            "maturity": "beta",
+            "icon": "BookOpen",
+            "keywords": [],
+            "npm": {
+              "@paralleldrive/cuid2": "^3.3.0"
+            },
+            "sharedNames": []
+          },
+          "publishedAt": "2027-01-01T18:47:07.510Z",
           "yanked": false,
           "yankReason": null
         }
