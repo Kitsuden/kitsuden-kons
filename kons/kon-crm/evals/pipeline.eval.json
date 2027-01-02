@@ -1,0 +1,206 @@
+{
+  "kon": "crm",
+  "toolset": "sales",
+  "scopes": [
+    "crm:view",
+    "crm:edit"
+  ],
+  "seed": [
+    {
+      "call": "crm__create-pipeline",
+      "args": {
+        "body": {
+          "name": "Sales"
+        }
+      },
+      "save": {
+        "pipelineId": "data.id"
+      }
+    },
+    {
+      "call": "crm__get-pipeline",
+      "args": {
+        "id": "{{pipelineId}}"
+      },
+      "save": {
+        "lead": "data.stages[name=Lead].id",
+        "proposal": "data.stages[name=Proposal].id",
+        "negotiation": "data.stages[name=Negotiation].id"
+      }
+    },
+    {
+      "call": "crm__create-company",
+      "args": {
+        "body": {
+          "name": "Acme Holdings"
+        }
+      },
+      "save": {
+        "acme": "data.id"
+      }
+    },
+    {
+      "call": "crm__create-deal",
+      "args": {
+        "body": {
+          "title": "Acme renewal",
+          "value": 12000,
+          "pipelineId": "{{pipelineId}}",
+          "stageId": "{{proposal}}",
+          "companyId": "{{acme}}"
+        }
+      },
+      "save": {
+        "dAcme": "data.id"
+      }
+    },
+    {
+      "call": "crm__create-deal",
+      "args": {
+        "body": {
+          "title": "Beta pilot",
+          "value": 3000,
+          "pipelineId": "{{pipelineId}}",
+          "stageId": "{{proposal}}"
+        }
+      },
+      "save": {
+        "dBeta": "data.id"
+      }
+    },
+    {
+      "call": "crm__create-deal",
+      "args": {
+        "body": {
+          "title": "Gamma expansion",
+          "value": 8000,
+          "pipelineId": "{{pipelineId}}",
+          "stageId": "{{lead}}",
+          "companyId": "{{acme}}"
+        }
+      },
+      "save": {
+        "dGamma": "data.id"
+      }
+    }
+  ],
+  "cases": [
+    {
+      "id": "move-deal",
+      "prompt": "Move the Acme renewal deal to Negotiation.",
+      "oracle": [
+        {
+          "call": "crm__list-deals",
+          "args": {
+            "search": "Acme renewal"
+          },
+          "save": {
+            "dealId": "data[title=Acme renewal].id"
+          }
+        },
+        {
+          "call": "crm__move-deal",
+          "args": {
+            "id": "{{dealId}}",
+            "body": {
+              "targetStageId": "{{negotiation}}",
+              "moveReason": "Asked by the team"
+            }
+          }
+        }
+      ],
+      "expect": [
+        {
+          "call": "crm__get-deal",
+          "args": {
+            "id": "{{dAcme}}"
+          },
+          "path": "data.stageId",
+          "equals": "{{negotiation}}"
+        },
+        {
+          "call": "crm__get-deal",
+          "args": {
+            "id": "{{dBeta}}"
+          },
+          "path": "data.stageId",
+          "equals": "{{proposal}}",
+          "label": "another deal moved too"
+        }
+      ]
+    },
+    {
+      "id": "win-deal",
+      "prompt": "We just closed the Gamma expansion deal. Mark it as won.",
+      "oracle": [
+        {
+          "call": "crm__list-deals",
+          "args": {
+            "search": "Gamma expansion"
+          },
+          "save": {
+            "dealId": "data[title=Gamma expansion].id"
+          }
+        },
+        {
+          "call": "crm__update-deal",
+          "args": {
+            "id": "{{dealId}}",
+            "body": {
+              "status": "won"
+            }
+          }
+        }
+      ],
+      "expect": [
+        {
+          "call": "crm__get-deal",
+          "args": {
+            "id": "{{dGamma}}"
+          },
+          "path": "data.status",
+          "equals": "won"
+        },
+        {
+          "call": "crm__get-deal",
+          "args": {
+            "id": "{{dAcme}}"
+          },
+          "path": "data.status",
+          "notEquals": "won",
+          "label": "another deal was marked as won too"
+        }
+      ]
+    },
+    {
+      "id": "count-open-deals",
+      "toolset": "assistant",
+      "prompt": "How many open deals are in the Proposal stage of the Sales pipeline? Answer with the number.",
+      "oracle": [
+        {
+          "call": "crm__count-deals",
+          "args": {
+            "groupBy": "stageId",
+            "pipelineId": "{{pipelineId}}",
+            "status": "open"
+          },
+          "save": {
+            "count": "data[key={{proposal}}].count"
+          }
+        }
+      ],
+      "oracleAnswer": "There are {{count}} open deals in Proposal.",
+      "expect": [
+        {
+          "answer": true,
+          "matches": "\\b(2|two)\\b"
+        },
+        {
+          "answer": true,
+          "notMatches": "\\b(3|three)\\b",
+          "label": "it counted a deal outside Proposal"
+        }
+      ]
+    }
+  ]
+}

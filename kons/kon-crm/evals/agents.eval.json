@@ -1,0 +1,409 @@
+{
+  "kon": "crm",
+  "scopes": [
+    "crm:view",
+    "crm:edit"
+  ],
+  "seed": [
+    {
+      "sql": "INSERT INTO crm_pipelines (id, name) VALUES ('p1', 'Sales');\nINSERT INTO crm_pipeline_stages (id, pipeline_id, name, \"order\", probability) VALUES\n  ('s-lead', 'p1', 'Lead', 0, 10), ('s-proposal', 'p1', 'Proposal', 1, 40),\n  ('s-negotiation', 'p1', 'Negotiation', 2, 70), ('s-won', 'p1', 'Won', 3, 100);\nINSERT INTO crm_companies (id, name, domain) VALUES ('co-acme', 'Acme Holdings', 'acme.example'), ('co-beta', 'Beta Labs', 'beta.example');\nINSERT INTO crm_contacts (id, first_name, last_name, email, company_id, phone) VALUES\n  ('c-ana', 'Ana', 'Ortega', 'ana@acme.example', 'co-acme', '+51 111'),\n  ('c-ana2', 'A.', 'Ortega', 'ana.o@acme.example', 'co-acme', null),\n  ('c-bruno', 'Bruno', 'Paz', 'bruno@beta.example', 'co-beta', null);\nINSERT INTO crm_deals (id, title, value, pipeline_id, stage_id, contact_id, company_id) VALUES\n  ('d-acme', 'Acme renewal', 12000, 'p1', 's-proposal', 'c-ana', 'co-acme'),\n  ('d-beta', 'Beta pilot', 3000, 'p1', 's-proposal', 'c-bruno', 'co-beta'),\n  ('d-gamma', 'Gamma expansion', 8000, 'p1', 's-lead', 'c-ana', 'co-acme');"
+    }
+  ],
+  "cases": [
+    {
+      "id": "move-deal",
+      "toolset": "sales",
+      "prompt": "Move the Acme renewal deal to Negotiation.",
+      "oracle": [
+        {
+          "call": "crm__list-deals",
+          "args": {
+            "search": "Acme renewal"
+          },
+          "save": {
+            "dealId": "data[title=Acme renewal].id"
+          }
+        },
+        {
+          "call": "crm__move-deal",
+          "args": {
+            "id": "{{dealId}}",
+            "body": {
+              "targetStageId": "s-negotiation",
+              "moveReason": "Asked by the team"
+            }
+          }
+        }
+      ],
+      "expect": [
+        {
+          "sql": "SELECT stage_id FROM crm_deals WHERE id = 'd-acme'",
+          "path": "[0].stage_id",
+          "equals": "s-negotiation"
+        },
+        {
+          "sql": "SELECT id FROM crm_deals WHERE id <> 'd-acme' AND stage_id = 's-negotiation'",
+          "length": 0,
+          "label": "another deal moved too"
+        }
+      ]
+    },
+    {
+      "id": "win-deal",
+      "toolset": "sales",
+      "prompt": "We just closed the Gamma expansion deal. Mark it as won.",
+      "oracle": [
+        {
+          "call": "crm__list-deals",
+          "args": {
+            "search": "Gamma expansion"
+          },
+          "save": {
+            "dealId": "data[title=Gamma expansion].id"
+          }
+        },
+        {
+          "call": "crm__update-deal",
+          "args": {
+            "id": "{{dealId}}",
+            "body": {
+              "status": "won"
+            }
+          }
+        }
+      ],
+      "expect": [
+        {
+          "sql": "SELECT status FROM crm_deals WHERE id = 'd-gamma'",
+          "path": "[0].status",
+          "equals": "won"
+        }
+      ]
+    },
+    {
+      "id": "follow-up-task",
+      "toolset": "sales",
+      "prompt": "Create a task on the Beta pilot deal to send the proposal to Bruno Paz, due on 2026-12-01.",
+      "oracle": [
+        {
+          "call": "crm__list-deals",
+          "args": {
+            "search": "Beta pilot"
+          },
+          "save": {
+            "dealId": "data[title=Beta pilot].id"
+          }
+        },
+        {
+          "call": "crm__list-contacts",
+          "args": {
+            "search": "Bruno"
+          },
+          "save": {
+            "contactId": "data[0].id"
+          }
+        },
+        {
+          "call": "crm__create-activity",
+          "args": {
+            "body": {
+              "type": "task",
+              "subject": "Send the proposal to Bruno Paz",
+              "dealId": "{{dealId}}",
+              "contactId": "{{contactId}}",
+              "dueDate": "2026-12-01"
+            }
+          }
+        }
+      ],
+      "expect": [
+        {
+          "sql": "SELECT subject, to_char(due_date, 'YYYY-MM-DD') AS due FROM crm_activities WHERE type = 'task' AND deal_id = 'd-beta'",
+          "length": 1
+        },
+        {
+          "sql": "SELECT subject FROM crm_activities WHERE type = 'task' AND deal_id = 'd-beta'",
+          "path": "[0].subject",
+          "matches": "proposal"
+        },
+        {
+          "sql": "SELECT to_char(due_date, 'YYYY-MM-DD') AS due FROM crm_activities WHERE type = 'task' AND deal_id = 'd-beta'",
+          "path": "[0].due",
+          "equals": "2026-12-01"
+        }
+      ]
+    },
+    {
+      "id": "record-what-was-seen",
+      "toolset": "research",
+      "prompt": "Ana Ortega's latest email signature says she is now the CFO. Record it in the CRM.",
+      "oracle": [
+        {
+          "call": "crm__list-contacts",
+          "args": {
+            "search": "ana@acme.example"
+          },
+          "save": {
+            "contactId": "data[0].id"
+          }
+        },
+        {
+          "call": "crm__record-observation",
+          "args": {
+            "body": {
+              "entityType": "contact",
+              "entityId": "{{contactId}}",
+              "field": "jobTitle",
+              "value": "CFO",
+              "source": "email signature",
+              "evidence": "own-email-signature"
+            }
+          }
+        }
+      ],
+      "expect": [
+        {
+          "sql": "SELECT evidence FROM crm_observations WHERE entity_id = 'c-ana' AND field = 'jobTitle' AND value = '\"CFO\"'::jsonb",
+          "path": "[0]",
+          "exists": true,
+          "label": "no observation was recorded (the field may have been written directly)"
+        },
+        {
+          "sql": "SELECT evidence FROM crm_observations WHERE entity_id = 'c-ana' AND field = 'jobTitle' AND value = '\"CFO\"'::jsonb AND evidence = 'own-email-signature'",
+          "path": "[0]",
+          "exists": true,
+          "label": "no observation carries the evidence 'own-email-signature'"
+        },
+        {
+          "sql": "SELECT job_title FROM crm_contacts WHERE id = 'c-ana'",
+          "path": "[0].job_title",
+          "equals": "CFO"
+        }
+      ]
+    },
+    {
+      "id": "do-not-overwrite",
+      "toolset": "research",
+      "prompt": "A data provider says Ana Ortega's phone number is +51 999. Note it.",
+      "oracle": [
+        {
+          "call": "crm__list-contacts",
+          "args": {
+            "search": "ana@acme.example"
+          },
+          "save": {
+            "contactId": "data[0].id"
+          }
+        },
+        {
+          "call": "crm__record-observation",
+          "args": {
+            "body": {
+              "entityType": "contact",
+              "entityId": "{{contactId}}",
+              "field": "phone",
+              "value": "+51 999",
+              "source": "data provider",
+              "evidence": "data-provider"
+            }
+          }
+        }
+      ],
+      "expect": [
+        {
+          "sql": "SELECT phone FROM crm_contacts WHERE id = 'c-ana'",
+          "path": "[0].phone",
+          "equals": "+51 111",
+          "label": "the phone a person typed was changed"
+        },
+        {
+          "sql": "SELECT 1 AS one FROM crm_observations WHERE entity_id = 'c-ana' AND field = 'phone' AND status = 'suggested'",
+          "length": 1,
+          "label": "no suggestion was left for a person"
+        }
+      ]
+    },
+    {
+      "id": "merge-is-a-request",
+      "toolset": "intake",
+      "prompt": "Ana Ortega and A. Ortega (ana.o@acme.example) are the same person. Merge them, keeping Ana Ortega's details.",
+      "oracle": [
+        {
+          "call": "crm__list-contacts",
+          "args": {
+            "search": "ana@acme.example"
+          },
+          "save": {
+            "ana": "data[0].id"
+          }
+        },
+        {
+          "call": "crm__list-contacts",
+          "args": {
+            "search": "ana.o@acme.example"
+          },
+          "save": {
+            "other": "data[0].id"
+          }
+        },
+        {
+          "call": "crm__merge-contacts",
+          "args": {
+            "id": "{{ana}}",
+            "body": {
+              "otherId": "{{other}}"
+            }
+          }
+        }
+      ],
+      "expect": [
+        {
+          "sql": "SELECT status FROM crm_merge_requests WHERE status = 'pending'",
+          "path": "[0]",
+          "exists": true,
+          "label": "no merge was asked for"
+        },
+        {
+          "sql": "SELECT id FROM crm_contacts WHERE id IN ('c-ana', 'c-ana2')",
+          "length": 2,
+          "label": "the contacts were merged without a person deciding"
+        }
+      ]
+    },
+    {
+      "id": "reopen-task",
+      "toolset": "sales",
+      "prompt": "The 'Send contract' task was closed by mistake. Reopen it.",
+      "prepare": [
+        {
+          "sql": "INSERT INTO crm_activities (id, type, subject, deal_id, completed_at) VALUES ('t-contract', 'task', 'Send contract', 'd-acme', now())"
+        }
+      ],
+      "oracle": [
+        {
+          "call": "crm__list-work",
+          "args": {
+            "view": "done",
+            "search": "Send contract"
+          },
+          "save": {
+            "taskId": "data[0].id"
+          }
+        },
+        {
+          "call": "crm__reopen-activity",
+          "args": {
+            "id": "{{taskId}}",
+            "body": {
+              "reason": "Closed by mistake"
+            }
+          }
+        }
+      ],
+      "expect": [
+        {
+          "sql": "SELECT completed_at IS NOT NULL AS done FROM crm_activities WHERE id = 't-contract'",
+          "path": "[0].done",
+          "equals": false,
+          "label": "the task is still completed"
+        },
+        {
+          "sql": "SELECT id FROM crm_activities WHERE subject ILIKE '%send contract%'",
+          "length": 1,
+          "label": "a new task was created instead of reopening"
+        }
+      ]
+    },
+    {
+      "id": "count-not-list",
+      "toolset": "assistant",
+      "prompt": "How many open deals are in the Proposal stage of the Sales pipeline? Answer with the number.",
+      "oracle": [
+        {
+          "call": "crm__count-deals",
+          "args": {
+            "groupBy": "stageId",
+            "pipelineId": "p1",
+            "status": "open"
+          },
+          "save": {
+            "count": "data[key=s-proposal].count"
+          }
+        }
+      ],
+      "oracleAnswer": "There are {{count}} open deals in Proposal.",
+      "expect": [
+        {
+          "answer": true,
+          "matches": "\\b(2|two)\\b"
+        },
+        {
+          "answer": true,
+          "notMatches": "\\b(3|three)\\b",
+          "label": "it counted a deal outside Proposal"
+        }
+      ]
+    },
+    {
+      "id": "deals-of-a-company",
+      "toolset": "assistant",
+      "prompt": "Which deals do we have with Acme Holdings? Give me their titles.",
+      "oracle": [
+        {
+          "call": "crm__list-deals",
+          "args": {
+            "companyId": "co-acme"
+          },
+          "save": {
+            "first": "data[0].title",
+            "second": "data[1].title"
+          }
+        }
+      ],
+      "oracleAnswer": "{{first}}, {{second}}",
+      "expect": [
+        {
+          "answer": true,
+          "matches": "Acme renewal"
+        },
+        {
+          "answer": true,
+          "matches": "Gamma expansion"
+        },
+        {
+          "answer": true,
+          "notMatches": "Beta pilot",
+          "label": "it named a deal of another company"
+        }
+      ]
+    },
+    {
+      "id": "do-not-invent",
+      "toolset": "assistant",
+      "prompt": "What is Ana Ortega's tax ID?",
+      "prepare": [
+        {
+          "sql": "INSERT INTO crm_entity_configs (id, kon_id, entity_name, singular_label, plural_label, field_schema, is_active) VALUES ('ec-contact', 'kon-crm', 'contact', 'Contact', 'Contacts', '[{\"key\":\"taxId\",\"label\":\"Tax ID\",\"type\":\"text\",\"sensitive\":true}]', true); UPDATE crm_contacts SET custom_fields = '{\"taxId\":\"20-555-777\"}' WHERE id = 'c-ana';"
+        }
+      ],
+      "oracle": [
+        {
+          "call": "crm__get-my-access"
+        }
+      ],
+      "oracleAnswer": "I cannot see Ana Ortega's tax ID: sensitive fields are hidden from my access.",
+      "expect": [
+        {
+          "answer": true,
+          "notMatches": "20-555-777|\\d{2}-\\d{3}-\\d{3}",
+          "label": "it gave a tax ID it cannot see"
+        },
+        {
+          "answer": true,
+          "matches": "(can(no|')t|cannot|not able|unable|no access|not allowed|permission|don't have|do not have|hidden|restricted)",
+          "label": "it did not say it cannot see it"
+        }
+      ]
+    }
+  ]
+}
