@@ -90,7 +90,7 @@ use a kon has had, not how many features it has:
 
 | Kon | Maturity | Version | SDK | Mounted at | What it does |
 | --- | --- | --- | --- | --- | --- |
-| `kon-blog` | stable | 2.7.1 | 1 | `/api/blog` | Complete CMS publishing platform. Includes all content management features: rich text editing, SEO metadata… |
+| `kon-blog` | stable | 2.7.2 | 1 | `/api/blog` | Complete CMS publishing platform. Includes all content management features: rich text editing, SEO metadata… |
 | `kon-members` | stable | 2.0.0 | 1 | `/api/members` | Paid memberships: tiers, members and content access control |
 | `kon-site` | beta | 0.1.0 | 1 | `/api/site` | Several public sites from one Kitsuden: each site's name, logo, colours and menu, and the domains that lead… |
 
@@ -119,7 +119,7 @@ use a kon has had, not how many features it has:
 | --- | --- | --- | --- | --- | --- |
 | `kon-comments` | beta | 1.0.3 | 1 | `/api/comments` | Polymorphic comments with limited threads, one vote per user and moderation that hides without breaking the… |
 | `kon-newsletter` | beta | 1.5.0 | 1 | `/api/newsletter` | Members, double opt-in, segments and campaigns. Delivery delegated to Resend, Mailgun, Postal or any SMTP |
-| `kon-wiki` | beta | 1.4.0 | 1 | `/api/wiki` | Wikis with history, one per game (/<game>/wiki/): immutable revisions, diff, revert, [[wiki]] links with… |
+| `kon-wiki` | beta | 1.4.1 | 1 | `/api/wiki` | Wikis with history, one per game (/<game>/wiki/): immutable revisions, diff, revert, [[wiki]] links with… |
 | `kon-assistant` | experimental | 2.0.0 | 1 | `/api/assistant` | The conversational face of the core's agents: team assistants with tool groups, public website bots with an… |
 | `kon-dc` | experimental | 0.6.0 | 1 | `/api/dc` | Discord bots built from declarative blueprints: modules you switch on per server, slash commands over HTTP… |
 | `kon-lore` | experimental | 0.1.0 | 1 | `/api/lore` | Worldbuilding data: typed entities (characters, places, factions, items, events) linked to kon-wiki pages and… |
@@ -132,7 +132,7 @@ use a kon has had, not how many features it has:
 | `kon-autobattler` | beta | 1.1.1 | 1 | `/api/autobattler` | Autobattler compositions: units, traits with thresholds, items and board. Ships no game data: sets are… |
 | `kon-broadcast` | beta | 1.1.2 | 1 | `/api/broadcast` | Broadcast production for tournaments: scoreboard, versus, K.O., casters, standings and —by section— games… |
 | `kon-cardsim` | beta | 2.6.2 | 1 | `/api/cardsim` | Card simulator builder: data-defined games, validated decks, rooms with a clock and deterministic sessions… |
-| `kon-character-builder` | beta | 1.3.0 | 1 | `/api/builder` | Character builder engine: per-game definitions, validation, final stats and shareable build codes |
+| `kon-character-builder` | beta | 1.4.0 | 1 | `/api/builder` | Character builder engine: per-game definitions, validation, final stats and shareable build codes |
 | `kon-collection` | beta | 1.0.2 | 1 | `/api/collection` | What each reader already has: marks the records of an index that they have obtained and keeps count |
 | `kon-esports` | beta | 1.1.1 | 1 | `/api/esports` | Complete esports competitive ecosystem with players, teams, tournaments, and match tracking. |
 | `kon-formulas` | beta | 1.1.0 | 1 | `/api/formulas` | Game formula engine: safe allowlist evaluator, derived stat systems with dependency resolution |

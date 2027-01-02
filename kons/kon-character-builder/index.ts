@@ -17,8 +17,9 @@ import {
 } from "@kitsuden/kon-sdk";
 import { FormulaError } from "@kitsuden/kon-formulas";
 import { readDatasetCatalog, type KonContext } from "@kitsuden/shared";
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
-import type { Hono } from "hono";
+import { init as initId } from "@paralleldrive/cuid2";
+import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import type { Context, Hono } from "hono";
 import { z } from "@kitsuden/kon-sdk/zod";
 
 import { isBuilderTeam } from "./character-builder.policy.js";
@@ -34,6 +35,7 @@ import {
   encodeBuild,
   isLinkBuilder,
   isValidLink,
+  isValidPage,
   linkBuildProblem,
   subjectOfBuild,
   validateBuild,
@@ -89,7 +91,16 @@ const BuildSchema = z.object({
   /** The address that opens the build; its shape is checked by `isValidLink` */
   link: z.string().max(4001).optional(),
   label: z.string().max(80).optional(),
+  /** The planner page of a pieces build; its shape is checked by `isValidPage` */
+  page: z.string().max(201).optional(),
 });
+
+/**
+ * The id of a new build: 10 characters, because it is what a share address
+ * shows (`/b/<id>`). 36^9 × 26 values, drawn at random: an unlisted build stays
+ * as unguessable as a link nobody was given. Builds saved before keep their 24.
+ */
+const newBuildId = initId({ length: 10 });
 
 /** How many builds a person stores in a single planner */
 const MAX_PER_PLANNER = 100;
@@ -103,6 +114,13 @@ const MAX_PER_PLANNER = 100;
  * generous on purpose: on sign-in, whatever is stored in the browser is uploaded all at once.
  */
 export const MAX_BUILDS = { total: 1000, perWindow: 60, windowMs: 10 * 60_000 };
+/**
+ * Builds shared WITHOUT an account (`share-build`). Nobody owns them, so nobody
+ * can delete them: the caps are what keeps the table from being used as storage.
+ * Each address is also limited by the kon's `rateLimits`; these two count every
+ * visitor together, for the case of many addresses.
+ */
+export const MAX_ANONYMOUS = { total: 200_000, perWindow: 2000, windowMs: 60 * 60_000 };
 const VISIBILITY_WEIGHT = { private: 0, unlisted: 1, public: 2 } as const;
 type Visibility = keyof typeof VISIBILITY_WEIGHT;
 
@@ -112,6 +130,9 @@ const SaveBuild = z.object({
   build: BuildSchema,
   visibility: z.enum(["private", "unlisted", "public"]).optional(),
 });
+
+/** Sharing has no visibility to choose: a shared build opens by its link */
+const ShareBuild = SaveBuild.omit({ visibility: true });
 
 /**
  * What its owner can change on an already saved build. Publishing is this:
@@ -606,24 +627,21 @@ export function builderOperations(ctx: KonContext): AnyOperation[] {
     }
   );
 
-  app.post(
-    "/builds",
-    {
-      id: "save-build",
-      summary: "Save a build to your account",
-      description:
-        "Saves a build (against a builder definition id, or a link planner `link:<game>:<path>` whose build lives in `build.link`). It is validated against the definition first (422 with `issues`). Saving the same build again updates it (200) instead of creating another, and never unpublishes it. `visibility`: private (default), unlisted (opens by link) or public (in the gallery). 404 if the builder does not exist or is a draft; 409 at 100 builds per planner or 1000 in total; 429 if too many new builds in a row. Any signed-in account.",
-      access: "session",
-      permission: ANY_ACCOUNT,
-      input: { body: SaveBuild },
-      output: SAVE_OUTPUT,
-      errors: ["KITSUDEN_E_NOT_FOUND", "KITSUDEN_E_CONFLICT"],
-    },
-    async (c, input) => {
-      const user = (c.get("user") ?? null) as AuthzUser | null;
-      if (!(await can(user, "create", {}, "builder"))) return c.json({ error: "Forbidden" }, 403);
-
-      const data = input.body as z.infer<typeof SaveBuild>;
+  /**
+   * Validates a build and stores it: what `save-build` and `share-build` have in common
+   * ==========================================================================
+   *
+   * `user` is null only from `share-build`, and then the build is unlisted and
+   * ownerless (see the anonymous branch below). Who may call this is decided
+   * by each route BEFORE calling.
+   */
+  async function storeBuild(
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the variables are set by the host
+    c: Context<any, any>,
+    user: AuthzUser | null,
+    data: z.infer<typeof ShareBuild>,
+    visibility: Visibility
+  ) {
       let build: Build;
       let code: string;
       let subject: string | null = null;
@@ -663,6 +681,8 @@ export function builderOperations(ctx: KonContext): AnyOperation[] {
           // The link is only a shortcut to open it: if it is malformed, out it goes
           ...(isValidLink(data.build.link) ? { link: data.build.link } : {}),
           ...(data.build.label ? { label: data.build.label } : {}),
+          // Like the link, only a way to open it: a malformed one is dropped
+          ...(isValidPage(data.build.page) ? { page: data.build.page } : {}),
         };
         code = encodeBuild(data.builderId, build);
         // Whose it is, for the gallery. The SERVER decides, reading the build
@@ -671,7 +691,7 @@ export function builderOperations(ctx: KonContext): AnyOperation[] {
         subject = subjectOfBuild(compiled, build);
       }
 
-      const requested: Visibility = data.visibility ?? "private";
+      const requested: Visibility = visibility;
 
       /**
        * The SAME build saved twice is one, not two: pressing "Save" and
@@ -744,7 +764,8 @@ export function builderOperations(ctx: KonContext): AnyOperation[] {
         }
       }
 
-      const row = await repo(builderBuilds, { db }).create({
+      const values = {
+        id: newBuildId(),
         builderId: data.builderId,
         // With no name, what summarizes it ("Barbarian"); saving it again with no name does not overwrite it
         name: data.name ?? build.label ?? "My build",
@@ -754,9 +775,113 @@ export function builderOperations(ctx: KonContext): AnyOperation[] {
         publishedAt: requested === "public" ? new Date() : null,
         visibility: requested,
         ownerId: user?.id ?? null,
-      });
+      };
+
+      if (!user?.id) {
+        /**
+         * Shared without an account. The same build shared twice is one row, whoever
+         * shares it: it has no owner, so there is nothing to tell them apart by.
+         * Written as system, and only here, after everything above has been checked:
+         * row security lets an account write its own rows and nobody write ownerless ones.
+         */
+        const shared = await asSystem(async () => {
+          const [already] = await db
+            .select()
+            .from(builderBuilds)
+            .where(
+              and(
+                isNull(builderBuilds.ownerId),
+                eq(builderBuilds.builderId, data.builderId),
+                eq(builderBuilds.code, code),
+                eq(builderBuilds.visibility, "unlisted")
+              )
+            )
+            .limit(1);
+          if (already) return { row: already, status: 200 as const };
+          const [{ all, recent }] = await db
+            .select({
+              all: sql<number>`count(*)::int`,
+              recent: sql<number>`(count(*) filter (where ${builderBuilds.createdAt} > ${new Date(Date.now() - MAX_ANONYMOUS.windowMs)}))::int`,
+            })
+            .from(builderBuilds)
+            .where(isNull(builderBuilds.ownerId));
+          if (Number(all) >= MAX_ANONYMOUS.total || Number(recent) >= MAX_ANONYMOUS.perWindow) {
+            return { row: null, status: 429 as const };
+          }
+          const [created] = await db.insert(builderBuilds).values(values).returning();
+          return { row: created, status: 201 as const };
+        });
+        if (!shared.row) {
+          c.header("Retry-After", "3600");
+          return c.json(
+            { error: "Too many builds are being shared without an account. Sign in, or try later." },
+            429
+          );
+        }
+        return c.json({ data: forOutside(shared.row, null) }, shared.status);
+      }
+
+      const row = await repo(builderBuilds, { db }).create(values);
 
       return c.json({ data: row }, 201);
+  }
+
+  app.post(
+    "/builds",
+    {
+      id: "save-build",
+      summary: "Save a build to your account",
+      description:
+        "Saves a build (against a builder definition id, or a link planner `link:<game>:<path>` whose build lives in `build.link`). It is validated against the definition first (422 with `issues`). Saving the same build again updates it (200) instead of creating another, and never unpublishes it. `visibility`: private (default), unlisted (opens by link) or public (in the gallery). 404 if the builder does not exist or is a draft; 409 at 100 builds per planner or 1000 in total; 429 if too many new builds in a row. Any signed-in account.",
+      access: "session",
+      permission: ANY_ACCOUNT,
+      input: { body: SaveBuild },
+      output: SAVE_OUTPUT,
+      errors: ["KITSUDEN_E_NOT_FOUND", "KITSUDEN_E_CONFLICT"],
+    },
+    async (c, input) => {
+      const user = (c.get("user") ?? null) as AuthzUser | null;
+      if (!(await can(user, "create", {}, "builder"))) return c.json({ error: "Forbidden" }, 403);
+
+      const data = input.body as z.infer<typeof SaveBuild>;
+      return storeBuild(c, user, data, data.visibility ?? "private");
+    }
+  );
+
+  /**
+   * SHARING: a short address for a build, with or without an account
+   * ==========================================================================
+   *
+   * A link planner keeps its whole build in the address, hundreds of characters
+   * that no chat shows a card for. Sharing stores the build as `unlisted` and
+   * answers its id, which the site serves at `/b/<id>`.
+   *
+   * With a session it is `save-build` with `unlisted`: the build is yours, it
+   * shows in "My builds" and you can delete it. WITHOUT one it is stored with no
+   * owner: that is the point, a visitor shares without signing up. What stops it
+   * from becoming free storage: the same build is stored once, each address is
+   * rate limited (`rateLimits` in the kon definition) and all anonymous shares
+   * together are capped (`MAX_ANONYMOUS`).
+   */
+  app.post(
+    "/builds/share",
+    {
+      id: "share-build",
+      summary: "Get a short share id for a build",
+      description:
+        "Stores a build as `unlisted` (it opens by its id, it is in no gallery) and returns its row: the site serves `/b/<id>`. Same body as `save-build` without `visibility`; a pieces build may carry `build.page`, the site path of its planner. With a session the build is saved to the account (same limits as `save-build`, and sharing one already saved returns it, never lowering its visibility). Without a session it is stored with no owner: the same build shared again returns the same id (200); 429 when one address shares more than 20 in 10 minutes, or when anonymous shares as a whole pass their cap. 422 for an invalid build, 404 for a builder that does not exist.",
+      access: "optional",
+      input: { body: ShareBuild },
+      output: SAVE_OUTPUT,
+      errors: ["KITSUDEN_E_NOT_FOUND", "KITSUDEN_E_CONFLICT"],
+    },
+    async (c, input) => {
+      const user = (c.get("user") ?? null) as AuthzUser | null;
+      // A caller that IS someone follows the rule of saving (an agent needs its scope)
+      if (user && !(await can(user, "create", {}, "builder"))) {
+        return c.json({ error: "Forbidden" }, 403);
+      }
+      return storeBuild(c, user, input.body as z.infer<typeof ShareBuild>, "unlisted");
     }
   );
 
@@ -1107,6 +1232,17 @@ export const kon = defineKonSdk({
   icon: "Hammer",
   mountPath: "/api/builder",
   operations: (ctx: KonContext) => builderOperations(ctx),
+
+  // `share-build` answers visitors without an account: enough for a person trying
+  // builds, not for a script filling the table. Paths are relative to the mount.
+  rateLimits: [
+    {
+      path: "/builds/share",
+      limit: 20,
+      window: 600,
+      message: "Too many builds shared from this address. Try again in a few minutes.",
+    },
+  ],
 
   tables: konTables,
 
