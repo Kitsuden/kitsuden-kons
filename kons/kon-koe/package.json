@@ -1,6 +1,6 @@
 {
   "name": "@kitsuden/kon-koe",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "Omnichannel inbox for WhatsApp Cloud API, Messenger, Instagram and web chat, built for automation and AI agents",
   "type": "module",
   "main": "./index.ts",
@@ -9,6 +9,7 @@
     "README.md",
     "admin",
     "channels",
+    "docs",
     "index.ts",
     "koe.automation.ts",
     "koe.bot.ts",

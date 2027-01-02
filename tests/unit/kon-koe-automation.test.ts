@@ -501,6 +501,15 @@ describe("automation end to end", () => {
     expect(s.campaigns.find((c: any) => c.name === "Novedades")).toMatchObject({ status: "done", sent: 3, skipped: 3, failed: 0 });
     expect(s.templateCosts).toMatchObject({ currency: "USD", pricing: "set" });
     expect(s.templateCosts.byCategory.find((c: any) => c.category === "utility")).toMatchObject({ billable: 3, cost: 0.06, unpriced: 0 });
+    // A free-form answer Meta billed as service: in the message costs, never in the template costs.
+    expect(s.messageCosts.byCategory.find((c: any) => c.category === "service")).toBeUndefined();
+    await k.rows(`UPDATE koe_messages SET payload = payload || '{"pricing":{"category":"service","billable":true}}'::jsonb WHERE conversation_id = $1 AND direction = 'out' AND kind = 'text'`, [answered]);
+    const billedService = Number((await k.rows<any>("SELECT count(*)::int AS n FROM koe_messages WHERE conversation_id = $1 AND payload->'pricing'->>'category' = 'service'", [answered]))[0].n);
+    expect(billedService).toBeGreaterThan(0);
+    const again = (await json(await k.request("member", "GET", "/reports/summary"))).data;
+    expect(again.messageCosts.byCategory.find((c: any) => c.category === "service")).toMatchObject({ messages: billedService, billable: billedService, cost: 0, unpriced: billedService });
+    expect(again.messageCosts.byCategory.find((c: any) => c.category === "utility")).toMatchObject({ billable: 3, cost: 0.06, unpriced: 0 });
+    expect(again.templateCosts.byCategory.find((c: any) => c.category === "service")).toBeUndefined();
     const perDay = s.conversationsPerChannelPerDay.filter((r: any) => r.channelId === wa.id).reduce((a: number, r: any) => a + r.conversations, 0);
     expect(perDay).toBe(Number((await k.rows<any>("SELECT count(*)::int AS n FROM koe_conversations WHERE channel_id = $1", [wa.id]))[0].n));
     expect(s.firstResponse.find((r: any) => r.teamId === support)).toMatchObject({ conversations: expect.any(Number) });

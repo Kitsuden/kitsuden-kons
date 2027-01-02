@@ -45,7 +45,7 @@ export interface SendCheck {
   now: Date;
 }
 
-export type AccessKind = "view" | "messages" | "send" | "state" | "note" | "contact-view" | "contact-update";
+export type AccessKind = "view" | "messages" | "send" | "state" | "note" | "contact-view" | "contact-update" | "export";
 
 export interface AccessEvent {
   ctx: KonContext;

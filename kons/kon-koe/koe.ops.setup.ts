@@ -6,7 +6,7 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 
 import { AppError, asSystem, queue } from "@kitsuden/kon-sdk";
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, count, eq, inArray } from "drizzle-orm";
 import { z } from "@kitsuden/kon-sdk/zod";
 
 import { isKnownChannelKind } from "./channels";
@@ -15,11 +15,11 @@ import { verifySignature } from "./channels/graph";
 import { webchatMessage } from "./channels/webchat";
 import { appSecretOf, authOf, channelById, publicChannel, seal } from "./koe.channels";
 import { dbOf, emit, newId, QUEUES, type Db } from "./koe.common";
-import { channelDefinition, registeredChannels } from "./koe.extensions";
+import { channelDefinition, registeredChannels, reportAccess } from "./koe.extensions";
 import { applyMessage, parseAny, receiveWebhook, SIGNED_FOR, signerKeyOf } from "./koe.inbound";
 import { visitorChannel } from "./koe.realtime";
 import { CONFIGURE, requireLead, requireMember, USE } from "./koe.policy";
-import { BUILTIN_CHANNEL_KINDS, isBuiltinChannelKind, koeChannels, koeConfig, koeConversations, koeIdentities, koeMedia, koeMembers, koeMessages, koeTeamMembers, koeTeams, koeTemplates, type Channel, type Message, type Template } from "./koe.schema";
+import { BUILTIN_CHANNEL_KINDS, isBuiltinChannelKind, koeChannels, koeConfig, koeContacts, koeConversations, koeIdentities, koeMedia, koeMembers, koeMessages, koeNotes, koeTeamMembers, koeTeams, koeTemplates, type Channel, type Message, type Template } from "./koe.schema";
 import { createTemplate, deleteTemplate, fillTemplate, syncTemplates } from "./koe.templates";
 import { Output, ParamId, type OperationsModule } from "./operations";
 
@@ -350,9 +350,102 @@ export const setupOperations: OperationsModule = (app, ctx) => {
     }
   );
 
+  app.get(
+    "/channels/:id/export",
+    {
+      id: "export-channel",
+      summary: "Export a channel's history",
+      description:
+        "The channel's conversations, oldest first, each with its contact, its messages and its notes: what disconnecting the channel deletes. Media comes as its description (kind, type, name, size), not as files. Paged with `limit` (1-100 conversations, default 25) and `offset`; `hasMore` says whether another page follows and `total` how many conversations there are. Admins only.",
+      access: "session",
+      permission: CONFIGURE,
+      input: { params: ParamId, query: z.object({ limit: z.coerce.number().int().min(1).max(100).default(25), offset: z.coerce.number().int().min(0).default(0) }) },
+      output: { schema: Output },
+    },
+    async (c, input, h) => {
+      const [channel] = (await db().select().from(koeChannels).where(eq(koeChannels.id, input.params.id)).limit(1)) as Channel[];
+      if (!channel) throw AppError.notFound("Channel not found");
+      const { limit, offset } = input.query;
+      const [{ n: total } = { n: 0 }] = (await db().select({ n: count() }).from(koeConversations).where(eq(koeConversations.channelId, channel.id))) as Array<{ n: number }>;
+      const page = (await db()
+        .select()
+        .from(koeConversations)
+        .where(eq(koeConversations.channelId, channel.id))
+        .orderBy(asc(koeConversations.createdAt), asc(koeConversations.id))
+        .limit(limit + 1)
+        .offset(offset)) as Array<typeof koeConversations.$inferSelect>;
+      const conversations = page.slice(0, limit);
+      const ids = conversations.map((v) => v.id);
+      const some = <T>(rows: T[] | false): T[] => rows || [];
+      const contacts = some(ids.length > 0 && ((await db().select().from(koeContacts).where(inArray(koeContacts.id, [...new Set(conversations.map((v) => v.contactId))]))) as Array<typeof koeContacts.$inferSelect>));
+      const identities = some(ids.length > 0 && ((await db().select().from(koeIdentities).where(inArray(koeIdentities.id, [...new Set(conversations.map((v) => v.identityId))]))) as Array<typeof koeIdentities.$inferSelect>));
+      const messages = some(ids.length > 0 && ((await db().select().from(koeMessages).where(inArray(koeMessages.conversationId, ids)).orderBy(asc(koeMessages.createdAt), asc(koeMessages.id))) as Message[]));
+      const notes = some(ids.length > 0 && ((await db().select().from(koeNotes).where(inArray(koeNotes.conversationId, ids)).orderBy(asc(koeNotes.createdAt), asc(koeNotes.id))) as Array<typeof koeNotes.$inferSelect>));
+      const mediaIds = [...new Set(messages.map((m) => m.mediaId).filter((x): x is string => !!x))];
+      const media = some(mediaIds.length > 0 && ((await db().select().from(koeMedia).where(inArray(koeMedia.id, mediaIds))) as Array<typeof koeMedia.$inferSelect>));
+      const contactOf = new Map(contacts.map((v) => [v.id, v]));
+      const identityOf = new Map(identities.map((v) => [v.id, v]));
+      const mediaOf = new Map(media.map((v) => [v.id, v]));
+      await reportAccess({
+        ctx,
+        db: db(),
+        kind: "export",
+        conversationId: null,
+        contactId: null,
+        actor: { kind: (h.user as { role?: string } | null)?.role === "agent" ? "ai" : "agent", id: String((h.user as { id?: string } | null)?.id ?? "") || null },
+        detail: { channelId: channel.id, conversations: ids.length, offset },
+      });
+      return c.json({
+        data: {
+          channel: publicChannel(channel),
+          exportedAt: new Date().toISOString(),
+          total: Number(total),
+          conversations: conversations.map((v) => {
+            const contact = contactOf.get(v.contactId);
+            return {
+              id: v.id,
+              state: v.state,
+              assigneeId: v.assigneeId,
+              teamId: v.teamId,
+              priority: v.priority,
+              labels: v.labels,
+              createdAt: v.createdAt,
+              resolvedAt: v.resolvedAt,
+              contact: contact ? { id: contact.id, displayName: contact.displayName, phone: contact.phone, email: contact.email, locale: contact.locale, attributes: contact.attributes } : null,
+              identity: identityOf.get(v.identityId)?.externalId ?? null,
+              messages: messages
+                .filter((m) => m.conversationId === v.id)
+                .map((m) => {
+                  const file = m.mediaId ? mediaOf.get(m.mediaId) : undefined;
+                  return {
+                    id: m.id,
+                    direction: m.direction,
+                    authorKind: m.authorKind,
+                    authorId: m.authorId,
+                    kind: m.kind,
+                    body: m.body,
+                    payload: m.payload,
+                    status: m.status,
+                    errorCode: m.errorCode,
+                    externalId: m.externalId,
+                    replyToId: m.replyToId,
+                    createdAt: m.createdAt,
+                    sentAt: m.sentAt,
+                    media: file ? { id: file.id, kind: file.kind, mime: file.mime, filename: file.filename, sizeBytes: file.sizeBytes, transcript: file.transcript } : null,
+                  };
+                }),
+              notes: notes.filter((x) => x.conversationId === v.id).map((x) => ({ id: x.id, authorKind: x.authorKind, authorId: x.authorId, body: x.body, createdAt: x.createdAt })),
+            };
+          }),
+        },
+        hasMore: page.length > limit,
+      });
+    }
+  );
+
   app.delete(
     "/channels/:id",
-    { id: "delete-channel", summary: "Disconnect a channel", description: "Deletes the channel with its conversations and messages. Admins only.", access: "session", permission: CONFIGURE, input: { params: ParamId }, output: { schema: Output } },
+    { id: "delete-channel", summary: "Disconnect a channel", description: "Deletes the channel with its conversations, messages and templates. Nothing brings them back: read `export-channel` first to keep a copy. Admins only.", access: "session", permission: CONFIGURE, input: { params: ParamId }, output: { schema: Output } },
     async (c, input) => {
       const [gone] = (await db().delete(koeChannels).where(eq(koeChannels.id, input.params.id)).returning()) as Channel[];
       const definition = gone && !isBuiltinChannelKind(gone.kind) ? channelDefinition(gone.kind) : undefined;
