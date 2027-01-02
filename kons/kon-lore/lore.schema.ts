@@ -11,14 +11,15 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 
-import type { Calendar, EntityFields, EntityType } from "./lore.engine.js";
+import type { Calendar, EntityFields, EntityType, Visibility } from "./lore.engine.js";
 
 /**
  * Lore — worlds, typed entities, typed relations and a timeline
  * ============================================================================
  *
- * EDITORIAL content, like kon-wiki and kon-maps: the team writes it and everyone reads it. No
- * owner columns and no row security: there is nothing personal to isolate.
+ * EDITORIAL content, like kon-wiki and kon-maps: the team writes it and everyone reads it, except
+ * what the team keeps to itself (`visibility: "team"`, drafts). No owner columns and no row
+ * security: the routes apply that rule (lore.routes.ts), there is nothing personal to isolate.
  *
  * Every row hangs off a WORLD, and slugs are unique inside their world, not across the
  * installation: two worlds can each have a "capital". Deleting a world deletes everything in it
@@ -61,6 +62,10 @@ export const loreEntities = pgTable(
     wikiPageId: text("wiki_page_id"),
     /** kon-maps `map_markers.id`. No FK: kon-maps is optional. */
     mapMarkerId: text("map_marker_id"),
+    /** public | team (a CHECK in the migration). `team`: the team only. */
+    visibility: text("visibility").$type<Visibility>().default("public").notNull(),
+    /** Not finished: the team only, whatever `visibility` says. */
+    draft: boolean("is_draft").default(false).notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
   },
@@ -98,6 +103,8 @@ export const loreRelations = pgTable(
     fromId: uuid("from_id").notNull(),
     toId: uuid("to_id").notNull(),
     note: text("note").default("").notNull(),
+    /** public | team. A public relation is still hidden from the public when an end is. */
+    visibility: text("visibility").$type<Visibility>().default("public").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   },
   (t) => [
@@ -123,6 +130,8 @@ export const loreEvents = pgTable(
     endDay: smallint("end_day"),
     /** The `event` entity that tells this event at length, if there is one. */
     entityId: uuid("entity_id"),
+    /** public | team. */
+    visibility: text("visibility").$type<Visibility>().default("public").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
   },

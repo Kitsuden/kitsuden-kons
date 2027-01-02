@@ -12,6 +12,7 @@
     "dist",
     "tests",
     "admin-src",
+    "site",
     "**/*.test.ts"
   ]
 }

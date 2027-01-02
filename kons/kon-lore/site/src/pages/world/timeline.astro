@@ -1,0 +1,109 @@
+---
+/**
+ * The world's timeline (kon-lore): its eras as bands on one line of years with every event
+ * marked on it, then the events in calendar order, grouped by era. Dates come described by the
+ * API on the world's own calendar ("4 Frostfall, 287 AT"). This static route wins over
+ * `[page].astro`: a wiki page with the slug `timeline` is not reachable at /world/timeline.
+ */
+import Base from "../../layouts/Base.astro";
+import { getWorld, listTimeline, pickWorld, siteWiki, summaryHtml, when } from "../../lib/lore";
+import { yearLine } from "../../lib/lore-graph";
+
+const api = Astro.locals.kitsuden;
+const wiki = await siteWiki(api);
+const world = await pickWorld(api, wiki);
+const events = world ? await listTimeline(api, world.slug) : [];
+// The list of worlds has no calendar: the eras come with the world itself.
+const calendar = world && events.length ? (await getWorld(api, world.slug))?.calendar : undefined;
+const line = yearLine(calendar?.eras ?? [], events);
+
+const eras: { name: string; events: typeof events }[] = [];
+for (const e of events) {
+  const name = e.start.era?.name ?? "Before every era";
+  const last = eras[eras.length - 1];
+  if (last?.name === name) last.events.push(e);
+  else eras.push({ name, events: [e] });
+}
+---
+
+<Base title={world ? `Timeline · ${world.name}` : "Timeline"} noindex={!world}>
+  <p><a href="/world">← {world?.name ?? "World"}</a></p>
+  <h1>Timeline</h1>
+  {!world && <p class="muted">No lore yet: turn on kon-lore and create a world in the panel.</p>}
+  {world && events.length === 0 && <p class="muted">No events yet.</p>}
+  {
+    line && (
+      <div class="years" role="img" aria-label={`The eras and events between the years ${line.from} and ${line.to}. Every event is listed below.`}>
+        <div class="bands">
+          {line.bands.map((b, i) => (
+            <span class:list={["era-band", `tone-${i % 4}`]} style={`left: ${b.left}%; width: ${b.width}%`} title={`${b.name} (${b.years})`}>
+              <span>{b.name}</span>
+            </span>
+          ))}
+        </div>
+        <div class="marks">
+          {line.ticks.map((t) => (
+            <a class="mark" href={`#event-${t.id}`} style={`left: ${t.left}%; width: ${t.width}%`} title={`${t.title}: ${t.label}`}>
+              <span class="sr">{t.title}</span>
+            </a>
+          ))}
+        </div>
+        <div class="ends"><span>{line.from}</span><span>{line.to}</span></div>
+      </div>
+    )
+  }
+  {
+    eras.map((era) => (
+      <section>
+        <h2>{era.name}</h2>
+        <ol class="timeline">
+          {era.events.map((e) => (
+            <li id={`event-${e.id}`}>
+              <span class="when">{when(e)}</span>
+              <strong>
+                {e.entity ? <a href={`/world/entities/${e.entity.slug}`}>{e.title}</a> : e.title}
+              </strong>
+              {e.summary && <div class="told" set:html={summaryHtml(e.summary)} />}
+              {e.entities.length > 0 && (
+                <p class="involved">
+                  {e.entities.map((x, i) => (
+                    <>
+                      {i > 0 && ", "}
+                      <a href={`/world/entities/${x.slug}`}>{x.name}</a>
+                      {x.role && <span class="muted"> ({x.role})</span>}
+                    </>
+                  ))}
+                </p>
+              )}
+            </li>
+          ))}
+        </ol>
+      </section>
+    ))
+  }
+</Base>
+
+<style>
+  section { margin-top: 2rem; }
+  .timeline { padding-left: 1.25rem; }
+  .timeline li { margin-bottom: 1rem; }
+  .timeline p { margin: 0.2rem 0 0; }
+  .timeline li:target { outline: 2px solid var(--accent, #7c3aed); outline-offset: 0.4rem; border-radius: 0.25rem; }
+  .told :global(p) { margin: 0.2rem 0 0; }
+  .when { display: block; font-size: 0.85rem; color: var(--muted, #6b7280); }
+  .involved { font-size: 0.9rem; }
+  .years { margin: 1.5rem 0 2.5rem; }
+  .bands, .marks { position: relative; }
+  .bands { height: 2.25rem; border-radius: var(--radius-lg, 0.5rem); overflow: hidden; background: var(--border, #e5e7eb); }
+  .era-band { position: absolute; top: 0; bottom: 0; display: flex; align-items: center; overflow: hidden; box-shadow: inset 1px 0 0 rgb(255 255 255 / 0.55); }
+  .era-band span { padding: 0 0.6rem; font-size: 0.8rem; font-weight: 600; white-space: nowrap; color: #fff; }
+  .tone-0 { background: #6d4fc2; }
+  .tone-1 { background: #a0722a; }
+  .tone-2 { background: #2f7a6b; }
+  .tone-3 { background: #9b3d5a; }
+  .marks { height: 1.5rem; }
+  .mark { position: absolute; top: 0.3rem; height: 0.75rem; min-width: 0.75rem; margin-left: -0.375rem; border-radius: 999px; background: var(--accent, #7c3aed); border: 2px solid var(--bg, #fff); box-sizing: border-box; }
+  .mark:hover, .mark:focus { filter: brightness(1.25); }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .ends { display: flex; justify-content: space-between; font-size: 0.8rem; color: var(--muted, #6b7280); }
+</style>

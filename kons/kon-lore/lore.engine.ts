@@ -152,6 +152,30 @@ export function mergeFields(stored: EntityFields, change: Record<string, unknown
   return out;
 }
 
+// ── Who reads a row ──────────────────────────────────────────────────────────
+
+/** `public`: everyone. `team`: the team only (a secret, a game master's note). */
+export const VISIBILITIES = ["public", "team"] as const;
+export type Visibility = (typeof VISIBILITIES)[number];
+
+// ── Search ───────────────────────────────────────────────────────────────────
+
+export const MAX_SEARCH_WORDS = 8;
+
+/**
+ * What a reader typed → a Postgres `to_tsquery` text that matches rows holding every word, each
+ * as the start of a word ("ysol mael" → `ysol:* & mael:*`). Only letters and digits get through,
+ * so nothing typed is read as tsquery syntax. `null` when there is no word to search.
+ */
+export function searchQuery(text: string): string | null {
+  const words = text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+  if (!words.length) return null;
+  return [...new Set(words)]
+    .slice(0, MAX_SEARCH_WORDS)
+    .map((w) => `${w}:*`)
+    .join(" & ");
+}
+
 // ── Slugs ────────────────────────────────────────────────────────────────────
 
 export const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
