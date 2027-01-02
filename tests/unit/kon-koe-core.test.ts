@@ -399,4 +399,34 @@ describe("the kon end to end", () => {
     // Another visitor reads nothing.
     expect((await json(await k.request("anon", "GET", `/public/webchat/${ch.externalId}/messages?visitorId=${"other-".padEnd(40, "y")}`))).data).toEqual([]);
   });
+
+  it("a channel's history is exported, page by page, before disconnecting deletes it", async () => {
+    const ch = (await json(await k.request("admin", "POST", "/channels", { kind: "webchat", name: "Web para exportar" }))).data;
+    for (const [i, text] of ["¿Abren el domingo?", "¿Aceptan tarjeta?"].entries()) {
+      const visitorId = `export-${i}-`.padEnd(40, "x");
+      expect((await k.request("anon", "POST", `/public/webchat/${ch.externalId}/messages`, { visitorId, clientMessageId: `export-${i}`, text })).status).toBe(201);
+    }
+    await k.drain();
+    const convs = await k.rows<any>("SELECT id FROM koe_conversations WHERE channel_id = $1 ORDER BY created_at, id", [ch.id]);
+    expect(convs).toHaveLength(2);
+    expect((await k.request("member", "POST", `/conversations/${convs[0].id}/notes`, { body: "Pregunta por el horario" })).status).toBeLessThan(300);
+
+    // Admins only; a missing channel is a 404.
+    expect((await k.request("member", "GET", `/channels/${ch.id}/export`)).status).toBe(403);
+    expect((await k.request("admin", "GET", "/channels/nope/export")).status).toBe(404);
+
+    const first = await json(await k.request("admin", "GET", `/channels/${ch.id}/export?limit=1`));
+    expect(first).toMatchObject({ hasMore: true, data: { total: 2, channel: { id: ch.id } } });
+    expect(first.data.conversations).toHaveLength(1);
+    expect(first.data.conversations[0]).toMatchObject({ id: convs[0].id, messages: [{ direction: "in", body: "¿Abren el domingo?" }], notes: [{ body: "Pregunta por el horario" }] });
+    const second = await json(await k.request("admin", "GET", `/channels/${ch.id}/export?limit=1&offset=1`));
+    expect(second.hasMore).toBe(false);
+    expect(second.data.conversations[0]).toMatchObject({ id: convs[1].id, messages: [{ body: "¿Aceptan tarjeta?" }], notes: [] });
+    // Nothing secret travels with it.
+    expect(JSON.stringify([first, second])).not.toMatch(/valueEncrypted|idempotencyKey|accessToken"/);
+
+    expect((await k.request("admin", "DELETE", `/channels/${ch.id}`)).status).toBeLessThan(300);
+    expect(await k.rows("SELECT 1 FROM koe_conversations WHERE channel_id = $1", [ch.id])).toHaveLength(0);
+    expect((await k.request("admin", "GET", `/channels/${ch.id}/export`)).status).toBe(404);
+  });
 });

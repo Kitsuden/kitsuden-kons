@@ -300,6 +300,34 @@
     await load.load();
   }
 
+  /** Every page of the channel's history, saved as one JSON file by the browser. */
+  let exporting = $state(false);
+  async function exportHistory(c: Channel) {
+    if (exporting) return;
+    exporting = true;
+    try {
+      const conversations: unknown[] = [];
+      let first: { channel: unknown; exportedAt: string; total: number } | null = null;
+      for (let offset = 0; ; offset += 25) {
+        const page = await api.get<{ data: { channel: unknown; exportedAt: string; total: number; conversations: unknown[] }; hasMore: boolean }>(`channels/${seg(c.id)}/export`, { limit: 25, offset });
+        first ??= { channel: page.data.channel, exportedAt: page.data.exportedAt, total: page.data.total };
+        conversations.push(...page.data.conversations);
+        if (!page.hasMore) break;
+      }
+      const url = URL.createObjectURL(new Blob([JSON.stringify({ ...first, conversations }, null, 2)], { type: "application/json" }));
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `koe-${c.kind}-${c.id}-${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 10_000);
+      toast.success(`${conversations.length} conversations exported`);
+    } catch (e) {
+      failed("Could not export the channel's history", e);
+    } finally {
+      exporting = false;
+    }
+  }
+
   function showEmbed(c: Channel) {
     embedFor = c;
     embedOpen = true;
@@ -367,6 +395,7 @@
           { label: "Edit", onSelect: () => openEdit(c) },
           ...(c.kind === "webchat" ? [{ label: "Embed code", onSelect: () => showEmbed(c) }] : [{ label: "Check connection", onSelect: () => check(c) }]),
           c.status === "disabled" ? { label: "Enable", onSelect: () => setStatus(c, "active") } : { label: "Disable", onSelect: () => setStatus(c, "disabled") },
+          { label: "Export history", onSelect: () => exportHistory(c) },
           {
             label: "Disconnect",
             danger: true,
@@ -509,7 +538,7 @@
 <ConfirmDialog
   bind:open={confirmDelete}
   title={`Disconnect "${deleting?.name ?? ""}"?`}
-  description="Its conversations and messages are deleted with it."
+  description="Its conversations, messages and templates are deleted with it, and nothing brings them back. To keep a copy, cancel and use Export history first."
   confirmLabel="Disconnect"
   cancelLabel={CANCEL}
   closeLabel={CLOSE}

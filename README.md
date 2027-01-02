@@ -106,7 +106,7 @@ use a kon has had, not how many features it has:
 | `kon-directory` | beta | 1.2.0 | 1 | `/api/directory` | Employee profiles, departments, positions, and organizational hierarchy. |
 | `kon-dms` | beta | 2.2.1 | 1 | `/api/dms` | Versioned document management with hierarchical categories, approval workflows, semantic versioning, and… |
 | `kon-ecommerce` | beta | 1.3.1 | 1 | `/api/shop` | Sale of digital products and made-to-order items: online payment, downloads and license keys, discount codes… |
-| `kon-koe` | experimental | 0.4.0 | 1 | `/api/koe` | One inbox for WhatsApp Cloud API, Messenger, Instagram and web chat: bot and human handoff, Meta windows and… |
+| `kon-koe` | experimental | 0.5.0 | 1 | `/api/koe` | One inbox for WhatsApp Cloud API, Messenger, Instagram and web chat: bot and human handoff, Meta windows and… |
 | `kon-koe-baileys` | experimental | 0.1.0 | 1 | `/api/koe-baileys` | A WhatsApp number paired by QR as a koe channel, through Baileys, an unofficial WhatsApp Web client in a… |
 | `kon-listings` | experimental | 0.2.0 | 1 | `/api/listings` | Listings of any kind (real estate, vehicles, jobs) with a public search for your own site, inquiries from… |
 | `kon-odoo` | experimental | 0.1.0 | 1 | `/api/odoo` | Odoo as the ERP behind a shop: a mirror of its catalog, stock and prices kept in step by signed notices… |
@@ -152,6 +152,13 @@ use a kon has had, not how many features it has:
 Every kon declares the kon SDK version it is written for (`"sdk": 1` in its `kon.json`). Kitsuden
 publishes the version it provides at `GET /api/version` → `sdk.kons`, and refuses to mount a kon
 that needs a newer one, with an error that says so.
+
+## Grimoires
+
+A grimoire is a curated set of kons with a theme, such as `grimoire-commerce` (a shop) or
+`grimoire-worlds` (a world wiki with maps and lore). The eight in [`grimoires/`](grimoires/)
+came from the core, which names no kon it does not ship. Point a server at them with
+`KITSUDEN_GRIMOIRES_DIR=../kitsuden-kons/grimoires`; see [grimoires/README.md](grimoires/README.md).
 
 ## How it works
 
@@ -209,6 +216,8 @@ services:
 ```
 
 The build refuses to continue if a listed kon needs another kon that is not in the list.
+It also copies every grimoire in `grimoires/` into the image, so the one the installation has
+active is there whichever it is.
 
 ## For AI agents
 

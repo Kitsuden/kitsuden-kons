@@ -50,7 +50,47 @@
     them: "Reply",
     file: "File",
     options: "Options",
+    sticker: "Sticker",
+    image: "Image",
   };
+
+  // Other languages replace the English above, key by key. Which one: `data-lang` on the script, else the
+  // page's own language (`<html lang>`), else the browser's.
+  var LANGS = {
+    es: {
+      open: "Abrir el chat",
+      close: "Cerrar el chat",
+      title: "Chat",
+      message: "Mensaje",
+      placeholder: "Escribe un mensaje…",
+      send: "Enviar",
+      sending: "Enviando…",
+      failed: "No se envió.",
+      retry: "Reintentar",
+      tooMany: "Demasiados mensajes. Inténtalo de nuevo en un minuto.",
+      offline: "No hay conexión con el chat. Reintentando…",
+      name: "Tu nombre",
+      email: "Tu correo",
+      start: "Iniciar chat",
+      prechat: "Antes de empezar",
+      unread: function (n) {
+        return n === 1 ? "1 mensaje nuevo" : n + " mensajes nuevos";
+      },
+      you: "Tú",
+      them: "Respuesta",
+      file: "Archivo",
+      options: "Opciones",
+      sticker: "Sticker",
+      image: "Imagen",
+    },
+  };
+  var LANG = String(script.dataset.lang || document.documentElement.lang || navigator.language || "en")
+    .toLowerCase()
+    .split(/[-_]/)[0];
+  if (Object.prototype.hasOwnProperty.call(LANGS, LANG)) {
+    var other = LANGS[LANG];
+    for (var key in other) if (Object.prototype.hasOwnProperty.call(other, key)) L[key] = other[key];
+  }
 
   // ── Where the API is ────────────────────────────────────────────────────
   var BASE = script.src.replace(/\/public\/webchat\/widget\.js(?:[?#].*)?$/, "");
@@ -272,8 +312,8 @@
     var url = m && safeUrl(m.url);
     if (!url) return null;
     var mime = String(m.mime || "");
-    if (kind === "sticker") return h("img", { class: "sticker", src: url, alt: "Sticker", loading: "lazy" });
-    if (kind === "image" || mime.indexOf("image/") === 0) return h("img", { src: url, alt: m.filename || "Image", loading: "lazy" });
+    if (kind === "sticker") return h("img", { class: "sticker", src: url, alt: L.sticker, loading: "lazy" });
+    if (kind === "image" || mime.indexOf("image/") === 0) return h("img", { src: url, alt: m.filename || L.image, loading: "lazy" });
     if (kind === "video" || mime.indexOf("video/") === 0) return h("video", { src: url, controls: true, preload: "metadata" });
     if (kind === "audio" || kind === "voice" || mime.indexOf("audio/") === 0) return h("audio", { src: url, controls: true, preload: "metadata" });
     return h("a", { href: url, target: "_blank", rel: "noopener noreferrer", download: m.filename || true, text: m.filename || L.file });

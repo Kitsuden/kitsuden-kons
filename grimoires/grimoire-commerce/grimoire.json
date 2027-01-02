@@ -1,0 +1,21 @@
+{
+  "id": "grimoire-commerce",
+  "name": "Commerce",
+  "description": "A small online store: digital products and made-to-order items with online payment, downloads, license keys, discount codes and order emails. Not a large-catalog ecommerce.",
+  "version": "1.0.0",
+  "type": "grimoire",
+  "author": "Victor Antinori Broce (https://github.com/vigogami)",
+  "industry": "commerce",
+  "keywords": ["store", "ecommerce", "payments", "digital-products", "orders"],
+  "kons": ["kon-ecommerce", "kon-payments"],
+  "optional_kons": ["kon-newsletter", "kon-crm", "kon-comments", "kon-booking"],
+  "config": {
+    "theme": {
+      "css_entry": "variables.css",
+      "primary_color": "#16a34a",
+      "accent_color": "#f59e0b"
+    }
+  },
+  "konConfig": {},
+  "seed": null
+}
