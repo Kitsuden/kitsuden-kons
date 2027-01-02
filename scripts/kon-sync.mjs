@@ -11,7 +11,7 @@
  *
  *   · package.json `files` — what `kitsuden kon add` and a registry publish copy. It is every
  *     top-level entry of the kon's folder except what is never shipped: node_modules, dist,
- *     tests, coverage, admin-src (the sources of the built `admin/`), tsconfig files, test
+ *     tests, evals, coverage, admin-src (the sources of the built `admin/`), tsconfig files, test
  *     files, compiled leftovers and dotfiles. A new file next to index.ts is shipped without
  *     anyone remembering to list it.
  *   · kon.json `version` — npm needs it in package.json, the API reads the manifest. package.json
@@ -38,6 +38,7 @@ const NEVER = new Set([
   "dist",
   "tests",
   "test",
+  "evals",
   "coverage",
   "admin-src",
   "package.json",
