@@ -2,9 +2,9 @@
   "format": "kitsuden-kon-index",
   "version": 1,
   "registry": "local",
-  "serial": 41,
-  "generatedAt": "2027-01-02T03:41:47.106Z",
-  "expires": "2027-02-01T03:41:47.106Z",
+  "serial": 42,
+  "generatedAt": "2027-01-02T04:25:53.403Z",
+  "expires": "2027-02-01T04:25:53.403Z",
   "publishers": {
     "20681DA55E2C5AEF": {
       "name": "Victor Antinori Broce (https://github.com/vigogami)",
@@ -4004,6 +4004,97 @@
             "sharedNames": []
           },
           "publishedAt": "2026-12-29T17:07:51.667Z",
+          "yanked": false,
+          "yankReason": null
+        },
+        "0.2.0": {
+          "tarball": "packages/kon-lore/kon-lore-0.2.0.tgz",
+          "signature": "packages/kon-lore/kon-lore-0.2.0.tgz.minisig",
+          "sha256": "8abc7a124f967163e328465d0e7e5dd40b5a2eeb2b8aed9179f4633737fb70b1",
+          "size": 137774,
+          "contentHash": "bd1ae97d9fbb4f85233be1a0dc83adf2a391afab46bbb6a85e8ad1db9962d679",
+          "keyId": "20681DA55E2C5AEF",
+          "manifest": {
+            "manifest": 1,
+            "id": "kon-lore",
+            "name": "Lore",
+            "version": "0.2.0",
+            "description": "Worldbuilding data: typed entities (characters, places, factions, items, events) linked to kon-wiki pages and kon-maps markers, typed relations with a graph, and a timeline on an in-world calendar with eras",
+            "sdk": 1,
+            "kitsuden": ">=0.9.0",
+            "license": "MIT",
+            "author": {
+              "name": "Victor Antinori Broce (https://github.com/vigogami)"
+            },
+            "repository": {
+              "type": "git",
+              "url": "https://github.com/Kitsuden/kitsuden-kons.git",
+              "directory": "kons/kon-lore"
+            },
+            "dependencies": {},
+            "tables": [
+              "lore_entities",
+              "lore_event_entities",
+              "lore_events",
+              "lore_relation_types",
+              "lore_relations",
+              "lore_worlds"
+            ],
+            "migrations": [
+              "0001_lore.sql",
+              "0002_visibility_and_search.sql"
+            ],
+            "permissions": {
+              "scopes": [
+                "kon:lore:create-entity",
+                "kon:lore:create-event",
+                "kon:lore:create-relation",
+                "kon:lore:create-world",
+                "kon:lore:delete-entity",
+                "kon:lore:delete-event",
+                "kon:lore:delete-relation",
+                "kon:lore:delete-relation-type",
+                "kon:lore:delete-world",
+                "kon:lore:entity-graph",
+                "kon:lore:export-world",
+                "kon:lore:get-entity",
+                "kon:lore:get-event",
+                "kon:lore:get-world",
+                "kon:lore:import-world",
+                "kon:lore:list-entities",
+                "kon:lore:list-entity-types",
+                "kon:lore:list-relation-types",
+                "kon:lore:list-timeline",
+                "kon:lore:list-worlds",
+                "kon:lore:save-relation-type",
+                "kon:lore:set-calendar",
+                "kon:lore:update-entity",
+                "kon:lore:update-event",
+                "kon:lore:update-relation",
+                "kon:lore:update-world"
+              ],
+              "hosts": [],
+              "sensitive": [
+                "delete-entity",
+                "delete-event",
+                "delete-relation",
+                "delete-relation-type",
+                "delete-world",
+                "import-world",
+                "set-calendar"
+              ]
+            }
+          },
+          "listing": {
+            "name": "Lore",
+            "category": "content",
+            "maturity": "experimental",
+            "icon": "Library",
+            "keywords": [],
+            "npm": {},
+            "sharedNames": []
+          },
+          "publishedAt": "2027-01-02T04:25:53.403Z",
           "yanked": false,
           "yankReason": null
         }
