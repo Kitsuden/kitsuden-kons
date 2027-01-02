@@ -167,6 +167,12 @@ export interface Build {
   link?: string;
   /** What summarizes it on a card ("Necromancer", "Barbarian"…) */
   label?: string;
+  /**
+   * In a pieces build, the site path of the planner page that opens it
+   * (`/monster-hunter-wilds/builder`): with `link` it makes a short share
+   * address possible. A link build has no use for it: its path is in the builder id.
+   */
+  page?: string;
 }
 
 // ── "Link" builds ────────────────────────────────────────────────────────────
@@ -184,6 +190,11 @@ const LINK_ID = /^link:[a-z0-9-]{1,40}:\/[a-z0-9/_.-]{0,200}$/;
 /** A printable ASCII fragment, without quotes or `<>`: it goes inside an `href` */
 const LINK = /^#(?:(?!["'<>\\`])[\x21-\x7E]){2,4000}$/;
 
+/** A path of the same site: it goes inside an `href`, so no scheme, host, `//` or `..` */
+const PAGE = /^\/[a-z0-9/_.-]{0,200}$/;
+export const isValidPage = (page: unknown): page is string =>
+  typeof page === "string" && PAGE.test(page) && !page.includes("//") && !page.includes("..");
+
 export const isLinkBuilder = (builderId: string) => builderId.startsWith(LINK_PREFIX);
 export const isValidLink = (link: unknown): link is string =>
   typeof link === "string" && LINK.test(link);
@@ -191,6 +202,10 @@ export const isValidLink = (link: unknown): link is string =>
 /** What is wrong with a link build, or `null` if it can be saved */
 export function linkBuildProblem(builderId: string, build: Build): string | null {
   if (!LINK_ID.test(builderId)) return "That planner does not exist";
+  // The path ends up in an `href` of the site: `//host` would leave it, `..` would climb
+  if (!isValidPage(builderId.slice(builderId.indexOf(":", LINK_PREFIX.length) + 1))) {
+    return "That planner does not exist";
+  }
   if (!isValidLink(build.link)) return "The build link is not valid";
   if (Object.values(build.selections ?? {}).some((ids) => ids.length > 0)) {
     return "A link build carries no pieces";
