@@ -1,0 +1,2 @@
+-- Worlds grimoire: no seed data. A world starts as an empty wiki and its
+-- first map.

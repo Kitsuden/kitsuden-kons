@@ -1,0 +1,2 @@
+-- Tournaments grimoire: no seed data. Tournaments, players and teams are
+-- created from the panel, the API or an import.
